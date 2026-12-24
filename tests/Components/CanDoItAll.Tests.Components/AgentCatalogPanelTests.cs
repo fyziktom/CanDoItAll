@@ -371,6 +371,9 @@ public sealed class AgentCatalogPanelTests
     private sealed class UnusedOrganizationCatalogRepairService : IAgentFrameworkOrganizationCatalogRepairService
     {
         public Task EnsureCurrentOrganizationCatalogAsync(CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Reading the catalog must not reset managed provider selections.");
+
+        public Task ImportLegacyOrganizationCatalogAsync(CancellationToken cancellationToken = default)
             => Task.CompletedTask;
     }
 

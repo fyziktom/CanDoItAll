@@ -5,11 +5,15 @@ using Bunit;
 using CanDoItAll.AgentFramework.Components;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
+using CanDoItAll.AgentFramework.Providers;
+using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Components.CanvasLib;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 
 namespace CanDoItAll.Tests.Components.AgentFramework;
 
@@ -132,11 +136,89 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         Assert.Throws<ObjectDisposedException>(() => voice.Token.WaitHandle);
     }
 
+    public enum RecordingOutcome { Completed, AudioOff, Revoked }
+
+    [Theory]
+    [InlineData(RecordingOutcome.Completed)]
+    [InlineData(RecordingOutcome.AudioOff)]
+    [InlineData(RecordingOutcome.Revoked)]
+    public async Task Live_voice_releases_the_stream_and_discards_a_late_transcript_on_audio_off_or_revocation(RecordingOutcome outcome) {
+        var harness = CreateHarness();
+        var agent = harness.Agent with { ConfigurationJson = AgentVoiceAccessMetadata.Write(harness.Agent.ConfigurationJson,
+            new AgentVoiceAccessSettings { CanUseVoiceMode = true }) };
+        harness.ReferenceData.Agents.Clear();
+        harness.ReferenceData.Agents.Add(agent);
+        using var context = harness.Context;
+        var service = DispatchProxy.Create<IAgentVoiceService, DelayedVoiceProxy>();
+        var voice = (DelayedVoiceProxy)(object)service;
+        voice.Settings.MicrophoneMode = AgentVoiceMicrophoneMode.Live;
+        voice.Settings.LiveSpeechToText.IsEnabled = true;
+        var live = new PausedLiveTranscription();
+        context.Services.AddSingleton(service);
+        context.Services.AddSingleton<IAgentLiveTranscriptionService>(live);
+        context.JSInterop.Setup<bool>("confirm", _ => true).SetResult(true);
+        var cut = Render(context, harness, []);
+        await OpenChatAsync(cut, agent);
+        ChatWorkspacePanel Chat() => cut.FindComponent<ChatWorkspacePanel>().Instance;
+        await cut.InvokeAsync(() => Chat().DraftPromptChanged.InvokeAsync("keep"));
+        await cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
+        var start = Assert.Single(context.JSInterop.Invocations["CanDoItAll.agentFramework.voice.startLiveForOwner"]);
+        var sink = Assert.IsType<DotNetObjectReference<BrowserVoiceCapture.LiveAudioSource>>(start.Arguments[1]);
+        Assert.True(sink.Value.Append(0, [1, 2]));
+        var stopping = cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
+        try {
+            await live.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            if (outcome == RecordingOutcome.Revoked) {
+                harness.Workspace.Agents = [agent with { ConfigurationJson = AgentVoiceAccessMetadata.Write(agent.ConfigurationJson,
+                    new AgentVoiceAccessSettings { CanUseVoiceMode = false }) }];
+                var failure = await Assert.ThrowsAsync<AgentVoiceException>(() => live.Verify!(live.Token).AsTask());
+                Assert.Equal(AgentVoiceFailureKind.AccessDenied, failure.Kind);
+            } else if (outcome == RecordingOutcome.AudioOff) {
+                await cut.InvokeAsync(() => Chat().VoiceModeChanged.InvokeAsync(false));
+                Assert.True(live.Token.IsCancellationRequested);
+                Assert.Contains(context.JSInterop.Invocations["CanDoItAll.agentFramework.voice.disposeOwner"],
+                    invocation => Equals(invocation.Arguments[0], start.Arguments[0]));
+            }
+        } finally {
+            live.Result.SetResult(new("transcript", "live"));
+            await stopping;
+        }
+        Assert.Equal(outcome == RecordingOutcome.Completed ? "keep transcript" : "keep", Chat().DraftPrompt);
+        Assert.False(Chat().IsVoiceRecording);
+        Assert.False(Chat().IsVoiceTranscribing);
+        Assert.Null(harness.Workspace.LastRequest);
+        Assert.False(voice.Started);
+    }
+
+    private sealed class PausedLiveTranscription : IAgentLiveTranscriptionService {
+        public TaskCompletionSource Stopped { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<AgentVoiceTranscriptionResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public CancellationToken Token { get; private set; }
+        public Func<CancellationToken, ValueTask>? Verify { get; private set; }
+
+        public async Task<AgentVoiceTranscriptionResult> TranscribeAsync(IAsyncEnumerable<byte[]> frames,
+            Func<CancellationToken, ValueTask> verify, HistoryCaller? caller, AgentVoiceSettings? previewSettings,
+            CancellationToken token, ProviderRuntimeKey? previewKey = null, Action<string>? partial = null) {
+            Token = token;
+            Verify = verify;
+            await verify(token);
+            await foreach (var frame in frames.WithCancellation(token)) {
+                Assert.Equal(new byte[] { 1, 2 }, frame);
+            }
+            Stopped.SetResult();
+            return await Result.Task;
+        }
+    }
+
     public class DelayedVoiceProxy : DispatchProxy {
+        public AgentVoiceSettings Settings { get; } = AgentVoiceSettings.Default;
         public bool Started { get; private set; }
         public CancellationToken Token { get; private set; }
         public TaskCompletionSource<CanDoItAll.AgentFramework.Voice.AgentVoiceTranscriptionResult> Pending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) {
+            if (targetMethod?.Name == nameof(CanDoItAll.AgentFramework.Voice.IAgentVoiceService.GetSettingsAsync)) {
+                return Task.FromResult(Settings);
+            }
             Assert.Equal(nameof(CanDoItAll.AgentFramework.Voice.IAgentVoiceService.TranscribeAsync), targetMethod?.Name);
             Started = true;
             Token = args!.OfType<CancellationToken>().SingleOrDefault();
@@ -693,6 +775,7 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         ]));
         context.Services.AddSingleton(workspaceService);
         var referenceData = new StubReferenceDataProvider(agent);
+        workspace.Agents = referenceData.Agents;
         context.Services.AddSingleton<IAgentReferenceDataProvider>(referenceData);
         context.Services.AddSingleton(DispatchProxy.Create<
             IAgentChatAttachmentStagingService,
@@ -962,6 +1045,7 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
 
     private class ContextualWorkspaceProxy : DispatchProxy
     {
+        public IReadOnlyList<AgentDefinition> Agents { get; set; } = [];
         private int workspaceRequestCount;
         private EventHandler<ExecutionLogEntry>? executionUpdated;
 
@@ -1007,6 +1091,7 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
             {
                 "add_ExecutionUpdated" => AddExecutionUpdated((EventHandler<ExecutionLogEntry>)args![0]!),
                 "remove_ExecutionUpdated" => RemoveExecutionUpdated((EventHandler<ExecutionLogEntry>)args![0]!),
+                nameof(IAgentFrameworkWorkspaceService.ListAgentsAsync) => Task.FromResult(Agents),
                 nameof(IAgentFrameworkWorkspaceService.GetOrCreateChatSessionAsync) => GetSession(args!),
                 nameof(IAgentFrameworkWorkspaceService.GetChatAgentWorkspaceAsync) => GetWorkspace(args!),
                 nameof(IAgentFrameworkWorkspaceService.GetChatRuntimeSnapshotAsync) => Task.FromResult(

@@ -512,6 +512,9 @@ public sealed class OpenAiProviderDriver(
     {
         ArgumentNullException.ThrowIfNull(request);
         EnsureVoiceProviderPurpose(request.Provider, "speech-to-text");
+        if (request.LivePcmFrames is not null) {
+            return await OpenAiRealtimeVoice.TranscribeAsync(request, credentialResolver, cancellationToken).ConfigureAwait(false);
+        }
         ProviderAudioCapabilityPolicy.EnsureAvailable(
             request.Provider,
             AgentProviderOperationKind.TranscribeSpeech);
@@ -576,6 +579,9 @@ public sealed class OpenAiProviderDriver(
     {
         ArgumentNullException.ThrowIfNull(request);
         EnsureVoiceProviderPurpose(request.Provider, "text-to-speech");
+        if (request.IsRealtime) {
+            return await OpenAiRealtimeVoice.SynthesizeAsync(request, credentialResolver, cancellationToken).ConfigureAwait(false);
+        }
         ProviderAudioCapabilityPolicy.EnsureAvailable(
             request.Provider,
             AgentProviderOperationKind.SynthesizeSpeech);
@@ -584,7 +590,7 @@ public sealed class OpenAiProviderDriver(
             throw new InvalidOperationException("OpenAI text-to-speech input text is required.");
         }
 
-        var responseFormat = OpenAiSpeechAudio.RequestFormat(request.ResponseFormat);
+        var responseFormat = SpeechAudio.RequestFormat(request.ResponseFormat);
         var credential = ResolveCredential(request.Provider);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "audio/speech"));
         httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.ApiKey);
@@ -615,7 +621,7 @@ public sealed class OpenAiProviderDriver(
             request.Provider,
             cancellationToken).ConfigureAwait(false);
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        return OpenAiSpeechAudio.ForPlayback(request, responseFormat, response.Content.Headers, bytes);
+        return SpeechAudio.ForPlayback(request, responseFormat, response.Content.Headers, bytes);
     }
 
     private static HttpRequestMessage CreateImageGenerationRequest(

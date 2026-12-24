@@ -105,6 +105,19 @@ public sealed class ProviderProfileService : IProviderProfileService
                 retainedThinkingEffortCapabilities)
         };
 
+        if (model.Kind == ProviderKind.VoiceHttp) {
+            try {
+                var voice = VoiceHttpConfiguration.Read(profile);
+                profile = profile with {
+                    DefaultModel = voice.TranscriptionModel ?? voice.SpeechModel!,
+                    SuggestedModels = [],
+                    ModelThinkingEffortCapabilities = []
+                };
+            } catch (InvalidOperationException exception) {
+                throw new ProviderProfileValidationException(exception.Message);
+            }
+        }
+
         return NormalizeImportedProfileCore(
             profile,
             allowLegacyKindMigration: false);
@@ -180,7 +193,9 @@ public sealed class ProviderProfileService : IProviderProfileService
             DefaultModel = NormalizeText(provider.DefaultModel),
             Transport = normalizedTransport,
             Purpose = normalizedPurpose,
-            PreferFrameworkManagedChatHistory = normalizedPreferFrameworkManagedHistory,
+            SupportsStreaming = normalizedKind != ProviderKind.VoiceHttp && provider.SupportsStreaming,
+            SupportsTools = normalizedKind != ProviderKind.VoiceHttp && provider.SupportsTools,
+            PreferFrameworkManagedChatHistory = normalizedKind != ProviderKind.VoiceHttp && normalizedPreferFrameworkManagedHistory,
             SupportsBackgroundResponses = normalizedBackgroundResponses,
             ConfigurationJson = NormalizeConfigurationJson(provider.ConfigurationJson),
             Notes = NormalizeText(provider.Notes),
@@ -288,7 +303,8 @@ public sealed class ProviderProfileService : IProviderProfileService
         var supportsToolApprovalRequests = supportsOpenAiFamily &&
                                            normalizedProvider.SupportsTools &&
                                            normalizedProvider.Transport is ProviderTransportKind.Responses or ProviderTransportKind.ChatCompletions;
-        var supportsVision = supportsOpenAiFamily || SupportsConfiguredVision(normalizedProvider, requireSelectedModelMatch);
+        var supportsVision = supportsOpenAiFamily ||
+            normalizedProvider.Kind != ProviderKind.VoiceHttp && SupportsConfiguredVision(normalizedProvider, requireSelectedModelMatch);
         var supportsHostedMcpServer = supportsResponsesNativeTools;
         var supportsCompaction = supportsOpenAiFamily;
         if (normalizedProvider.FeatureConstraints is { } constraints)
@@ -666,6 +682,11 @@ public sealed class ProviderProfileService : IProviderProfileService
         {
             throw new ProviderProfileValidationException(
                 "Provider purpose is invalid.");
+        }
+
+        var voice = model.Kind == ProviderKind.VoiceHttp;
+        if (voice != (model.Purpose == ProviderProfilePurpose.Voice) || voice != (model.Transport == ProviderTransportKind.Audio)) {
+            throw new ProviderProfileValidationException("Voice HTTP requires the Voice purpose and Audio transport.");
         }
 
         if (model.Kind == ProviderKind.Ollama &&

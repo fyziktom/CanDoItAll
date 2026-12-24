@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.ProviderHistory;
+using CanDoItAll.AgentFramework.Providers;
 
 namespace CanDoItAll.AgentFramework.Voice;
 
@@ -10,6 +11,8 @@ public sealed record AgentVoiceTranscriptionRequest(
     string ContentType)
 {
     public IReadOnlyList<AgentVoiceAudioChunk> AudioChunks { get; init; } = [];
+    [JsonIgnore] public AgentVoiceSettings? PreviewSettings { get; init; }
+    [JsonIgnore] public ProviderRuntimeKey? PreviewProviderKey { get; init; }
     [JsonIgnore] public HistoryCaller? Caller { get; init; }
     [JsonIgnore] public Func<CancellationToken, Task<IReadOnlyList<AgentVoiceAudioChunk>>>? ReadAudioAsync { get; init; }
     [JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
@@ -73,6 +76,8 @@ public sealed record AgentVoiceSynthesisRequest(
     AgentVoiceAccessSettings? AgentVoiceAccess = null,
     string? VoiceIdOverride = null,
     bool SuppressIdentifierOmissionNotice = false) {
+    [JsonIgnore] public AgentVoiceSettings? PreviewSettings { get; init; }
+    [JsonIgnore] public ProviderRuntimeKey? PreviewProviderKey { get; init; }
     [JsonIgnore] public HistoryCaller? Caller { get; init; }
     [JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
 }

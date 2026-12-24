@@ -63,6 +63,9 @@ public static class DecisionModelPolicy {
     public static bool Supports(ProviderProfile profile, DecisionTarget target) => Resolve(profile, target) is not null;
 
     public static bool SupportsChat(ProviderProfile profile, string model) {
+        if (profile.Purpose == ProviderProfilePurpose.Voice) {
+            return false;
+        }
         if (string.IsNullOrEmpty(profile.ConfigurationJson) ||
             !profile.ConfigurationJson.Contains(PropertyName, StringComparison.Ordinal) &&
             !profile.ConfigurationJson.Contains("\\u", StringComparison.Ordinal)) {

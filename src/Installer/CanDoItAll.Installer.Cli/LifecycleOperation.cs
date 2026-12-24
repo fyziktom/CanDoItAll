@@ -367,7 +367,10 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
         File.Delete(InstallationFiles.Physical(state.IntentPath(job.Id)));
         var ready = !job.RecoverPrevious && ShouldRun() && job.Action is not (InstallerAction.Stop or InstallerAction.Uninstall) ||
             job.RecoverPrevious && job.WasRunning;
+        var installed = state.ReadSelection()?.Release;
         var message = job.RecoverPrevious ? "The previous release was verified and recovered." : job.Action switch {
+            InstallerAction.Install or InstallerAction.Update when ready => $"{instance.Name} {installed} is ready to open in your browser.",
+            InstallerAction.Update => $"{instance.Name} was updated to {installed}. Start the instance when you are ready.",
             InstallerAction.Backup => "The verified same-account database and file checkpoint is complete. External content is excluded.",
             InstallerAction.Restore => "The checkpoint was restored and the dataset reactivated. The pre-restore checkpoint is retained.",
             InstallerAction.Uninstall => "The application is retired. Data, keys, checkpoints and the recovery executable are retained.",
@@ -375,7 +378,7 @@ internal sealed class LifecycleOperation(InstanceState state, InstanceIdentity i
         };
         return new(ready ? InstallerOutcome.Ready : InstallerOutcome.Completed, message, job.Id, job.Phase.ToString(),
             ready ? host.Address.ToString() : null, job.Checkpoint) {
-            InstalledVersion = state.ReadSelection()?.Release,
+            InstalledVersion = installed,
             IpfsControlUrl = ready ? instance.LocalIpfs?.ControlAddress.AbsoluteUri : null
         };
     }

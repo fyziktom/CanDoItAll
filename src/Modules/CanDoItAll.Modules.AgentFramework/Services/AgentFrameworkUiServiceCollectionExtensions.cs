@@ -35,6 +35,8 @@ public static class AgentFrameworkUiServiceCollectionExtensions
         services.TryAddScoped<ProviderEditorRecovery>();
         services.TryAddScoped<SharedProviderRecovery>();
         services.TryAddScoped<IAgentEditorCommands, AgentEditorCommands>();
+        services.TryAddScoped<ModelReviewService>();
+        services.TryAddScoped<ModelReviewReminders>();
         services.TryAddScoped<IAgentEditorAccessQuery, AgentEditorAccessQuery>();
         services.TryAddScoped<IBoundAgentResourceQuery, BoundAgentResourceQuery>();
         services.TryAddScoped<

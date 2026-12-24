@@ -44,7 +44,8 @@ public sealed class AgentVoiceService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var settings = (await GetSettingsAsync(cancellationToken)).SpeechToText;
+        var settings = (await ResolveSettingsAsync(request.PreviewSettings, request.PreviewProviderKey,
+            request.RevalidateAsync, cancellationToken)).SpeechToText;
         if (!settings.IsEnabled)
         {
             throw new AgentVoiceException(AgentVoiceFailureKind.Disabled, "Speech-to-text is disabled in AgentFramework voice settings.");
@@ -54,6 +55,14 @@ public sealed class AgentVoiceService(
             settings.ProviderProfileId,
             AgentProviderOperationKind.TranscribeSpeech,
             cancellationToken);
+        EnsureTarget(provider, settings.DriverKind, request.PreviewProviderKey);
+        if (settings.DriverKind == AgentVoiceDriverKind.OpenAi && ProviderAudioCapabilityPolicy.IsRealtimeModel(settings.Model)) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Choose an HTTP model for recorded audio.");
+        }
+        if (settings.DriverKind == AgentVoiceDriverKind.VoiceHttp &&
+            VoiceHttpConfiguration.Read(provider).TranscriptionModel != settings.Model) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Select the configured transcription model.");
+        }
         var driver = driverFactory.CreateSpeechToTextDriver(settings.DriverKind);
         if (request.AudioChunks.Count > AgentVoiceInputCapacity.MaximumChunks ||
             request.AudioChunks.Count > 0 && request.AudioBytes.Length > 0 ||
@@ -74,7 +83,7 @@ public sealed class AgentVoiceService(
         }
 
         async ValueTask RevalidateAsync(CancellationToken token) {
-            var current = (await GetSettingsAsync(token)).SpeechToText;
+            var current = request.PreviewSettings is null ? (await GetSettingsAsync(token)).SpeechToText : settings;
             if (!current.IsEnabled || current.ProviderProfileId != settings.ProviderProfileId ||
                 current.Model != settings.Model || current.DriverKind != settings.DriverKind ||
                 current.Prompt != settings.Prompt || current.Language != settings.Language) {
@@ -169,6 +178,52 @@ public sealed class AgentVoiceService(
             cancellationToken);
     }
 
+    private async Task<AgentVoiceSettings> ResolveSettingsAsync(AgentVoiceSettings? preview, ProviderRuntimeKey? key,
+        Func<CancellationToken, ValueTask>? verifyAccess, CancellationToken token) {
+        if (preview is null && key is null) {
+            return await GetSettingsAsync(token);
+        }
+        if (preview is null || key is null || verifyAccess is null) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice preview requires an authorized provider selection.");
+        }
+        var snapshot = AgentVoiceSettingsNormalizer.Normalize(preview);
+        await verifyAccess(token);
+        return snapshot;
+    }
+
+    private static void EnsureTarget(ProviderProfile provider, AgentVoiceDriverKind driver, ProviderRuntimeKey? previewKey) {
+        if (previewKey is not null && ProviderRuntimeDescriptor.FromProfile(provider).Key != previewKey) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "The selected preview provider has changed.");
+        }
+        var compatible = driver switch {
+            AgentVoiceDriverKind.OpenAi => provider.Kind == ProviderKind.OpenAi,
+            AgentVoiceDriverKind.VoiceHttp => provider.Kind == ProviderKind.VoiceHttp,
+            AgentVoiceDriverKind.OpenAiRealtime => ProviderAudioCapabilityPolicy.IsAvailable(
+                provider, AgentProviderOperationKind.SynthesizeRealtimeSpeech),
+            _ => false
+        };
+        if (!compatible) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, "The selected voice driver does not match the provider.");
+        }
+    }
+
+    private static void ValidateSpeech(ProviderProfile provider, AgentTextToSpeechSettings settings, string voiceId) {
+        var valid = settings.DriverKind switch {
+            AgentVoiceDriverKind.VoiceHttp => VoiceHttpConfiguration.Read(provider) is var configuration &&
+                configuration.SpeechModel == settings.Model && configuration.AllowsVoice(voiceId) &&
+                settings.ResponseFormat == AgentVoiceDefaults.WaveFormat && settings.Instructions.Length == 0,
+            AgentVoiceDriverKind.OpenAiRealtime => settings.Model == AgentVoiceDefaults.OpenAiRealtimeSpeechModel &&
+                AgentVoiceDefaults.OpenAiRealtimeVoiceIds.Contains(voiceId, StringComparer.Ordinal) &&
+                settings.ResponseFormat == AgentVoiceDefaults.WaveFormat && settings.Instructions.Length == 0,
+            AgentVoiceDriverKind.OpenAi => !ProviderAudioCapabilityPolicy.IsRealtimeModel(settings.Model) &&
+                AgentVoiceDefaults.OpenAiVoiceIds.Contains(voiceId, StringComparer.Ordinal),
+            _ => false
+        };
+        if (!valid) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "The model, voice, audio format or instructions are unsupported by this provider.");
+        }
+    }
+
     private async Task<ProviderProfile> ResolveProviderAsync(
         Guid? providerProfileId,
         AgentProviderOperationKind operation,
@@ -186,10 +241,12 @@ public sealed class AgentVoiceService(
             throw new AgentVoiceException(AgentVoiceFailureKind.ProviderUnavailable, "The configured voice provider is disabled.");
         }
 
-        ProviderAudioCapabilityPolicy.EnsureAvailable(provider, operation);
-        if (provider.Kind != ProviderKind.OpenAi || provider.Purpose != ProviderProfilePurpose.Chat) {
+        if (provider.IsSourceManaged) {
+            throw new ProviderAudioCapabilityException(provider.Id, operation);
+        }
+        if (!ProviderAudioCapabilityPolicy.IsAvailable(provider, operation)) {
             throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable,
-                "Voice requires an enabled native OpenAI chat provider profile.");
+                "The selected profile does not support this voice operation.");
         }
 
         return provider;
@@ -205,7 +262,8 @@ public sealed class AgentVoiceService(
             throw new AgentVoiceException(AgentVoiceFailureKind.InvalidInput, "Text-to-speech input text is required.");
         }
 
-        var settings = (await GetSettingsAsync(cancellationToken)).TextToSpeech;
+        var settings = (await ResolveSettingsAsync(request.PreviewSettings, request.PreviewProviderKey,
+            request.RevalidateAsync, cancellationToken)).TextToSpeech;
         if (!settings.IsEnabled)
         {
             throw new AgentVoiceException(AgentVoiceFailureKind.Disabled, "Text-to-speech is disabled in AgentFramework voice settings.");
@@ -221,10 +279,12 @@ public sealed class AgentVoiceService(
             settings.ProviderProfileId,
             AgentProviderOperationKind.SynthesizeSpeech,
             cancellationToken);
+        EnsureTarget(provider, settings.DriverKind, request.PreviewProviderKey);
         var driver = driverFactory.CreateTextToSpeechDriver(settings.DriverKind);
-        var voiceId = string.IsNullOrWhiteSpace(request.VoiceIdOverride)
+        var voiceId = request.VoiceIdOverride is null
             ? AgentVoiceSettingsNormalizer.ResolveEffectiveVoiceId(settings, request.AgentVoiceAccess)
             : request.VoiceIdOverride.Trim();
+        ValidateSpeech(provider, settings, voiceId);
         var preparedText = speechTextPreprocessor.Prepare(
             request.Text,
             request.SuppressIdentifierOmissionNotice);
@@ -236,7 +296,7 @@ public sealed class AgentVoiceService(
 
         var permission = await AuthorizeSpeechAsync(request, preparedText.SpokenText, cancellationToken);
         async ValueTask RevalidateAsync(CancellationToken token) {
-            var current = (await GetSettingsAsync(token)).TextToSpeech;
+            var current = request.PreviewSettings is null ? (await GetSettingsAsync(token)).TextToSpeech : settings;
             if (!current.IsEnabled || current.ProviderProfileId != settings.ProviderProfileId ||
                 current.Model != settings.Model || current.DriverKind != settings.DriverKind ||
                 current.VoiceId != settings.VoiceId || current.Instructions != settings.Instructions ||

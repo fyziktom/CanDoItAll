@@ -159,6 +159,20 @@ public sealed partial class FileSandboxWorkspaceStore :
         }
     }
 
+    public async Task<IReadOnlyList<AgentDefinition>> ReadStoredAgentsAsync(WorkspaceScopeDescriptor scope, CancellationToken cancellationToken) {
+        if (scope != layout.Scope) {
+            throw new UnauthorizedAccessException("The requested agent inventory belongs to a different workspace.");
+        }
+        if (!CanReadCatalogWithoutWorkspaceLock()) {
+            throw new InvalidOperationException("A stable persisted agent catalog is required.");
+        }
+        var catalog = await jsonStore.ReadJsonAsync<SandboxWorkspaceCatalog>(layout.CatalogPath, cancellationToken);
+        if (catalog is null || !CanReadCatalogWithoutWorkspaceLock()) {
+            throw new InvalidOperationException("The persisted agent catalog is unavailable.");
+        }
+        return catalog.Agents;
+    }
+
     public async Task<SandboxWorkspaceCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
     {
         if (catalogMutationPolicy is null && CanReadCatalogWithoutWorkspaceLock())

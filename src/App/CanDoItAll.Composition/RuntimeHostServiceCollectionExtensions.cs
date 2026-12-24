@@ -178,6 +178,7 @@ public static class RuntimeHostServiceCollectionExtensions
         services.AddProviderHistoryPersistence();
         services.AddHostedService<LlmChatOperationDispatcherHostedService>();
         services.AddSchedulerPlannerModule(configuration);
+        services.TryAddScoped<IScheduledModelReviewSource, ScheduledModelReviewSource>();
         services.AddCollaborationModule();
         services.AddCrmHrModule();
         services.AddSchedulerPlannerWorkflowInputOptionProviders();

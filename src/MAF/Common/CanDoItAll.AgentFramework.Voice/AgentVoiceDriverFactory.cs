@@ -6,23 +6,17 @@ public sealed class AgentVoiceDriverFactory(ProviderRuntimeVoiceDriver providerR
 {
     public ISpeechToTextVoiceDriver CreateSpeechToTextDriver(AgentVoiceDriverKind driverKind)
     {
-        EnsureRegisteredDriver(driverKind, "speech-to-text");
-        return providerRuntimeVoiceDriver;
+        if (driverKind is not (AgentVoiceDriverKind.OpenAi or AgentVoiceDriverKind.VoiceHttp)) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, "This driver cannot transcribe recordings.");
+        }
+        return providerRuntimeVoiceDriver.For(driverKind);
     }
 
     public ITextToSpeechVoiceDriver CreateTextToSpeechDriver(AgentVoiceDriverKind driverKind)
     {
-        EnsureRegisteredDriver(driverKind, "text-to-speech");
-        return providerRuntimeVoiceDriver;
-    }
-
-    private static void EnsureRegisteredDriver(
-        AgentVoiceDriverKind driverKind,
-        string capabilityName)
-    {
-        if (driverKind != AgentVoiceDriverKind.OpenAi)
-        {
-            throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, $"{capabilityName} driver '{driverKind}' is not registered.");
+        if (driverKind is not (AgentVoiceDriverKind.OpenAi or AgentVoiceDriverKind.VoiceHttp or AgentVoiceDriverKind.OpenAiRealtime)) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, "This speech driver is not registered.");
         }
+        return providerRuntimeVoiceDriver.For(driverKind);
     }
 }

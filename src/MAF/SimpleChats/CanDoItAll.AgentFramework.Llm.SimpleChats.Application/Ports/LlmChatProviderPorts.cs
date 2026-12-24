@@ -23,6 +23,8 @@ public sealed record LlmChatProviderOption(
     IReadOnlyList<LlmChatModelOption> Models) {
     public IReadOnlyList<DecisionTarget> Decisions { get; init; } = [];
     public bool IsSourceManaged { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsPublicOpenAi { get; init; }
 }
 
 public sealed record LlmChatResolvedProvider(

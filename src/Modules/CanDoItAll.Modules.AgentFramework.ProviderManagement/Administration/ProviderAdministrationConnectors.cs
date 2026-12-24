@@ -425,6 +425,24 @@ internal sealed class ProcessMockProviderAdministrationConnector : IProviderAdmi
         []);
 }
 
+internal sealed class VoiceHttpProviderAdministrationConnector : IProviderAdministrationConnector {
+    public ProviderKind? LegacyProviderKind => null;
+
+    public ConnectorPluginManifest Manifest { get; } = new(
+        ProviderConnectorKeys.VoiceHttp,
+        "Voice HTTP",
+        "1.0.0",
+        ConnectorManifestCapability.ProviderExecution,
+        new ConnectorConfigurationSchema("1.0", [
+            new(ProviderConnectorFieldKeys.BaseUrl, "API root", ConnectorConfigFieldType.Url, true, "Full private endpoint, including the API prefix."),
+            new(VoiceHttpConfiguration.PropertyName, "Voice settings", ConnectorConfigFieldType.Json, true, "Configure authentication, transcription, speech and voices in Providers.")
+        ]),
+        [new("apiKey", "Bearer token", false, "Required only for Bearer authentication.")],
+        new("Voice", "Test transcription and speech independently in Agents → Voice."),
+        new("voice", false, false, "Available for voice operations only."),
+        null);
+}
+
 internal sealed class ComfyUiProviderAdministrationConnector : IProviderAdministrationConnector
 {
     public const string PluginKey = ProviderConnectorKeys.ComfyUi;

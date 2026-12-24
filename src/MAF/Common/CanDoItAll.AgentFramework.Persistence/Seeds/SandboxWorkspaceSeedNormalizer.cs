@@ -122,7 +122,8 @@ internal static class SandboxWorkspaceSeedNormalizer
                 Tags = ResolveProviderTags(seededProvider)
             };
             var match = merged.FirstOrDefault(item => item.Id == seededProvider.Id)
-                ?? merged.FirstOrDefault(item => string.Equals(item.Name, seededProvider.Name, StringComparison.OrdinalIgnoreCase) && item.Kind == seededProvider.Kind);
+                ?? merged.FirstOrDefault(item => !item.IsSourceManaged && item.Kind == seededProvider.Kind &&
+                    string.Equals(item.Name, seededProvider.Name, StringComparison.OrdinalIgnoreCase));
 
             if (match is null)
             {
@@ -131,111 +132,19 @@ internal static class SandboxWorkspaceSeedNormalizer
                 continue;
             }
 
+            if (match.IsSourceManaged) {
+                throw new InvalidOperationException($"Managed provider Id '{seededProvider.Id:D}' belongs to a shared import.");
+            }
             idMap[seededProvider.Id] = match.Id;
-            var preserveModels = !string.IsNullOrWhiteSpace(match.ConfigurationJson) &&
-                JsonNode.Parse(match.ConfigurationJson) is JsonObject configuration &&
-                ManagedSeedProviderFallbacks.HasUserModelCatalog(configuration);
-            var isManagedSeedOpenAiProvider = IsManagedSeedOpenAiProvider(match, seededProvider);
-            var mergedProvider = match with
-            {
-                ApiKeyEnvironmentVariable = string.IsNullOrWhiteSpace(match.ApiKeyEnvironmentVariable) ? seededProvider.ApiKeyEnvironmentVariable : match.ApiKeyEnvironmentVariable,
-                DefaultModel = !preserveModels && ShouldUseSeedProviderDefaultModel(match, seededProvider)
-                    ? seededProvider.DefaultModel
-                    : match.DefaultModel,
-                SupportsStreaming = match.SupportsStreaming || seededProvider.SupportsStreaming,
-                SupportsTools = match.SupportsTools || seededProvider.SupportsTools,
-                PreferFrameworkManagedChatHistory = match.PreferFrameworkManagedChatHistory || seededProvider.PreferFrameworkManagedChatHistory,
-                SupportsBackgroundResponses = match.SupportsBackgroundResponses || seededProvider.SupportsBackgroundResponses,
-                Purpose = ShouldUseSeedProviderPurpose(match, seededProvider) ? seededProvider.Purpose : match.Purpose,
-                ConfigurationJson = string.IsNullOrWhiteSpace(match.ConfigurationJson) ? seededProvider.ConfigurationJson : match.ConfigurationJson,
-                Notes = string.IsNullOrWhiteSpace(match.Notes) ? seededProvider.Notes : match.Notes,
-                SuggestedModels = preserveModels ? match.SuggestedModels : ResolveMergedProviderSuggestedModels(
-                    match,
-                    seededProvider,
-                    isManagedSeedOpenAiProvider),
-                ModelPrices = preserveModels ? match.ModelPrices : isManagedSeedOpenAiProvider
-                    ? ProviderPricingDefaults.MergeAuthoritativeKnownDefaultPrices(
-                        match.Kind,
-                        seededProvider.DefaultModel,
-                        match.ModelPrices)
-                    : seededProvider.Purpose == ProviderProfilePurpose.ImageGeneration && HasCanonicalManagedSeedIdentity(match, seededProvider)
-                        ? ProviderPricingDefaults.NormalizeModelPrices(match.Kind, match.DefaultModel, seededProvider.ModelPrices.Concat(match.ModelPrices))
-                        : match.ModelPrices,
-                Tags = NormalizeTags(match.Tags.Concat(normalizedSeededProvider.Tags))
-            };
-
-            ReplaceById(
-                merged,
-                match.Id,
-                ProviderProfileService.NormalizeImportedProfile(mergedProvider));
         }
 
         return new MergeResult<ProviderProfile>(merged.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList(), idMap);
     }
 
-    private static bool IsManagedSeedOpenAiProvider(ProviderProfile existingProvider, ProviderProfile seededProvider)
-        => IsManagedSeedOpenAiProvider(existingProvider) &&
-           IsManagedSeedOpenAiProvider(seededProvider);
-
     private static bool IsManagedSeedOpenAiProvider(ProviderProfile provider)
     {
         return provider.Kind is ProviderKind.OpenAi or ProviderKind.AzureOpenAi &&
                ManagedSeedOpenAiProviderNames.Contains(provider.Name);
-    }
-
-    private static bool ShouldUseSeedProviderDefaultModel(
-        ProviderProfile existingProvider,
-        ProviderProfile seededProvider)
-    {
-        if (string.IsNullOrWhiteSpace(existingProvider.DefaultModel))
-        {
-            return true;
-        }
-
-        if (seededProvider.Purpose == ProviderProfilePurpose.ImageGeneration)
-        {
-            return HasCanonicalManagedSeedIdentity(existingProvider, seededProvider) &&
-                   OpenAiModelIds.IsPreviousDefaultImageModel(existingProvider.DefaultModel);
-        }
-
-        return IsManagedSeedOpenAiProvider(existingProvider, seededProvider);
-    }
-
-    private static bool ShouldUseSeedProviderPurpose(ProviderProfile existingProvider, ProviderProfile seededProvider)
-    {
-        return seededProvider.Purpose != ProviderProfilePurpose.Chat &&
-               existingProvider.Kind == seededProvider.Kind &&
-               (existingProvider.Id == seededProvider.Id ||
-                string.Equals(existingProvider.Name, seededProvider.Name, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static IReadOnlyList<string> ResolveMergedProviderSuggestedModels(
-        ProviderProfile existingProvider,
-        ProviderProfile seededProvider,
-        bool isManagedSeedOpenAiProvider)
-    {
-        var existingSuggestedModels = seededProvider.Purpose == ProviderProfilePurpose.ImageGeneration &&
-                                      HasCanonicalManagedSeedIdentity(existingProvider, seededProvider)
-            ? existingProvider.SuggestedModels.Where(model => !string.Equals(
-                model,
-                OpenAiModelIds.GptImage1Mini,
-                StringComparison.Ordinal))
-            : existingProvider.SuggestedModels;
-        var candidates = isManagedSeedOpenAiProvider
-            ? seededProvider.SuggestedModels.Concat(existingSuggestedModels.Where(model => !OpenAiModelSuggestions.IsRetiredChatModel(model)))
-            : existingSuggestedModels.Concat(seededProvider.SuggestedModels);
-        return candidates
-            .Where(model => !string.IsNullOrWhiteSpace(model))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    private static bool HasCanonicalManagedSeedIdentity(
-        ProviderProfile existingProvider,
-        ProviderProfile seededProvider)
-    {
-        return existingProvider.Id == seededProvider.Id &&
-               IsManagedSeedOpenAiProvider(seededProvider);
     }
 
     private static MergeResult<CapabilityCatalogItem> MergeCapabilities(IReadOnlyList<CapabilityCatalogItem> existingCapabilities, IReadOnlyList<CapabilityCatalogItem> seededCapabilities)
@@ -360,7 +269,6 @@ internal static class SandboxWorkspaceSeedNormalizer
                     ApplyHrCapabilityCurationGrantMigration(canonicalizedMatch, seededAgent),
                     seededAgent),
                 seededAgent);
-            var preserveProviderAssignment = ShouldPreserveExplicitProviderAssignment(migratedMatch, seededAgent, providersById);
             var hasCustomization = AgentManagedSeedCustomizationMetadata.HasCustomization(migratedMatch.ConfigurationJson);
             var mergedAgent = hasCustomization
                 ? migratedMatch
@@ -369,8 +277,6 @@ internal static class SandboxWorkspaceSeedNormalizer
                     RoleTitle = string.IsNullOrWhiteSpace(migratedMatch.RoleTitle) ? seededAgent.RoleTitle : migratedMatch.RoleTitle,
                     Summary = string.IsNullOrWhiteSpace(migratedMatch.Summary) ? seededAgent.Summary : migratedMatch.Summary,
                     Instructions = string.IsNullOrWhiteSpace(migratedMatch.Instructions) ? seededAgent.Instructions : migratedMatch.Instructions,
-                    ProviderProfileId = migratedMatch.ProviderProfileId ?? seededAgent.ProviderProfileId,
-                    Model = ResolveMergedAgentModel(migratedMatch, seededAgent, preserveProviderAssignment),
                     RequirePerServiceCallChatHistoryPersistence = migratedMatch.RequirePerServiceCallChatHistoryPersistence || seededAgent.RequirePerServiceCallChatHistoryPersistence,
                     EnableBackgroundResponses = migratedMatch.EnableBackgroundResponses || seededAgent.EnableBackgroundResponses,
                     ConfigurationJson = string.IsNullOrWhiteSpace(migratedMatch.ConfigurationJson) ? seededAgent.ConfigurationJson : migratedMatch.ConfigurationJson,
@@ -415,21 +321,6 @@ internal static class SandboxWorkspaceSeedNormalizer
             IsTemplate = seededAgent.IsTemplate,
             TemplateKey = seededAgent.TemplateKey
         };
-    }
-
-    private static string ResolveMergedAgentModel(
-        AgentDefinition existingAgent,
-        AgentDefinition seededAgent,
-        bool preserveProviderAssignment)
-    {
-        if (preserveProviderAssignment)
-        {
-            return string.IsNullOrWhiteSpace(existingAgent.Model)
-                ? string.Empty
-                : existingAgent.Model;
-        }
-
-        return string.IsNullOrWhiteSpace(existingAgent.Model) ? seededAgent.Model : existingAgent.Model;
     }
 
     private static AgentDefinition RemapSeedAgent(
@@ -736,8 +627,7 @@ internal static class SandboxWorkspaceSeedNormalizer
 
     private static bool HasManagedAgentPolicyDrift(AgentDefinition existingAgent, AgentDefinition seededAgent)
     {
-        return !string.Equals(existingAgent.Model, seededAgent.Model, StringComparison.OrdinalIgnoreCase) ||
-               !ThinkingEffortPolicyEquals(existingAgent.ConfigurationJson, seededAgent.ConfigurationJson) ||
+        return !ThinkingEffortPolicyEquals(existingAgent.ConfigurationJson, seededAgent.ConfigurationJson) ||
                !ProjectStructureAccessEquals(existingAgent.ConfigurationJson, seededAgent.ConfigurationJson) ||
                !ProcessAccessEquals(existingAgent.ConfigurationJson, seededAgent.ConfigurationJson) ||
                !WorkspaceToolAccessEquals(existingAgent.ConfigurationJson, seededAgent.ConfigurationJson) ||
@@ -854,8 +744,6 @@ internal static class SandboxWorkspaceSeedNormalizer
             RoleTitle = seededAgent.RoleTitle,
             Summary = seededAgent.Summary,
             Instructions = seededAgent.Instructions,
-            ProviderProfileId = preserveProviderAssignment ? existingAgent.ProviderProfileId : seededAgent.ProviderProfileId,
-            Model = preserveProviderAssignment ? existingAgent.Model : seededAgent.Model,
             Workload = seededAgent.Workload,
             ChatHistoryMode = preserveProviderAssignment ? existingAgent.ChatHistoryMode : seededAgent.ChatHistoryMode,
             Temperature = seededAgent.Temperature,
@@ -1204,6 +1092,9 @@ internal static class SandboxWorkspaceSeedNormalizer
         var tags = provider.Tags?.Where(item => !string.IsNullOrWhiteSpace(item)).ToList() ?? [];
         if (tags.Count == 0)
         {
+            if (provider.Kind == ProviderKind.VoiceHttp) {
+                return ["audio", "voice"];
+            }
             tags.Add(provider.Kind == ProviderKind.Ollama ? "ollama" : "openai");
             tags.Add(provider.BaseUrl.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
                      provider.BaseUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase)

@@ -10,6 +10,9 @@ public readonly record struct AgentEditorOrigin(Guid Value);
 
 public sealed record AgentDecisionToolOption(DecisionTarget Target, string Provider, string Endpoint, bool LocalOnly);
 
+public sealed record AgentModelAdvisory(AgentEditorOrigin Origin, Guid Provider, string Model, bool Inherited,
+    string? Notice, string? Candidate);
+
 public sealed record AgentEditorSlotContext(AgentEditorOrigin Origin, AgentEditorModel Draft, AgentEditorSection Section);
 
 public sealed record AgentEditorCoreState(AgentEditorOrigin Origin, EditContext Context) {
@@ -31,6 +34,7 @@ public sealed record AgentEditorCoreState(AgentEditorOrigin Origin, EditContext 
     public bool IsMutationBlocked { get; init; }
     public bool CanDelete { get; init; }
     public bool CanEditAssignedVoice { get; init; }
+    public IReadOnlyList<string> SpeechVoices { get; init; } = [];
     public bool IdentityOnly { get; init; }
     public bool IsConfirmingDelete { get; init; }
     public bool IsConfirmingAutoApproval { get; init; }
@@ -44,6 +48,8 @@ public sealed record AgentEditorCoreState(AgentEditorOrigin Origin, EditContext 
     public IReadOnlyList<ConversationProviderOption> RuntimeProviders { get; init; } = [];
     public ConversationPresentationKey? RuntimeProviderKey { get; init; }
     public ConversationProviderOption? RuntimeProvider { get; init; }
+    public AgentModelAdvisory? ChatAdvisory { get; init; }
+    public AgentModelAdvisory? ImageAdvisory { get; init; }
     public ConversationThinkingEffortPresentation<AgentReasoningEffortLevel?> ThinkingEffort { get; init; } = default!;
     public string? RuntimeParameterPolicy { get; init; }
     public IReadOnlyList<AgentDecisionToolOption> DecisionTargets { get; init; } = [];

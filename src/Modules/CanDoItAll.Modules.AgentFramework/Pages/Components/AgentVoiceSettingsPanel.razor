@@ -3,10 +3,13 @@
 @inject WorkflowChanges WorkflowChanges
 @using System.Collections.Immutable
 @using CanDoItAll.AgentFramework.UI.Settings
+@using CanDoItAll.AgentFramework.Providers
+@inject IEnumerable<IAgentLiveTranscriptionService> LiveTranscription
+@inject IEnumerable<IProviderLifecycleCatalog> LifecycleCatalogs
 @using Microsoft.JSInterop
 @using Microsoft.Extensions.Logging
 @inject IAgentVoiceService VoiceService
-@inject CanDoItAll.Modules.AgentFramework.ProviderManagement.IProviderRuntimeAdministrationService ProviderRuntimeAdministrationService
+@inject IProviderRuntimeProfileSource VoiceProfiles
 @inject NotificationService NotificationService
 @inject IJSRuntime JsRuntime
 @inject ILogger<AgentVoiceSettingsSession> Logger
@@ -19,24 +22,102 @@
     private const string PlayAudioFunction = "CanDoItAll.agentFramework.voice.playAudioForOwner";
     private const string DisposeAudioFunction = "CanDoItAll.agentFramework.voice.disposeOwner";
     private readonly string audioOwnerId = $"voice-settings-{Guid.NewGuid():N}";
+    private ImmutableDictionary<Guid, ProviderRuntimeKey> previewTargets = ImmutableDictionary<Guid, ProviderRuntimeKey>.Empty;
     private bool playbackStarted;
     private AgentVoiceSettingsSession session = default!;
     private bool disposed;
     private AgentSettingsOpening opening = default!;
     protected override async Task OnInitializedAsync() {
         opening = new(ConfigurationChanges, WorkflowChanges, EditingOwner.AgentVoiceSettings, () => !disposed);
-        session = new(VoiceService, ReadProvidersAsync, PlayAsync, Logger, opening);
+        session = new(VoiceService, ReadProvidersAsync, PlayAsync, Logger, opening, PreviewAsync, LifecycleCatalogs.SingleOrDefault());
         session.Changed += Refresh;
         if (RendererInfo.IsInteractive) {
             await OpenAsync();
         }
     }
     private async Task<ImmutableArray<VoiceSettingsProvider>> ReadProvidersAsync(CancellationToken cancellationToken) {
-        var providers = await ProviderRuntimeAdministrationService.ListProvidersAsync(cancellationToken);
-        return [.. providers.Where(IsOpenAiVoiceProvider)
+        var providers = await VoiceProfiles.ListProvidersAsync(cancellationToken);
+        var permitted = providers.Where(p => p.IsEnabled && !p.IsSourceManaged &&
+                (IsOpenAiVoiceProvider(p) || ProviderAudioCapabilityPolicy.IsAvailable(p, AgentProviderOperationKind.TranscribeSpeech) ||
+                 ProviderAudioCapabilityPolicy.IsAvailable(p, AgentProviderOperationKind.SynthesizeSpeech)))
             .OrderByDescending(provider => string.Equals(provider.Name, "OpenAI default", StringComparison.OrdinalIgnoreCase))
             .ThenBy(provider => provider.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(provider => new VoiceSettingsProvider(provider.Id, provider.Name, provider.DefaultModel))];
+            .ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        previewTargets = permitted.ToImmutableDictionary(p => p.Id, p => ProviderRuntimeDescriptor.FromProfile(p).Key);
+        return [.. permitted.Select(provider => new VoiceSettingsProvider(provider.Id, provider.Name, provider.DefaultModel) {
+            Audio = provider.Kind == ProviderKind.VoiceHttp ? VoiceHttpConfiguration.Read(provider) : null,
+            Recipient = Recipient(provider),
+            IsPublicOpenAi = ProviderLifecycleRules.IsPublicOpenAi(provider),
+            SupportsRealtime = ProviderLifecycleRules.IsPublicOpenAi(provider) &&
+                ProviderAudioCapabilityPolicy.IsAvailable(provider, AgentProviderOperationKind.TranscribeRealtimeSpeech)
+        })];
+    }
+    private static string Recipient(ProviderProfile provider) {
+        if (ProviderLifecycleRules.IsPublicOpenAi(provider)) {
+            return "api.openai.com";
+        }
+        return Uri.TryCreate(provider.BaseUrl, UriKind.Absolute, out var address) ? address.Authority : "Unknown recipient";
+    }
+    private async Task<string?> PreviewAsync(VoiceSettingsAction action, AgentVoiceSettings draft, CancellationToken token) {
+        var (id, model, content) = action switch {
+            VoiceSettingsAction.PreviewSpeech => (draft.TextToSpeech.ProviderProfileId, draft.TextToSpeech.Model, "the sample text"),
+            VoiceSettingsAction.PreviewFile => (draft.SpeechToText.ProviderProfileId, draft.SpeechToText.Model, "a four-second microphone recording after capture"),
+            VoiceSettingsAction.PreviewLive => (draft.LiveSpeechToText.ProviderProfileId, draft.LiveSpeechToText.Model, "four seconds of live microphone audio immediately"),
+            _ => throw new ArgumentOutOfRangeException(nameof(action))
+        };
+        if (id is not { } selected || !previewTargets.TryGetValue(selected, out var key) ||
+            session.Presentation.Providers.FirstOrDefault(p => p.Id == selected) is not { } profile || string.IsNullOrWhiteSpace(model)) {
+            throw new InvalidOperationException("Choose a current voice route before testing.");
+        }
+        var consent = $"Send {content} to {profile.Name} ({profile.Recipient}) using {model}? Provider charges and history settings apply. Your draft will not be saved.";
+        try {
+            if (!await JsRuntime.InvokeAsync<bool>("confirm", token, consent)) {
+                throw new OperationCanceledException("Test declined.");
+            }
+        } catch (JSDisconnectedException error) {
+            throw new OperationCanceledException("The voice editor disconnected.", error, token);
+        }
+        await opening.AuthorizePreviewAsync(token);
+        var owner = $"test-{Guid.NewGuid():N}";
+        try {
+            if (action == VoiceSettingsAction.PreviewSpeech) {
+                draft.TextToSpeech.IsEnabled = true;
+                var audio = await VoiceService.SynthesizeAsync(new AgentVoiceSynthesisRequest(draft.SampleText) {
+                    PreviewSettings = draft, PreviewProviderKey = key, RevalidateAsync = opening.AuthorizePreviewAsync
+                }, token);
+                await opening.AuthorizePreviewAsync(token);
+                token.ThrowIfCancellationRequested();
+                await BrowserInterop.InvokeVoidAsync(JsRuntime, PlayAudioFunction, token, owner,
+                    Convert.ToBase64String(audio.AudioBytes), audio.ContentType);
+                return null;
+            }
+            draft.MicrophoneMode = action == VoiceSettingsAction.PreviewLive ? AgentVoiceMicrophoneMode.Live : AgentVoiceMicrophoneMode.AfterStop;
+            if (draft.MicrophoneMode == AgentVoiceMicrophoneMode.Live) {
+                draft.LiveSpeechToText.IsEnabled = true;
+            } else {
+                draft.SpeechToText.IsEnabled = true;
+            }
+            using var microphone = new BrowserVoiceCapture();
+            await microphone.StartAsync(JsRuntime, owner, VoiceService, LiveTranscription.SingleOrDefault(),
+                opening.AuthorizePreviewAsync, token, preview: draft, previewKey: key,
+                partial: caption => {
+                    if (!disposed && !token.IsCancellationRequested) {
+                        _ = InvokeAsync(() => session.ShowPartialTranscript(token, caption));
+                    }
+                });
+            await Task.Delay(TimeSpan.FromSeconds(4), token);
+            var result = await microphone.StopAsync(JsRuntime, owner, VoiceService, opening.AuthorizePreviewAsync, token,
+                preview: draft, previewKey: key);
+            return result.Text;
+        } catch (JSDisconnectedException error) {
+            throw new OperationCanceledException("The preview disconnected.", error, token);
+        } finally {
+            try {
+                await JsRuntime.InvokeVoidAsync(DisposeAudioFunction, owner);
+            } catch (JSDisconnectedException) {
+            }
+        }
     }
     private async Task PlayAsync(AgentVoiceSynthesisResult result, CancellationToken cancellationToken) {
         if (disposed || cancellationToken.IsCancellationRequested) {
@@ -47,7 +128,7 @@
     }
     private async Task OpenAsync() {
         try {
-            await opening.StartAsync(() => InvokeAsync(session.Hint), () => InvokeAsync(session.Retire));
+            await opening.StartAsync(() => InvokeAsync(session.Hint), () => InvokeAsync(RetireAsync));
             await session.LoadAsync();
         } catch (Exception failure) when (failure is not OutOfMemoryException) {
             Logger.LogWarning("Settings editor could not open original access ({FailureType}).", failure.GetType().Name);
@@ -55,7 +136,7 @@
         }
     }
     private async Task HandleIntentAsync(VoiceSettingsIntent intent) {
-        if (!session.IsCurrent(intent.Generation) || session.Presentation.IsBusy) {
+        if (!session.IsCurrent(intent.Generation) || session.Presentation.IsBusy && intent.Action != VoiceSettingsAction.CancelPreview) {
             return;
         }
         await session.ExecuteAsync(intent);
@@ -85,6 +166,12 @@
             _ = InvokeAsync(StateHasChanged);
         }
     }
+    private async Task RetireAsync() {
+        if (!disposed) {
+            session.Retire();
+            await StopPlaybackAsync();
+        }
+    }
     public async ValueTask DisposeAsync() {
         if (disposed) {
             return;
@@ -97,7 +184,11 @@
         if (opening is not null) {
             await opening.DisposeAsync();
         }
+        await StopPlaybackAsync();
+    }
+    private async Task StopPlaybackAsync() {
         if (playbackStarted) {
+            playbackStarted = false;
             try {
                 await JsRuntime.InvokeVoidAsync(DisposeAudioFunction, audioOwnerId);
             } catch (JSDisconnectedException) {

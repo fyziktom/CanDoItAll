@@ -1,6 +1,19 @@
 @using CanDoItAll.AgentFramework.Providers.UI
 
-<ProviderProfilesSurface View="this">
+@if (admitted && retirementReminder is not null) {
+    <Alert AlertStyle="AlertStyle.Warning" data-testid="model-review-notice">
+        @retirementReminder
+        <Button Text="Remind me tomorrow" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="DeferReminder" />
+    </Alert>
+}
+
+<ProviderProfilesSurface View="this" Lifecycle="Lifecycle">
+    <ModelReviewSlot>
+        @if (admitted) {
+            <Button Text="Check models in use" Icon="fact_check" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                    Disabled="@IsBusy" Click="OpenReview" data-testid="providers-review-models" />
+        }
+    </ModelReviewSlot>
     <SharingSlot Context="slot">
         <SharedProviderManagementPanel @key="slot.Target.ProviderId" Revision="sharingRevision"
                                        OriginalOpening="opening"
@@ -33,3 +46,8 @@
         }
     </SourceRefreshSlot>
 </ProviderProfilesSurface>
+
+@if (reviewModels && admitted && opening is not null) {
+    <ProviderModelReviewHost @key="opening" OriginalOpening="opening" InitialProvider="State.ProviderId"
+                             Profiles="@ProfilesForReview" OnClose="@(() => reviewModels = false)" />
+}

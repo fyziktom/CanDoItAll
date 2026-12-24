@@ -450,6 +450,7 @@ public sealed class LlmChatDefinitionEditorSession(ILlmChatDefinitionUiGateway d
                 LlmChatThinkingEffortSupport.Unsupported => DefinitionEditorEffortSupport.Unsupported,
                 _ => DefinitionEditorEffortSupport.Unknown
             }, model.ThinkingEffort.AllowedEfforts.Select(effort => LlmChatDefinitionEditorForm.ToPresentation(effort)!.Value).ToImmutableArray())).ToImmutableArray()) {
+            RetirementNotice = provider.RetirementNotice,
             Decisions = provider.Decisions.Select(target => new DefinitionDecisionRoute(target.Model,
                 LlmChatDefinitionEditorForm.ToPresentation(target.Protocol))).ToImmutableArray()
         };

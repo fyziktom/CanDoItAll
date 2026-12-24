@@ -4,8 +4,9 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Components.BaseLib;
+using CanDoItAll.Editing;
 using CanDoItAll.Modules.AgentFramework.Pages.Components;
-using CanDoItAll.Modules.AgentFramework.ProviderManagement;
+using CanDoItAll.AgentFramework.Providers;
 using Microsoft.Extensions.DependencyInjection;
 using ProviderProfile = CanDoItAll.AgentFramework.Models.ProviderProfile;
 
@@ -88,6 +89,71 @@ public sealed class AgentVoiceSettingsOwnershipTests {
         Assert.Equal(1, voice.Saves);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Revoking_execute_access_stops_saved_sample_and_disallows_late_audio(bool signalRetirement) {
+        var access = new PreviewAccess();
+        using var context = Context(out var voice, access);
+        voice.Pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cut = context.Render<AgentVoiceSettingsPanel>();
+        var sample = cut.Find("[data-testid='agents-voice-play-sample']").ClickAsync();
+        cut.WaitForAssertion(() => Assert.Equal(1, voice.Samples));
+        Assert.NotNull(access.Preview);
+        Assert.NotNull(voice.Verify);
+        access.Allowed = false;
+        if (signalRetirement) {
+            access.Preview.Revoke();
+            await cut.WaitForAssertionAsync(() => Assert.True(voice.SampleToken.IsCancellationRequested));
+        }
+        voice.Pending.SetResult(Voice.Audio);
+        await sample;
+        Assert.Equal(1, voice.Saves);
+        Assert.DoesNotContain(context.JSInterop.Invocations, call => call.Identifier.Contains(".playAudio", StringComparison.Ordinal));
+        Assert.Contains("Original editing access changed", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Revoking_execute_access_while_playing_disposes_the_active_browser_owner() {
+        var access = new PreviewAccess();
+        using var context = Context(out var voice, access);
+        var playing = context.JSInterop.SetupVoid("CanDoItAll.agentFramework.voice.playAudioForOwner", _ => true);
+        var cut = context.Render<AgentVoiceSettingsPanel>();
+        var sample = cut.Find("[data-testid='agents-voice-play-sample']").ClickAsync();
+        try {
+            await cut.WaitForAssertionAsync(() => Assert.Single(context.JSInterop.Invocations["CanDoItAll.agentFramework.voice.playAudioForOwner"]));
+            var owner = context.JSInterop.Invocations["CanDoItAll.agentFramework.voice.playAudioForOwner"].Single().Arguments[0];
+            access.Preview!.Revoke();
+            await cut.WaitForAssertionAsync(() => Assert.Equal(owner,
+                Assert.Single(context.JSInterop.Invocations["CanDoItAll.agentFramework.voice.disposeOwner"]).Arguments[0]));
+            Assert.True(voice.SampleToken.IsCancellationRequested);
+        } finally {
+            playing.SetVoidResult();
+            await sample;
+        }
+        Assert.Contains("Original editing access changed", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Sample played", cut.Markup, StringComparison.Ordinal);
+    }
+
+    private sealed class PreviewAccess : IEditingUiAccess {
+        public bool Allowed { get; set; } = true;
+        public EditingUiGrant? Preview { get; private set; }
+        public Task<EditingUiGrant> OpenAsync(EditingTopic topic, CancellationToken cancellationToken) {
+            var grant = new EditingUiGrant(topic, "voice", "voice");
+            if (topic.Owner == EditingOwner.AgentVoicePreview) {
+                Preview = grant;
+            }
+            return Task.FromResult(grant);
+        }
+        public ValueTask ValidateAsync(EditingUiGrant grant, bool write, CancellationToken cancellationToken) {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (write && ReferenceEquals(grant, Preview) && !Allowed) {
+                throw new UnauthorizedAccessException();
+            }
+            return ValueTask.CompletedTask;
+        }
+    }
+
     private static Task DisposeAsync(IRenderedComponent<AgentVoiceSettingsPanel> cut) => cut.InvokeAsync(async () => {
         if (cut.Instance is IAsyncDisposable asynchronous) {
             await asynchronous.DisposeAsync();
@@ -96,22 +162,25 @@ public sealed class AgentVoiceSettingsOwnershipTests {
         }
     });
 
-    private static BunitContext Context(out Voice voice) {
+    private static BunitContext Context(out Voice voice, IEditingUiAccess? access = null) {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddLogging();
         context.Services.AddCanDoItAllBaseLib();
         context.Services.AddSettingsOpeningFixture();
+        if (access is not null) {
+            context.Services.AddSingleton(access);
+        }
         voice = new();
         context.Services.AddSingleton<IAgentVoiceService>(voice);
-        context.Services.AddSingleton(DispatchProxy.Create<IProviderRuntimeAdministrationService, Providers>());
+        context.Services.AddSingleton(DispatchProxy.Create<IProviderRuntimeProfileSource, Providers>());
         context.SetRendererInfo(new("Server", isInteractive: true));
         return context;
     }
 
     public class Providers : DispatchProxy {
         protected override object? Invoke(MethodInfo? method, object?[]? args)
-            => method?.Name == nameof(IProviderRuntimeAdministrationService.ListProvidersAsync)
+            => method?.Name == nameof(IProviderRuntimeProfileSource.ListProvidersAsync)
                 ? Task.FromResult<IReadOnlyList<ProviderProfile>>([])
                 : throw new NotSupportedException(method?.Name);
     }
@@ -120,6 +189,7 @@ public sealed class AgentVoiceSettingsOwnershipTests {
         public static AgentVoiceSynthesisResult Audio { get; } = new([1, 2, 3], "audio/wav", "owned", "sample", "wav");
         public TaskCompletionSource<AgentVoiceSynthesisResult>? Pending { get; set; }
         public CancellationToken SampleToken { get; private set; }
+        public Func<CancellationToken, ValueTask>? Verify { get; private set; }
         public int Saves { get; private set; }
         public int Samples { get; private set; }
         public int Reads { get; private set; }
@@ -140,13 +210,14 @@ public sealed class AgentVoiceSettingsOwnershipTests {
             }
             return Task.FromResult(settings);
         }
-        public Task<AgentVoiceSynthesisResult> SynthesizeSampleAsync(string? sampleText = null, CancellationToken cancellationToken = default) {
+        public Task<AgentVoiceSynthesisResult> SynthesizeSampleAsync(string? sampleText = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<AgentVoiceSynthesisResult> SynthesizeAsync(AgentVoiceSynthesisRequest request, CancellationToken cancellationToken = default) {
             Samples++;
+            Verify = request.RevalidateAsync;
             SampleToken = cancellationToken;
             return Pending?.Task ?? Task.FromResult(Audio);
         }
         public Task<AgentVoiceTranscriptionResult> TranscribeAsync(AgentVoiceTranscriptionRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<AgentVoiceSynthesisResult> SynthesizeAsync(AgentVoiceSynthesisRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public IAsyncEnumerable<AgentVoiceSynthesisResult> SynthesizeChunksAsync(AgentVoiceSynthesisRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

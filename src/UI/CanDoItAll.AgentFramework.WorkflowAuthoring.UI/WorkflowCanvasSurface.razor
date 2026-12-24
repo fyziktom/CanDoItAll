@@ -7,6 +7,17 @@
 
 <WorkflowCanvasFrame Title="@document.Name" Stats="CanvasStats" @key="document">
         <Notices>
+            @if (RetiringNodes is { Length: > 0 } affected) {
+                <Alert AlertStyle="AlertStyle.Warning" data-testid="workflow-model-review">
+                    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                        <TextBlock Value="@($"Review scheduled model retirements before publishing · {affected.Length} affected nodes")" />
+                        @foreach (var node in affected.Take(3)) {
+                            <Button Text="@node.Name" Size="ButtonSize.Small" Tone="ButtonTone.Default" Icon="tune"
+                                    Click="@(() => HandleCanvasNodeOpenedAsync(node.Id.Value))" />
+                        }
+                    </Cluster>
+                </Alert>
+            }
             @if (HasCurrentHeadChange) {
                 <Alert AlertStyle="AlertStyle.Info" data-testid="workflow-canvas-updates">The current saved workflow changed. Review updates to bring them into your draft.</Alert>
             }
@@ -226,6 +237,9 @@
                                                        OverrideTestId="workflow-canvas-component-model-override"
                                                        CustomModelTestId="workflow-canvas-component-model-custom" />
                             </Grid>
+                            @if (selectedNewComponentProvider?.ChatRetirement(Lifecycle, newComponentModel) is { } componentRetirement) {
+                                <Alert AlertStyle="AlertStyle.Warning">@componentRetirement.Notice(DateOnly.FromDateTime(DateTime.UtcNow))</Alert>
+                            }
                             @if (componentOptions.Count == 0)
                             {
                                 <EmptyState Eyebrow="No components"
@@ -320,7 +334,7 @@
 
 @code {
     private RenderFragment CallContent(CallWizardOwner wizard) => @<WorkflowCallWizard @key="wizard" Floating="wizard.Floating" LibraryReady="LibraryReady" Components="componentOptions" Providers="ProviderOptions"
-                        HasImage="@(ImageExecutor is not null)" Editing="wizard.Node" InitialComponent="wizard.Component"
+                        HasImage="@(ImageExecutor is not null)" Editing="wizard.Node" InitialComponent="wizard.Component" Lifecycle="Lifecycle"
                         InitialName="@wizard.Request?.Title" Placement="@wizard.Insertion?.Caption" InitialDecisionPath="@DecisionPath(wizard)"
                         Busy="@isBusy" Error="@wizardError" CanAuthorDecisions="@CanAuthorDecisions"
                         CanCreate="@(CanCreatePrompt && BindPrompt is not null && LibraryReady && !bindingUnknown)"
@@ -617,6 +631,12 @@
                                                    OverrideTestId="workflow-canvas-node-model-override"
                                                    CustomModelTestId="workflow-canvas-node-model-custom" />
                         </Grid>
+                        @if (selected.Decision is null && selectedProvider?.ChatRetirement(Lifecycle, selected.Model) is { } retirement) {
+                            <Alert AlertStyle="AlertStyle.Warning" data-testid="workflow-node-model-retirement">
+                                @retirement.Notice(DateOnly.FromDateTime(DateTime.UtcNow))
+                                This node has a saved copy. Changing the library component does not update it.
+                            </Alert>
+                        }
                         <div class="workflow-canvas-executor-summary" data-testid="workflow-canvas-llm-usage-summary">
                             <div class="workflow-canvas-executor-summary__badges">
                                 <StatusBadge Tone="@providerUsageBadge.Tone"

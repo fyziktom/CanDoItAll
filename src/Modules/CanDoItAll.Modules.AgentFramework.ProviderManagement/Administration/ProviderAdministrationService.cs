@@ -218,6 +218,9 @@ internal sealed class ProviderAdministrationService(
             return Result<Guid>.Failure(connectorResolutionError);
         }
 
+        if (providerManifest.PluginKey == ProviderConnectorKeys.VoiceHttp) {
+            return Result<Guid>.Failure(Error.Validation("Configure Voice HTTP models and authentication in the Agents provider editor."));
+        }
         var secretRecordId = model.ApiKeySecretId;
         var requiresSecret = providerManifest.SecretRequirements.Any(requirement => requirement.IsRequired);
         if (requiresSecret &&
@@ -657,6 +660,9 @@ internal sealed class ProviderAdministrationService(
             case ProcessMockProviderAdministrationConnector.PluginKey:
             case OpenAiProviderAdministrationConnector.PluginKey:
                 kind = AgentFrameworkProviderKind.OpenAi;
+                return true;
+            case ProviderConnectorKeys.VoiceHttp:
+                kind = AgentFrameworkProviderKind.VoiceHttp;
                 return true;
             case ComfyUiProviderAdministrationConnector.PluginKey:
                 kind = AgentFrameworkProviderKind.ComfyUi;

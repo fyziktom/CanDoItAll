@@ -50,8 +50,9 @@ internal static class WorkflowsApi
         workflows.MapPost("/settings", SaveSettingsAsync)
             .WithName("SaveWorkflowSettings")
             .Produces<WorkflowSettings>()
-            .ProducesApiErrors(StatusCodes.Status400BadRequest, StatusCodes.Status409Conflict)
+            .ProducesApiErrors(StatusCodes.Status400BadRequest, StatusCodes.Status403Forbidden, StatusCodes.Status409Conflict)
             .AddOpenApiOperationTransformer((operation, _, _) => {
+                operation.Responses!["403"].Description = "Saving voice settings requires permission to read and write agents. The stored settings were retained.";
                 operation.Responses!["409"].Description = "The settings original is missing or stale. The saved settings were retained; reread them before reviewing the local draft.";
                 return Task.CompletedTask;
             });
@@ -325,25 +326,38 @@ internal static class WorkflowsApi
     /// and artifact capture policy, the human-in-the-loop policy and the agent voice settings. When no settings were
     /// saved yet, the built-in defaults are returned: the in-process backend, 64,000 inline payload characters with
     /// node-output capture, human input allowed with a 240-minute default timeout, and voice input and output
-    /// disabled. Change the document with <c>POST /api/workflows/settings</c>, which replaces it as a whole.
+    /// disabled. Voice settings require agent read permission and are omitted otherwise.
     ///
     /// Authority: when API authorization is enabled, a valid bearer token satisfying this operation's capability policy; with authorization
     /// disabled (the development default) the route is open.
     /// </remarks>
     /// <response code="200">The saved settings, or the built-in defaults when none were saved.</response>
     internal static async Task<IResult> GetSettingsAsync(
+        HttpContext context,
         IWorkflowSettingsService settingsService,
         CancellationToken cancellationToken)
-        => Results.Ok(await settingsService.GetSettingsAsync(cancellationToken));
+        => WorkflowSettingsResponse(context, await settingsService.GetSettingsAsync(cancellationToken));
+
+    private static bool HasVoiceScope(HttpContext context, string scope) =>
+        !context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<ApiAccessOptions>>().Value.Authorization.Enabled ||
+        ApiAuthorizationPolicies.HasApiOrSpecificScope(context.User, scope) &&
+        (context.Features.Get<ApiAuthenticationObservation>()?.Credential is not { } credential ||
+         credential.Scopes.Contains(scope, StringComparer.Ordinal));
+
+    private static IResult WorkflowSettingsResponse(HttpContext context, WorkflowSettings settings) {
+        context.Response.Headers.CacheControl = "no-store";
+        return HasVoiceScope(context, ApiAccessScopeNames.ReadAgents)
+            ? Results.Ok(settings)
+            : Results.Ok(new { settings.DefaultRuntimePolicy, settings.ArtifactPolicy, settings.HumanInLoopPolicy, settings.UpdatedAtUtc });
+    }
 
     /// <summary>
     /// Replace the workflow settings document.
     /// </summary>
     /// <remarks>
-    /// Stores the body as the complete settings document and returns it; nothing is merged with the stored document.
-    /// Read the current document with <c>GET /api/workflows/settings</c>, change the members you need and send all of
-    /// them: an omitted <c>voiceSettings</c> is stored as null, which resets agent voice input and output to their
-    /// disabled defaults.
+    /// Supply the original revision and all workflow policies. Omit <c>voiceSettings</c> or send null to retain
+    /// the current voice routes. Replacing them requires agent read and write permission and a compatible
+    /// document version. Disable a route by explicitly setting its enabled flag to false.
     ///
     /// Checks before anything is stored:
     ///
@@ -361,7 +375,7 @@ internal static class WorkflowsApi
     /// Authority: when API authorization is enabled, a valid bearer token satisfying this operation's capability policy; with authorization
     /// disabled (the development default) the route is open.
     /// </remarks>
-    /// <param name="request">The complete settings document to store. Send every member.</param>
+    /// <param name="request">The workflow policies and optional voice document to store.</param>
     /// <response code="200">The settings were stored; the body is the stored document.</response>
     /// <response code="400">
     /// A check failed (<c>workflows.request-invalid</c>, the message names the check) and nothing was stored. A body
@@ -369,9 +383,16 @@ internal static class WorkflowsApi
     /// </response>
     internal static async Task<IResult> SaveSettingsAsync(
         WorkflowSettings request,
+        HttpContext context,
         IWorkflowSettingsService settingsService,
-        CancellationToken cancellationToken)
-        => await ToApiResultAsync(() => settingsService.SaveSettingsAsync(request, cancellationToken));
+        CancellationToken cancellationToken) {
+        if (request.VoiceSettings is not null &&
+            (!HasVoiceScope(context, ApiAccessScopeNames.ReadAgents) || !HasVoiceScope(context, ApiAccessScopeNames.WriteAgents))) {
+            return ApiEndpointResults.Forbidden("Changing voice settings requires agent read and write access.", "workflows.voice-access-denied");
+        }
+        return await ToApiResultAsync(() => settingsService.SaveSettingsAsync(request, cancellationToken),
+            result => WorkflowSettingsResponse(context, result));
+    }
 
     /// <summary>
     /// List the workflow runtime backends this host knows and whether each one can run workflows.
@@ -1295,11 +1316,12 @@ internal static class WorkflowsApi
                 cancellationToken)));
     }
 
-    private static async Task<IResult> ToApiResultAsync<T>(Func<Task<T>> action)
+    private static async Task<IResult> ToApiResultAsync<T>(Func<Task<T>> action, Func<T, IResult>? response = null)
     {
         try
         {
-            return Results.Ok(await action());
+            var result = await action();
+            return response is null ? Results.Ok(result) : response(result);
         }
         catch (ArgumentException exception)
         {

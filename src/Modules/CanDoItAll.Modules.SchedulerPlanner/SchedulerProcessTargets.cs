@@ -4,6 +4,7 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.Abstractions;
 using CanDoItAll.Processes.Abstractions;
 using CanDoItAll.Processes.Application;
+using CanDoItAll.Processes.Builder;
 using CanDoItAll.Processes.Projections;
 using CanDoItAll.Processes.Runtime;
 
@@ -108,6 +109,35 @@ public sealed class SchedulerProcessTargets(ProcessDefinitionCatalogProjectionSe
             }
         }
         return new SchedulerProcessInput(1, options, caller, variables).Serialize();
+    }
+
+    public async Task<ProcessExecutableDefinitionClosure> ReadScheduledDefinitionAsync(SchedulerPlan plan, Guid profileId,
+        CancellationToken token) {
+        if (plan.TargetKind != SchedulerPlanTargetKind.Process || plan.TargetVersionId.HasValue ||
+            SchedulerFireSnapshot.ParseAuthority(plan.StructureAuthorityJson) is not {
+                Channel: WorkflowStructureAuthorityChannel.LocalOperator, OperatorSurface: WorkflowStructureOperatorSurface.UserInterface,
+                AgentGovernance: null, ProcessAuthority: null, SchedulerAuthority: null
+            } structure || structure.DatabaseProfileId != profileId ||
+            SchedulerProcessInput.Read(plan.InputJson) is not { } saved || saved.Authority.DatabaseProfileId != profileId ||
+            saved.Authority.Schedule is not null) {
+            throw new SchedulerPlanValidationException("Review the original process schedule and its operator before checking models.");
+        }
+        var projectId = saved.Options.ProjectId;
+        var caller = await operators.CaptureInteractiveLaunchAsync(projectId, token);
+        if (caller.DatabaseProfileId != profileId || caller.ProjectAdmission != saved.Authority.ProjectAdmission) {
+            throw new UnauthorizedAccessException();
+        }
+        await authorities.RequireCurrentAsync(saved.Authority, token);
+        var closure = await launcher.ResolveForPreparationAsync(null, new(plan.TargetId), projectId, caller.ProjectAdmission, token);
+        if (closure is null || closure.DatabaseProfileId != profileId || closure.ProjectId != projectId.GetValueOrDefault() ||
+            closure.ProjectLifetimeId != (caller.ProjectAdmission?.LifetimeId ?? Guid.Empty) ||
+            closure.Definitions.Values.Any(item => item.DatabaseProfileId != profileId ||
+                item.ProjectId != Guid.Empty && (item.ProjectId != closure.ProjectId || item.ProjectLifetimeId != closure.ProjectLifetimeId))) {
+            throw new UnauthorizedAccessException();
+        }
+        await authorities.RequireCurrentAsync(caller, token);
+        await authorities.RequireCurrentAsync(saved.Authority, token);
+        return closure;
     }
 
     public async Task<SchedulerTargetLaunchResult> LaunchAsync(SchedulerPlan plan, SchedulerTargetLaunchContext context, CancellationToken token) {

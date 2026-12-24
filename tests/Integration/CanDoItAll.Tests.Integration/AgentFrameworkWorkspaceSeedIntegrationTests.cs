@@ -1240,7 +1240,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
     }
 
     [Fact]
-    public async Task Organization_workspace_migrates_exact_legacy_managed_openai_image_model()
+    public async Task Organization_workspace_preserves_exact_legacy_managed_openai_image_model()
     {
         await using var application = await TestApplication.CreateAsync();
         await using var scope = application.Services.CreateAsyncScope();
@@ -1251,13 +1251,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         await bootstrapper.EnsureCurrentProfileReadyAsync();
 
         var afterFirstBootstrap = await ReadManagedOpenAiImageProviderStateAsync(dbContextFactory);
-        Assert.Equal(
-            beforeMigration with
-            {
-                DefaultModel = OpenAiModelIds.DefaultImageModel,
-                ConcurrencyToken = afterFirstBootstrap.ConcurrencyToken
-            },
-            afterFirstBootstrap);
+        Assert.Equal(beforeMigration, afterFirstBootstrap);
 
         await bootstrapper.EnsureCurrentProfileReadyAsync();
 
@@ -1284,7 +1278,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
     }
 
     [Fact]
-    public async Task Organization_workspace_upgrades_managed_local_ollama_structured_output_capability()
+    public async Task Organization_workspace_preserves_managed_local_ollama_structured_output_capability()
     {
         await using var application = await TestApplication.CreateAsync();
         await using var scope = application.Services.CreateAsyncScope();
@@ -1305,7 +1299,7 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         {
             var provider = await dbContext.Set<CanDoItAll.Modules.AgentFramework.ProviderManagement.ProviderProfile>()
                 .SingleAsync(item => item.Name == "Local Ollama");
-            Assert.True(provider.SupportsStructuredOutput);
+            Assert.False(provider.SupportsStructuredOutput);
         }
 
         await bootstrapper.EnsureCurrentProfileReadyAsync();
@@ -1314,18 +1308,16 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         {
             var provider = await dbContext.Set<CanDoItAll.Modules.AgentFramework.ProviderManagement.ProviderProfile>()
                 .SingleAsync(item => item.Name == "Local Ollama");
-            Assert.True(provider.SupportsStructuredOutput);
+            Assert.False(provider.SupportsStructuredOutput);
         }
     }
 
     [Theory]
-    [InlineData(OpenAiModelIds.GptImage1Mini, OpenAiModelIds.DefaultImageModel)]
-    [InlineData(OpenAiModelIds.GptImage2, OpenAiModelIds.DefaultImageModel)]
-    [InlineData("GPT-IMAGE-1-MINI", "GPT-IMAGE-1-MINI")]
-    [InlineData("customer-image-model-v7", "customer-image-model-v7")]
-    public void Catalog_normalization_migrates_only_legacy_managed_openai_image_model(
-        string configuredModel,
-        string expectedModel)
+    [InlineData(OpenAiModelIds.GptImage1Mini)]
+    [InlineData(OpenAiModelIds.GptImage2)]
+    [InlineData("GPT-IMAGE-1-MINI")]
+    [InlineData("customer-image-model-v7")]
+    public void Catalog_normalization_preserves_saved_image_models_and_the_existing_catalog(string configuredModel)
     {
         var seed = SandboxWorkspaceSeedFactory.Create();
         var seededProvider = Assert.Single(
@@ -1356,18 +1348,9 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         var normalizedProvider = Assert.Single(
             normalized.Providers,
             provider => provider.Id == seededProvider.Id);
-        Assert.Equal(expectedModel, normalizedProvider.DefaultModel);
-        Assert.Contains(OpenAiModelIds.GptImage2, normalizedProvider.SuggestedModels, StringComparer.OrdinalIgnoreCase);
-        Assert.Contains(OpenAiModelIds.GptImage25Sunburst, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
-        Assert.Contains(OpenAiModelIds.GptImage25Flare, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
-        if (string.Equals(configuredModel, OpenAiModelIds.GptImage1Mini, StringComparison.Ordinal))
-        {
-            Assert.DoesNotContain(OpenAiModelIds.GptImage1Mini, normalizedProvider.SuggestedModels, StringComparer.OrdinalIgnoreCase);
-        }
-        else
-        {
-            Assert.Contains(configuredModel, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
-        }
+        Assert.Equal(configuredModel, normalizedProvider.DefaultModel);
+        Assert.Equal(new[] { configuredModel, OpenAiModelIds.GptImage1Mini }.Distinct(StringComparer.OrdinalIgnoreCase),
+            normalizedProvider.SuggestedModels);
     }
 
     [Fact]
@@ -1401,9 +1384,8 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
             provider => provider.Id == seededProvider.Id);
         Assert.Equal(RenamedProvider, normalizedProvider.Name);
         Assert.Equal(ProviderKind.Ollama, normalizedProvider.Kind);
-        Assert.Equal(OpenAiModelIds.DefaultImageModel, normalizedProvider.DefaultModel);
-        Assert.DoesNotContain(OpenAiModelIds.GptImage1Mini, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
-        Assert.Contains(OpenAiModelIds.GptImage2, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
+        Assert.Equal(OpenAiModelIds.GptImage1Mini, normalizedProvider.DefaultModel);
+        Assert.Equal([OpenAiModelIds.GptImage1Mini], normalizedProvider.SuggestedModels);
     }
 
     [Fact]
@@ -1438,12 +1420,12 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         Assert.Equal(OpenAiModelIds.GptImage1Mini, normalizedProvider.DefaultModel);
         Assert.Contains(OpenAiModelIds.GptImage1Mini, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
         Assert.Contains(CustomSuggestedModel, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
-        Assert.Contains(OpenAiModelIds.GptImage2, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
+        Assert.DoesNotContain(OpenAiModelIds.GptImage2, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
         Assert.DoesNotContain(normalized.Providers, provider => provider.Id == seededProvider.Id);
     }
 
     [Fact]
-    public void Catalog_normalization_keeps_name_based_managed_chat_merge_behavior()
+    public void Catalog_normalization_preserves_chat_provider_with_same_name_but_different_id()
     {
         const string ExistingSuggestedModel = "customer-chat-model-v7";
         var customProviderId = Guid.Parse("58EB9AFE-536D-472D-8B3E-3E71FD6E4CAA");
@@ -1471,9 +1453,9 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         var normalizedProvider = Assert.Single(
             normalized.Providers,
             provider => provider.Id == customProviderId);
-        Assert.Equal(seededProvider.DefaultModel, normalizedProvider.DefaultModel);
-        Assert.Contains(seededProvider.DefaultModel, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
-        Assert.Contains(ExistingSuggestedModel, normalizedProvider.SuggestedModels, StringComparer.Ordinal);
+        Assert.Equal(ExistingSuggestedModel, normalizedProvider.DefaultModel);
+        Assert.Equal([ExistingSuggestedModel], normalizedProvider.SuggestedModels);
+        Assert.Null(ProviderSeedOrigin.Read(normalizedProvider));
         Assert.DoesNotContain(normalized.Providers, provider => provider.Id == seededProvider.Id);
     }
 
@@ -2571,9 +2553,12 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
         var securityReviewAgent = Assert.Single(agents, item => string.Equals(item.Name, "Security Reviewer", StringComparison.Ordinal));
         var releaseManagerAgent = Assert.Single(agents, item => string.Equals(item.Name, "Release Readiness Manager", StringComparison.Ordinal));
 
-        AssertOpenAiBacked(architectAgent, openAiDefaultProvider.Id);
-        AssertOpenAiBacked(programmingAgent, openAiDefaultProvider.Id);
-        AssertOpenAiBacked(qaAgent, openAiDefaultProvider.Id);
+        Assert.Equal(openAiDefaultProvider.Id, architectAgent.ProviderProfileId);
+        Assert.Equal(ManagedSeedProviderFallbacks.OpenAiDefaultModel, architectAgent.Model);
+        Assert.Equal(openAiChatProvider.Id, programmingAgent.ProviderProfileId);
+        Assert.Equal(ManagedSeedProviderFallbacks.OpenAiDefaultModel, programmingAgent.Model);
+        Assert.Equal(ollamaProvider.Id, qaAgent.ProviderProfileId);
+        Assert.Empty(qaAgent.Model);
         AssertOpenAiBacked(codeReviewAgent, openAiDefaultProvider.Id);
         AssertOpenAiBacked(uiReviewAgent, openAiDefaultProvider.Id);
         AssertOpenAiBacked(securityReviewAgent, openAiDefaultProvider.Id);
@@ -2685,7 +2670,9 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
 
         foreach (var agentName in managedAgentNames)
         {
-            AssertManagedSeedRefreshed(agentName, ReadAgentSnapshotFromCatalog(catalogPath, agentName));
+            var refreshed = ReadAgentSnapshotFromCatalog(catalogPath, agentName);
+            Assert.Equal("gpt-4o-mini", refreshed.Model);
+            Assert.Contains(GetExpectedManagedSeedVersion(), refreshed.ConfigurationJson, StringComparison.Ordinal);
         }
 
         var javascriptQaInstructions = ReadAgentInstructionsFromCatalog(catalogPath, "JavaScript QA Review Lead");
@@ -2850,16 +2837,6 @@ public sealed class AgentFrameworkWorkspaceSeedIntegrationTests
     {
         Assert.Equal(providerId, agent.ProviderProfileId);
         Assert.Equal(OpenAiModelIds.Gpt61Sol, agent.Model);
-    }
-
-    private static void AssertManagedSeedRefreshed(string agentName, (string Model, string ConfigurationJson) snapshot)
-    {
-        var seededAgent = Assert.Single(
-            SandboxWorkspaceSeedFactory.Create().Agents,
-            item => string.Equals(item.Name, agentName, StringComparison.Ordinal));
-
-        Assert.Equal(seededAgent.Model, snapshot.Model);
-        Assert.Contains(GetExpectedManagedSeedVersion(), snapshot.ConfigurationJson, StringComparison.Ordinal);
     }
 
     private static string GetExpectedManagedSeedVersion()

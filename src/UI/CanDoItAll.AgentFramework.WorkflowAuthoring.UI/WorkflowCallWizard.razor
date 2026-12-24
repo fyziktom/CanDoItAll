@@ -122,12 +122,20 @@
                 <FormField Text="Model">
                     <SelectInput TValue="string" @bind-Value="model" data-testid="workflow-wizard-model">
                         <option value="">Choose a model</option>
+                        @if (!string.IsNullOrWhiteSpace(model) && Provider?.ModelOptions.Contains(model, StringComparer.Ordinal) != true) {
+                            <option value="@model" disabled>@model · unavailable</option>
+                        }
                         @foreach (var option in Provider?.ModelOptions ?? []) {
                             <option value="@option">@(Provider?.ModelCatalog.FirstOrDefault(item => item.Id == option)?.DisplayName ?? option)</option>
                         }
                     </SelectInput>
                 </FormField>
             </Grid>
+            @if (Provider?.ChatRetirement(Lifecycle, model) is { } retirement) {
+                <Alert AlertStyle="AlertStyle.Warning" data-testid="workflow-wizard-model-retirement">
+                    @retirement.Notice(DateOnly.FromDateTime(DateTime.UtcNow))
+                </Alert>
+            }
             @if (providers.Length == 0) {
                 <TextBlock Value="Add a chat model to an enabled provider profile, then refresh the workflow library." />
             }
@@ -248,6 +256,7 @@
 
     [Parameter, EditorRequired] public IReadOnlyList<LlmCallComponent> Components { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<WorkflowProviderOption> Providers { get; set; } = [];
+    [Parameter] public ProviderLifecycleSnapshot? Lifecycle { get; set; }
     [Parameter] public bool HasImage { get; set; }
     [Parameter] public bool CanCreate { get; set; }
     [Parameter] public bool CanAuthorDecisions { get; set; }

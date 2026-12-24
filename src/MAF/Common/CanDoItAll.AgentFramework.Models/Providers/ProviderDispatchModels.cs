@@ -25,7 +25,9 @@ public enum AgentProviderOperationKind
     TestHealth,
     CreateOrUpdateModel,
     Decide,
-    RemoteBatch
+    RemoteBatch,
+    TranscribeRealtimeSpeech,
+    SynthesizeRealtimeSpeech
 }
 
 public sealed record ProviderDispatchQuery

@@ -1,0 +1,6 @@
+NuGet.Versioning 8.0.1
+Copyright Microsoft Corporation. All rights reserved.
+https://github.com/NuGet/NuGet.Client
+
+The Windows setup launcher and recovery tool include NuGet.Versioning under
+the Apache License, Version 2.0. See Apache-2.0.txt in this directory.

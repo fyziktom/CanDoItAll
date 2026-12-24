@@ -86,6 +86,7 @@ public static class MafProviderRuntimeServiceCollectionExtensions
             .AddAzureOpenAiProviderDriver(httpClients.AzureOpenAi, credentialResolver)
             .AddOllamaProviderDriver(httpClients.Ollama, inferenceRelayTransport, httpClients.Decisions, httpClients.LocalDecisions)
             .AddComfyUiProviderDriver(httpClients.ComfyUi)
+            .AddDriver(new VoiceHttpProviderDriver(httpClients.VoiceHttp, credentialResolver))
             .Build();
     }
 }
@@ -315,6 +316,7 @@ internal sealed class MafProviderDriverCredentialResolver(IAgentProviderCredenti
 internal sealed class MafProviderDriverHttpClientPool : IDisposable
 {
     public HttpClient OpenAi { get; } = CreateInferenceClient(true);
+    public HttpClient VoiceHttp { get; } = VoiceHttpProviderDriver.CreateClient();
 
     public HttpClient AzureOpenAi { get; } = CreateInferenceClient(true);
 
@@ -332,6 +334,7 @@ internal sealed class MafProviderDriverHttpClientPool : IDisposable
         Decisions.Dispose();
         LocalDecisions.Dispose();
         ComfyUi.Dispose();
+        VoiceHttp.Dispose();
     }
 
     private static HttpClient CreateInferenceClient(bool useProxy) =>

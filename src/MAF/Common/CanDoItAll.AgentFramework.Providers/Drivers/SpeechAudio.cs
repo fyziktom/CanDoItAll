@@ -5,7 +5,7 @@ using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.AgentFramework.Providers;
 
-internal static class OpenAiSpeechAudio {
+internal static class SpeechAudio {
     public static string RequestFormat(string format) {
         var requested = string.IsNullOrWhiteSpace(format) ? AgentVoiceDefaults.ResponseFormat : format.Trim().ToLowerInvariant();
         return AgentVoiceDefaults.ResponseFormats.Contains(requested, StringComparer.Ordinal)
@@ -35,7 +35,7 @@ internal static class OpenAiSpeechAudio {
     }
 
     private static InvalidOperationException InvalidAudio() =>
-        new("OpenAI speech returned an invalid audio payload or an incompatible media type.");
+        new("Speech synthesis returned an invalid audio payload or an incompatible media type.");
 
     private static bool IsMp3(ReadOnlySpan<byte> bytes) {
         if (bytes.Length >= 10 && bytes.StartsWith("ID3"u8)) {
@@ -109,7 +109,7 @@ internal static class OpenAiSpeechAudio {
         return start.IsEmpty || start[0] is not ((byte)'{' or (byte)'[' or (byte)'<') || start.Contains((byte)0);
     }
 
-    private static byte[] WrapPcmAsWav(byte[] pcmBytes) {
+    internal static byte[] WrapPcmAsWav(byte[] pcmBytes) {
         const short channelCount = 1;
         const int sampleRate = 24000;
         const short bitsPerSample = 16;

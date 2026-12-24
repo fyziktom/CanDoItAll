@@ -263,9 +263,8 @@ public sealed record WorkflowHumanInLoopPolicy(
 /// <param name="ArtifactPolicy">Payload and artifact capture policy for all runs.</param>
 /// <param name="HumanInLoopPolicy">Human-in-the-loop policy for all definitions.</param>
 /// <param name="VoiceSettings">
-/// Agent voice settings (speech-to-text and text-to-speech), stored exactly as sent; <c>normalizedVoiceSettings</c>
-/// shows the values in effect. Null or omitted stores none, which means the defaults: voice input and output
-/// disabled.
+/// Agent voice settings require agent read permission. Null or omission retains the stored routes.
+/// Replacing the voice settings requires agent read and write permission and a compatible document version.
 /// </param>
 public sealed record WorkflowSettings(
     WorkflowRuntimePolicy DefaultRuntimePolicy,
@@ -416,6 +415,12 @@ public sealed record WorkflowProviderOption(
     [Description("Exact decision targets enabled on this provider.")]
     public IReadOnlyList<DecisionTarget> DecisionTargets { get; init; } = [];
 
+    [JsonIgnore]
+    public bool IsPublicOpenAi { get; init; }
+
+    public ModelRetirement? ChatRetirement(ProviderLifecycleSnapshot? rules, string? model) =>
+        IsPublicOpenAi ? rules?.FindPublic(AgentProviderOperationKind.CompleteChat, model) : null;
+
     public static WorkflowProviderOption FromProfile(ProviderProfile provider, ProviderFeatureMatrix? featureMatrix) {
         var bindings = DecisionModelPolicy.Effective(provider).ToArray();
         var dedicated = bindings.Where(binding => binding.DecisionOnly).Select(binding => binding.Model)
@@ -430,6 +435,7 @@ public sealed record WorkflowProviderOption(
         return new(provider.Id, provider.Name, provider.Kind, provider.Transport, provider.Purpose, preferred, models,
             provider.IsEnabled, provider.SupportsStreaming, provider.SupportsTools,
             featureMatrix?.SupportsStructuredOutput ?? true, featureMatrix?.SupportsVision ?? true, provider.SupportsBackgroundResponses) {
+            IsPublicOpenAi = ProviderLifecycleRules.IsPublicOpenAi(provider),
             DecisionTargets = bindings.Select(binding => new DecisionTarget(provider.Id, binding.Model, binding.Protocol)).ToArray(),
             ModelCatalog = provider.ModelCatalog,
             IsSourceManaged = provider.IsSourceManaged

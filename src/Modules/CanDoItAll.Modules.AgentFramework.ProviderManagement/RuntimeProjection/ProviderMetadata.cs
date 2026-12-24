@@ -409,6 +409,7 @@ public static class ProviderMetadata
 
         return model.Kind switch
         {
+            AgentFrameworkProviderKind.VoiceHttp => ProviderConnectorKeys.VoiceHttp,
             AgentFrameworkProviderKind.ComfyUi => ComfyUiProviderAdministrationConnector.PluginKey,
             AgentFrameworkProviderKind.Ollama when LooksLikeLocalOllama(model.BaseUrl) => OllamaProviderAdministrationConnector.PluginKey,
             AgentFrameworkProviderKind.Ollama => OllamaRemoteProviderAdministrationConnector.PluginKey,
@@ -782,6 +783,7 @@ public static class ProviderMetadata
             OllamaRemoteProviderAdministrationConnector.PluginKey =>
                 model.Kind == AgentFrameworkProviderKind.Ollama &&
                 !LooksLikeLocalOllama(model.BaseUrl),
+            ProviderConnectorKeys.VoiceHttp => model.Kind == AgentFrameworkProviderKind.VoiceHttp,
             ComfyUiProviderAdministrationConnector.PluginKey =>
                 model.Kind == AgentFrameworkProviderKind.ComfyUi,
             _ => true

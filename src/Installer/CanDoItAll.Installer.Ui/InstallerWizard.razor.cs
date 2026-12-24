@@ -10,18 +10,22 @@ public partial class InstallerWizard {
 
     private static readonly InstallerAction[] Maintenance = [
         InstallerAction.Configure, InstallerAction.Repair, InstallerAction.Backup,
-        InstallerAction.Restore, InstallerAction.Update, InstallerAction.Uninstall
+        InstallerAction.Restore, InstallerAction.Uninstall
     ];
 
     private WizardDraft draft = new();
     private Page page;
     private ElementReference stepHeading;
+    private ElementReference selectionHeading;
+    private bool focusSelection;
     private bool focusStep;
     [Inject] private IJSRuntime JavaScript { get; set; } = null!;
     private string Heading => page switch {
         Page.Instance => "Choose an instance",
         Page.Storage => "Instance and storage",
         Page.Workspace => "Workspace and AI",
+        Page.Review when draft.Action == InstallerAction.Install => "Review installation",
+        Page.Review when draft.Action == InstallerAction.Update => "Review update",
         Page.Review => $"Review {ActionLabel(draft.Action).ToLowerInvariant()}",
         _ => OperationHeading
     };
@@ -38,7 +42,22 @@ public partial class InstallerWizard {
     private bool discovering = true;
     private bool exporting;
     private readonly CancellationTokenSource lifetime = new();
+    private bool Succeeded => result?.Outcome is InstallerOutcome.Completed or InstallerOutcome.Ready;
+    private bool NeedsAttention => !Succeeded && (result is not null || !busy);
+    private bool Resuming => draft.Action is InstallerAction.Resume or InstallerAction.Rollback;
+    private bool CanApply => preview?.Outcome == InstallerOutcome.Completed && (Resuming
+        ? preview.OperationId == operationId && status?.OperationId == operationId
+        : !string.IsNullOrWhiteSpace(preview.PlanToken));
+    private bool UpdateAvailable => ReleaseVersion.IsNewer(status?.InstalledVersion, found.BundledVersion);
+    private string SelectionTitle => draft.Action switch {
+        InstallerAction.Adopt => "Adopt an installation",
+        InstallerAction.Install when status?.Phase == nameof(StatusPhase.Absent) => "New instance",
+        _ when status?.InstanceName is { } name => $"Selected instance · {name}",
+        _ => "Instance details"
+    };
     private string OperationHeading => result?.Outcome switch {
+        InstallerOutcome.Completed or InstallerOutcome.Ready when draft.Action == InstallerAction.Install => "Installation complete",
+        InstallerOutcome.Completed or InstallerOutcome.Ready when draft.Action == InstallerAction.Update => "Update complete",
         InstallerOutcome.Completed or InstallerOutcome.Ready => "Operation complete",
         InstallerOutcome.RecoveryRequired => "Recovery required",
         InstallerOutcome.Refused => "Operation could not proceed",
@@ -60,12 +79,16 @@ public partial class InstallerWizard {
                 (InstallerOutcome.RecoveryRequired, _) => [InstallerAction.Resume],
                 (_, StatusPhase.Removed) => [InstallerAction.Repair, InstallerAction.ExportPortable, InstallerAction.Purge],
                 (_, StatusPhase.Original) => [InstallerAction.Adopt],
-                (InstallerOutcome.Ready, _) => [InstallerAction.Stop, .. Maintenance],
-                (_, StatusPhase.Stopped) => [InstallerAction.Start, .. Maintenance],
+                (InstallerOutcome.Ready, _) => MaintenanceActions(InstallerAction.Stop),
+                (_, StatusPhase.Stopped) => MaintenanceActions(InstallerAction.Start),
                 _ => [InstallerAction.Install, InstallerAction.Adopt]
             };
         }
     }
+
+    private InstallerAction[] MaintenanceActions(InstallerAction first) => UpdateAvailable
+        ? [first, InstallerAction.Update, .. Maintenance]
+        : [first, .. Maintenance];
 
     private void NavigateTo(Page target) {
         if (target != page) {
@@ -75,15 +98,17 @@ public partial class InstallerWizard {
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender) {
-        if (!focusStep) {
+        if (!focusStep && !focusSelection) {
             return;
         }
+        var selection = focusSelection && page == Page.Instance && !discovering;
+        focusSelection = false;
         focusStep = false;
         var expected = page;
         try {
             await using var module = await JavaScript.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.Installer.Ui/wizard-navigation.js");
             if (!disposed && page == expected) {
-                await module.InvokeVoidAsync("focusStep", stepHeading);
+                await module.InvokeVoidAsync("focusStep", selection ? selectionHeading : stepHeading, selection);
             }
         } catch (JSDisconnectedException) {
             // The window closed during navigation.
@@ -96,7 +121,7 @@ public partial class InstallerWizard {
         var selected = found.Instances.FirstOrDefault(i => SameRoot(i.Root, draft.InstanceRoot)) ??
             (found.Instances.Length == 1 ? found.Instances[0] : null);
         if (selected is not null) {
-            await ChooseAsync(selected);
+            await ChooseAsync(selected, focus: false);
         } else {
             await InspectAsync(false);
         }
@@ -108,6 +133,7 @@ public partial class InstallerWizard {
         try {
             found = await Client.DiscoverAsync();
         } catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or InvalidOperationException or UnauthorizedAccessException) {
+            found = new([], 0);
             discoveryError = "Automatic discovery could not finish. Select an instance folder or try Find instances again.";
         } finally {
             discovering = false;
@@ -119,7 +145,7 @@ public partial class InstallerWizard {
 
     private static string KindLabel(InstallationKind kind) => kind switch {
         InstallationKind.Retained => "Uninstalled · data retained",
-        InstallationKind.Interrupted => "Maintenance recorded",
+        InstallationKind.Interrupted => "Maintenance in progress or interrupted",
         InstallationKind.Legacy => "Original script installation",
         _ => "Managed instance"
     };
@@ -133,15 +159,30 @@ public partial class InstallerWizard {
         return candidate;
     }
 
-    private async Task ChooseAsync(FoundInstallation item) {
+    private async Task ChooseAsync(FoundInstallation item, bool update = false, bool focus = true) {
+        if (busy || discovering || disposed) {
+            return;
+        }
         draft.InstanceRoot = item.Kind == InstallationKind.Legacy ? NewRoot() : item.Root;
         ForgetStatus();
         await InspectAsync(false);
+        if (disposed || page != Page.Instance || error is not null) {
+            return;
+        }
+        focusSelection = focus;
         if (item.Kind == InstallationKind.Legacy) {
             SelectAction(InstallerAction.Adopt);
             draft.LegacyInstallRoot = item.Root;
         } else {
             Client.RememberInstance(item.Root);
+            if (update) {
+                if (!AvailableActions.Contains(InstallerAction.Update)) {
+                    error = "This instance can no longer be updated from this installer. Check its current status.";
+                    return;
+                }
+                SelectAction(InstallerAction.Update);
+                await NextAsync();
+            }
         }
     }
 
@@ -149,6 +190,7 @@ public partial class InstallerWizard {
         draft.InstanceRoot = NewRoot();
         ForgetStatus();
         await InspectAsync(false);
+        focusSelection = true;
     }
 
     private async Task RefreshAsync() {
@@ -220,11 +262,10 @@ public partial class InstallerWizard {
         }
 
         await RunAsync(async () => {
-            var pendingAction = draft.Action is InstallerAction.Resume or InstallerAction.Rollback;
-            if (pendingAction && status?.OperationId is null) {
+            if (Resuming && status?.OperationId is null) {
                 throw new ArgumentException("Check this instance's status to identify the pending operation.");
             }
-            operationId = pendingAction ? status!.OperationId!.Value : Guid.NewGuid();
+            operationId = Resuming ? status!.OperationId!.Value : Guid.NewGuid();
             var request = draft.CreateRequest(preview: true, operationId);
             preview = await Client.SendAsync(request);
             Client.RememberInstance(request.InstanceRoot);
@@ -233,6 +274,9 @@ public partial class InstallerWizard {
     }
 
     private async Task ApplyAsync() {
+        if (page != Page.Review || !CanApply) {
+            return;
+        }
         await RunAsync(async () => {
             var request = draft.CreateRequest(preview: false, operationId, preview?.PlanToken);
             NavigateTo(Page.Operation);
@@ -309,7 +353,7 @@ public partial class InstallerWizard {
             var action = reply?.Trace?.Action ?? draft.Action;
             var diagnostic = new InstallerDiagnostic(1, DateTimeOffset.UtcNow, id, action, reply?.Outcome ?? InstallerOutcome.Pending,
                 action == InstallerAction.Install && preview is not null ? draft.DatabaseMode : null, reply?.Trace,
-                typeof(InstallerWizard).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                found.BundledVersion ?? typeof(InstallerWizard).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
                     .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().SingleOrDefault()?.InformationalVersion ?? "unknown",
                 Environment.OSVersion.VersionString);
             exportMessage = await Client.SaveDiagnosticAsync(diagnostic) ? "Installation log saved." : null;

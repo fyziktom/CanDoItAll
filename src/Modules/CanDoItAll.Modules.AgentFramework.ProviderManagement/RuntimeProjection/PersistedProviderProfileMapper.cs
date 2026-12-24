@@ -129,6 +129,7 @@ public sealed class ProviderProfileMapper(
                 OpenAiProviderAdministrationConnector.DefaultModel,
             ComfyUiProviderAdministrationConnector.PluginKey =>
                 ComfyUiProviderAdministrationConnector.DefaultModel,
+            ProviderConnectorKeys.VoiceHttp => throw new InvalidOperationException("A Voice HTTP model must be configured explicitly."),
             _ => "llama3.1"
         };
     }
@@ -144,6 +145,9 @@ public sealed class ProviderProfileMapper(
             return storedTags;
         }
 
+        if (mappedKind == AgentFrameworkProviderKind.VoiceHttp) {
+            return ["audio", "voice"];
+        }
         var tags = new List<string>
         {
             mappedKind switch
@@ -184,6 +188,7 @@ public sealed class ProviderProfileMapper(
                 AgentFrameworkProviderKind.OpenAi,
             OpenAiProviderAdministrationConnector.PluginKey =>
                 AgentFrameworkProviderKind.OpenAi,
+            ProviderConnectorKeys.VoiceHttp => AgentFrameworkProviderKind.VoiceHttp,
             ComfyUiProviderAdministrationConnector.PluginKey =>
                 AgentFrameworkProviderKind.ComfyUi,
             OllamaProviderAdministrationConnector.PluginKey or
@@ -208,6 +213,7 @@ public sealed class ProviderProfileMapper(
                 ProviderTransportKind.ChatCompletions,
             OpenAiProviderAdministrationConnector.PluginKey =>
                 ProviderTransportKind.Responses,
+            ProviderConnectorKeys.VoiceHttp => ProviderTransportKind.Audio,
             ComfyUiProviderAdministrationConnector.PluginKey =>
                 ProviderTransportKind.ChatCompletions,
             OllamaProviderAdministrationConnector.PluginKey or
@@ -221,6 +227,9 @@ public sealed class ProviderProfileMapper(
     private static ProviderProfilePurpose ResolveLegacyMappedPurpose(
         ProviderProfile provider)
     {
+        if (provider.ConnectorPluginKey == ProviderConnectorKeys.VoiceHttp) {
+            return ProviderProfilePurpose.Voice;
+        }
         if (provider.ConnectorPluginKey == ComfyUiProviderAdministrationConnector.PluginKey)
         {
             return ProviderProfilePurpose.ImageGeneration;

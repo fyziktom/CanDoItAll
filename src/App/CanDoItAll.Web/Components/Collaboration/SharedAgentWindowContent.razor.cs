@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Llm.Abstractions;
+using CanDoItAll.AgentFramework.Components;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Voice;
@@ -17,6 +18,8 @@ public partial class SharedAgentWindowContent {
     private bool canUseVoice;
     private bool voiceEnabled;
     private bool recording;
+    private bool liveRecording;
+    private readonly BrowserVoiceCapture microphone = new();
     private HistoryCaller? voiceCaller;
     private VoiceDraft voiceDraft;
     private long draftRevision;
@@ -25,11 +28,12 @@ public partial class SharedAgentWindowContent {
     private bool voiceStarted;
     private bool wasHidden;
     private string voiceOwner = Guid.NewGuid().ToString("N");
-    private string VoiceStatus => !canUseVoice ? "Voice disabled for this agent" : recording ? "Recording" : transcribing ? "Transcribing" :
+    private string VoiceStatus => !canUseVoice ? "Voice disabled for this agent" : recording && liveRecording ? "Streaming to OpenAI" : recording ? "Recording" : transcribing ? "Transcribing" :
         speaking ? "Speaking" : voiceEnabled ? "Audio mode on" : string.Empty;
 
     [Inject] private IJSRuntime Js { get; set; } = default!;
     [Inject] private IAgentVoiceService Voice { get; set; } = default!;
+    [Inject] private IEnumerable<IAgentLiveTranscriptionService> LiveTranscription { get; set; } = [];
     [CascadingParameter] private ConversationWindowVisibility WindowVisibility { get; set; }
 
     protected override async Task OnParametersSetAsync() {
@@ -133,10 +137,17 @@ public partial class SharedAgentWindowContent {
                 return;
             }
             try {
+                async ValueTask VerifyAsync(CancellationToken token) {
+                    token.ThrowIfCancellationRequested();
+                    if (await CheckVoiceAsync(owner) is null) {
+                        throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
+                    }
+                }
                 if (!recording) {
                     voiceDraft = VoiceDraft.Capture(draft, attachments.Count, draftRevision);
                     voiceStarted = true;
-                    await Js.InvokeVoidAsync(VoiceJs + "startRecordingForOwner", lifetime.Token, owner);
+                    liveRecording = await microphone.StartAsync(Js, owner, Voice, LiveTranscription.SingleOrDefault(),
+                        VerifyAsync, lifetime.Token, voiceCaller ?? throw new UnauthorizedAccessException());
                     if (!VoiceCurrent(owner)) {
                         return;
                     }
@@ -146,15 +157,8 @@ public partial class SharedAgentWindowContent {
                 }
                 recording = false;
                 transcribing = true;
-                var captured = await Js.InvokeAsync<BrowserVoiceRecording>(VoiceJs + "stopRecordingForOwner", lifetime.Token, owner);
-                if (await CheckVoiceAsync(owner) is null) {
-                    return;
-                }
-                var result = await captured.TranscribeAsync(Voice, async _ => {
-                    if (await CheckVoiceAsync(owner) is null) {
-                        throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
-                    }
-                }, lifetime.Token, voiceCaller ?? throw new UnauthorizedAccessException());
+                var result = await microphone.StopAsync(Js, owner, Voice, VerifyAsync,
+                    lifetime.Token, voiceCaller ?? throw new UnauthorizedAccessException());
                 if (!VoiceCurrent(owner)) {
                     return;
                 }
@@ -168,6 +172,8 @@ public partial class SharedAgentWindowContent {
                 composerKey++;
                 send = merged.Send;
             } catch (JSException) when (!VoiceCurrent(owner)) {
+                return;
+            } catch (OperationCanceledException) when (!transcribing && !lifetime.IsCancellationRequested) {
                 return;
             } catch (Exception failure) when (failure is not UnauthorizedAccessException && !lifetime.IsCancellationRequested) {
                 Log.LogWarning("Agent {AgentId} recording failed ({Failure}).", Agent.Id, failure.GetType().Name);
@@ -234,6 +240,7 @@ public partial class SharedAgentWindowContent {
 
     private async Task StopVoiceAsync() {
         var owner = voiceOwner;
+        microphone.Release(owner);
         voiceOwner = Guid.NewGuid().ToString("N");
         voiceCaller = null;
         voiceEnabled = false;

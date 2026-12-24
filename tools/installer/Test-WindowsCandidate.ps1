@@ -24,6 +24,9 @@ $portable = @(Get-ChildItem -LiteralPath $distribution -File -Filter '*.zip')
 if ($setup.Count -ne 1 -or $portable.Count -ne 1) {
     throw 'Expected one Windows setup executable and one portable archive.'
 }
+if ($setup[0].VersionInfo.ProductVersion -cne $ExpectedRelease) {
+    throw 'The setup confirmation must display the packaged release version.'
+}
 $archive = [IO.Compression.ZipFile]::OpenRead($portable[0].FullName)
 try {
     $names = [Collections.Generic.Dictionary[string, IO.Compression.ZipArchiveEntry]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -99,6 +102,10 @@ try {
 
 $absent = Join-Path ([IO.Path]::GetTempPath()) ('CanDoItAll-absent-' + [guid]::NewGuid().ToString('N'))
 $cli = Join-Path $root 'package/recovery/CanDoItAll.Installer.Cli.exe'
+$inventory = & $cli discover | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $inventory.bundledVersion -cne $ExpectedRelease) {
+    throw 'Instance discovery must report the verified bundled release.'
+}
 $reply = & $cli status $absent | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or $null -eq $reply -or $reply.version -ne 1 -or (Test-Path -LiteralPath $absent)) {
     throw 'A status-only request must return a versioned result without creating an instance.'
@@ -120,7 +127,7 @@ $installRoot = Join-Path $ownedRoot 'CanDoItAll installé'
 [IO.Directory]::CreateDirectory($ownedRoot) | Out-Null
 Write-Host "Owned setup fixture: $ownedRoot"
 
-function Invoke-InstallerTool([string] $File, [string[]] $Arguments) {
+function Invoke-InstallerTool([string] $File, [string[]] $Arguments, [int] $ExpectedExitCode = 0) {
     $start = [Diagnostics.ProcessStartInfo]::new($File)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -129,7 +136,7 @@ function Invoke-InstallerTool([string] $File, [string[]] $Arguments) {
     }
     $child = [Diagnostics.Process]::Start($start)
     try {
-        if (!$child.WaitForExit(300000) -or $child.ExitCode -ne 0) {
+        if (!$child.WaitForExit(300000) -or $child.ExitCode -ne $ExpectedExitCode) {
             throw "Setup verification tool failed: $([IO.Path]::GetFileName($File))."
         }
     } finally {
@@ -137,8 +144,67 @@ function Invoke-InstallerTool([string] $File, [string[]] $Arguments) {
     }
 }
 
+function Assert-ManagerPrompt([string] $Folder) {
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    $start = [Diagnostics.ProcessStartInfo]::new($setup[0].FullName)
+    $start.UseShellExecute = $false
+    $start.ArgumentList.Add('--installto')
+    $start.ArgumentList.Add($Folder)
+    $child = [Diagnostics.Process]::Start($start)
+    try {
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        while ($child.MainWindowHandle -eq [IntPtr]::Zero) {
+            if ($child.HasExited -or $deadline.Elapsed.TotalSeconds -gt 20) {
+                throw 'The manager update prompt did not open.'
+            }
+            Start-Sleep -Milliseconds 100
+            $child.Refresh()
+        }
+        $window = [Windows.Automation.AutomationElement]::FromHandle($child.MainWindowHandle)
+        $expected = @{ Installed='0.0.0-0'; Incoming=$ExpectedRelease; Continue='Update manager'; Cancel='Cancel' }
+        foreach ($name in $expected.Keys) {
+            $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $name)
+            $control = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+            if (!$control -or $control.Current.Name -cne $expected[$name]) {
+                throw "Unexpected or missing manager prompt value for $name."
+            }
+        }
+        if (!$child.CloseMainWindow() -or !$child.WaitForExit(5000) -or $child.ExitCode -ne 0) {
+            throw 'Closing the manager prompt must cancel setup.'
+        }
+    } finally {
+        if (!$child.HasExited) {
+            $child.Kill()
+        }
+        $child.Dispose()
+    }
+}
+
 try {
-    Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$installRoot)
+    $guardRoot = Join-Path $ownedRoot 'Newer manager'
+    $current = Join-Path $guardRoot 'current'
+    [IO.Directory]::CreateDirectory($current) | Out-Null
+    $manifestPath = Join-Path $current 'sq.version'
+    $manager = Join-Path $current 'CanDoItAll.Installer.Desktop.exe'
+    $stub = Join-Path $guardRoot 'Update.exe'
+    [IO.File]::WriteAllText($stub, '')
+    [IO.File]::WriteAllText($manager, '')
+    [IO.File]::WriteAllText($manifestPath, '<package><metadata><id>CanDoItAll.InstanceManager</id><mainExe>CanDoItAll.Installer.Desktop.exe</mainExe><version>99999.0.0</version></metadata></package>')
+    $before = (Get-FileHash -LiteralPath $manifestPath).Hash
+    Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$guardRoot) -ExpectedExitCode 1
+    if ((Get-FileHash -LiteralPath $manifestPath).Hash -cne $before) {
+        throw 'The launcher changed a newer manager.'
+    }
+    if ($RequireNativeAutomation) {
+        $metadata = [IO.File]::ReadAllText($manifestPath).Replace('99999.0.0','0.0.0-0')
+        [IO.File]::WriteAllText($manifestPath, $metadata)
+        Assert-ManagerPrompt $guardRoot
+        if ([IO.File]::ReadAllText($manifestPath) -cne $metadata) {
+            throw 'Cancelling setup changed the existing manager.'
+        }
+    }
+    Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$installRoot,'--log',(Join-Path $ownedRoot 'setup.log'))
     $installed = Join-Path $installRoot 'current'
     $installedCli = Join-Path $installed 'recovery/CanDoItAll.Installer.Cli.exe'
     $installedStatus = & $installedCli status $absent | ConvertFrom-Json

@@ -8,7 +8,7 @@
             <StickyActionFooter StatusLabel="Provider profiles">
                 <SecondaryActions>
                     <Button Text="Clear" Tone="ButtonTone.Default" Click="Clear" />
-                    @if (HasSavedProvider && CanManage) {
+                    @if (HasSavedProvider && CanManage && Context.Model is not ProviderProfileEditorModel { Kind: ProviderKind.VoiceHttp }) {
                         <Button Text="Health" Tone="ButtonTone.Info" Disabled="@(IsBusy || WritesBlocked)" Click="Health" />
                     }
                 </SecondaryActions>

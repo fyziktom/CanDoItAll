@@ -10,6 +10,7 @@ namespace CanDoItAll.Modules.AgentFramework;
 
 public interface IAgentFrameworkOrganizationCatalogRepairService
 {
+    Task ImportLegacyOrganizationCatalogAsync(CancellationToken cancellationToken = default);
     Task EnsureCurrentOrganizationCatalogAsync(CancellationToken cancellationToken = default);
 }
 
@@ -30,21 +31,24 @@ internal sealed class AgentFrameworkOrganizationCatalogRepairService(
 
     public async Task EnsureCurrentOrganizationCatalogAsync(CancellationToken cancellationToken = default)
     {
-        await EnsureCurrentOrganizationCatalogCoreAsync(cancellationToken);
+        if (!WorkspaceStarterContent.UsesExplicitImports(workspaceFactory.GetWorkspaceRoot())) {
+            var workspace = workspaceFactory.GetWorkspaceService(workspaceFactory.GetOrganizationScope());
+            await ImportLegacyAsync(workspace, cancellationToken);
+            await RepairOpenAiAgentAssignmentsAsync(workspace, cancellationToken);
+        }
     }
 
-    private async Task EnsureCurrentOrganizationCatalogCoreAsync(CancellationToken cancellationToken)
-    {
-        if (WorkspaceStarterContent.UsesExplicitImports(workspaceFactory.GetWorkspaceRoot())) {
-            return;
-        }
-        var currentWorkspace = workspaceFactory.GetWorkspaceService(workspaceFactory.GetOrganizationScope());
+    public Task ImportLegacyOrganizationCatalogAsync(CancellationToken cancellationToken = default) =>
+        WorkspaceStarterContent.UsesExplicitImports(workspaceFactory.GetWorkspaceRoot())
+            ? Task.CompletedTask
+            : ImportLegacyAsync(workspaceFactory.GetWorkspaceService(workspaceFactory.GetOrganizationScope()), cancellationToken);
+
+    private async Task ImportLegacyAsync(IAgentFrameworkWorkspaceService currentWorkspace, CancellationToken cancellationToken) {
         var currentCatalog = (await currentWorkspace.LoadCatalogSnapshotAsync(cancellationToken)).Snapshot.Catalog;
         var currentAgents = currentCatalog.Agents.Where(agent => !agent.IsTemplate).ToList();
         var repairFacts = await projections.ReadCatalogRepairFactsAsync(cancellationToken);
         var aiPartyIds = repairFacts.AiPartyIds;
         if (aiPartyIds.Length == 0) {
-            await RepairOpenAiAgentAssignmentsAsync(currentWorkspace, cancellationToken);
             return;
         }
 
@@ -52,14 +56,12 @@ internal sealed class AgentFrameworkOrganizationCatalogRepairService(
         var boundBindings = repairFacts.Bindings;
         if (CurrentWorkspaceAlreadyOwnsProjectedAgents(currentAgents, aiPartyIds, boundBindings))
         {
-            await RepairOpenAiAgentAssignmentsAsync(currentWorkspace, cancellationToken);
             return;
         }
 
         var legacyScopeKeys = GetLegacyOrganizationScopeKeys();
         if (legacyScopeKeys.Count == 0)
         {
-            await RepairOpenAiAgentAssignmentsAsync(currentWorkspace, cancellationToken);
             return;
         }
 
@@ -128,8 +130,6 @@ internal sealed class AgentFrameworkOrganizationCatalogRepairService(
                 });
             }
         }
-
-        await RepairOpenAiAgentAssignmentsAsync(currentWorkspace, cancellationToken);
     }
 
     private async Task RepairOpenAiAgentAssignmentsAsync(

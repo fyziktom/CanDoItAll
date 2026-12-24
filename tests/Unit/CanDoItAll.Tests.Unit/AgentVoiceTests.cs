@@ -12,7 +12,7 @@ using CanDoItAll.Tests.Unit.AgentFramework.Providers;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
 
-public sealed class AgentVoiceTests
+public sealed partial class AgentVoiceTests
 {
     [Theory]
     [InlineData(false)]

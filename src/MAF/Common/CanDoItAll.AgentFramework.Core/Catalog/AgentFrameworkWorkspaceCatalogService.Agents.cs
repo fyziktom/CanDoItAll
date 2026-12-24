@@ -58,6 +58,13 @@ internal sealed partial class AgentFrameworkWorkspaceCatalogService
             if (existingAgent is not null && expected is null || expected is not null && existingAgent?.UpdatedAtUtc != expected) {
                 throw new AgentCatalogConcurrencyException(id, expected, existingAgent?.UpdatedAtUtc);
             }
+            if (model.OriginalModelForReplacement is { } original &&
+                (existingAgent is not { IsTemplate: false, SharesRemoteTemplate: false, Status: AgentLifecycleStatus.Active } ||
+                    existingAgent.Model != original || selectedProvider is not { IsEnabled: true, IsSourceManaged: false, Purpose: ProviderProfilePurpose.Chat } ||
+                    existingAgent.ProviderProfileId != selectedProvider.Id || string.IsNullOrWhiteSpace(model.Model) ||
+                    !DecisionModelPolicy.SupportsChat(selectedProvider, model.Model))) {
+                throw new AgentEditorValidationException("The original agent model or provider is no longer eligible for replacement.");
+            }
 
             var validationCatalog = selectedProvider is null
                 ? catalog
@@ -79,6 +86,15 @@ internal sealed partial class AgentFrameworkWorkspaceCatalogService
                     providerProfileService,
                     "Agent save",
                     decisionProvider);
+                if (model.OriginalModelForReplacement is not null && existingAgent is not null) {
+                    definition = existingAgent with {
+                        Model = definition.Model,
+                        UpdatedAtUtc = definition.UpdatedAtUtc,
+                        ConfigurationJson = AgentManagedSeedCustomizationMetadata.HasManagedSeedOwnership(existingAgent.ConfigurationJson)
+                            ? AgentManagedSeedCustomizationMetadata.MarkCustomized(existingAgent.ConfigurationJson)
+                            : existingAgent.ConfigurationJson
+                    };
+                }
             } catch (InvalidOperationException exception) {
                 throw new AgentEditorValidationException(exception.Message, exception);
             }

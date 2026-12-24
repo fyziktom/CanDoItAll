@@ -1,6 +1,6 @@
 namespace CanDoItAll.Editing;
 
-public enum EditingOwner { PromptGallery, CrmHrParty, CrmAccountProfile, CrmHrAffiliations, CrmHrRelationships, CrmOpportunity, CrmAccountRecords, CrmWorkforceProfile, CrmWorkforceRecords, CrmSkillCatalog, CrmRecruitmentApplication, CrmRecruitmentInterviews, CrmRecruitmentTasks, CrmAiStewardProfile, CrmStaffingRequest, CrmStaffingRecords, ProjectAssignment, ProjectAssignmentRecords, Project, ProjectStructure, WorkflowDefinition, WorkflowComponent, ProcessAuthoring, AgentDefinition, AgentTeam, AgentCapability, ProviderProfile, SharedProviderSource, SimpleChatDefinition, SimpleChatConversation, AgentVoiceSettings, FloatingChatSettings, AgentVoicePreview }
+public enum EditingOwner { PromptGallery, CrmHrParty, CrmAccountProfile, CrmHrAffiliations, CrmHrRelationships, CrmOpportunity, CrmAccountRecords, CrmWorkforceProfile, CrmWorkforceRecords, CrmSkillCatalog, CrmRecruitmentApplication, CrmRecruitmentInterviews, CrmRecruitmentTasks, CrmAiStewardProfile, CrmStaffingRequest, CrmStaffingRecords, ProjectAssignment, ProjectAssignmentRecords, Project, ProjectStructure, WorkflowDefinition, WorkflowComponent, ProcessAuthoring, AgentDefinition, AgentTeam, AgentCapability, ProviderProfile, SharedProviderSource, SimpleChatDefinition, SimpleChatConversation, AgentVoiceSettings, FloatingChatSettings, AgentVoicePreview, ProviderModelReview, ScheduledModelReview }
 public enum EditingScopeKind { Instance, Dataset }
 public enum EditingChangeKind { Created, EditableContentChanged, LifecycleChanged, MetadataChanged, Deleted, AccessChanged }
 

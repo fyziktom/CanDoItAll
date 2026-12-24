@@ -45,6 +45,10 @@ public sealed class ProviderInitializationIntegrationTests {
 
         var providers = await registry.ListProvidersAsync();
         var openAi = Assert.Single(providers, provider => provider.Name == ManagedSeedProviderFallbacks.OpenAiDefaultProviderName);
+        var origin = Assert.IsType<ProviderSeedOrigin>(ProviderSeedOrigin.Read(openAi));
+        Assert.Equal(openAi.Id, origin.TemplateId);
+        Assert.Equal(openAi.DefaultModel, origin.DefaultModel);
+        Assert.Null(ProviderSeedOrigin.Read(manualBefore!));
         Assert.All(ManagedSeedProviderFallbacks.OpenAiSuggestedModels, model => {
             Assert.True(ProviderPricingDefaults.TryFindPrice(openAi.ModelPrices, model, out var price), model);
             Assert.True(price.HasConfiguredStandardPrice, model);
@@ -57,6 +61,40 @@ public sealed class ProviderInitializationIntegrationTests {
         Assert.Equal(manualBefore.DefaultModel, manualAfter.DefaultModel);
         Assert.Equal(manualBefore.ConfigurationJson, manualAfter.ConfigurationJson);
         Assert.Equal(manualBefore.ModelPrices, manualAfter.ModelPrices);
+    }
+
+    [Fact]
+    public async Task VoiceHttp_round_trips_through_the_registry_without_a_chat_model_secret_or_discovery() {
+        await using var application = await TestApplication.CreateAsync();
+        await using var scope = application.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var registry = services.GetRequiredService<IProviderProfileRegistry>();
+        var transcription = new VoiceHttpConfiguration {
+            Authentication = VoiceHttpAuthentication.None,
+            TranscriptionModel = "Systran/faster-whisper-small"
+        };
+        var id = await registry.SaveProviderAsync(new() {
+            Name = "Voice HTTP round trip",
+            Kind = CanDoItAll.AgentFramework.Models.ProviderKind.VoiceHttp,
+            Purpose = ProviderProfilePurpose.Voice,
+            Transport = ProviderTransportKind.Audio,
+            BaseUrl = "http://127.0.0.1:8000/inference/v1",
+            ConfigurationJson = transcription.Write("{}")
+        });
+        await services.GetRequiredService<IAppDatabaseBootstrapper>().EnsureCurrentProfileReadyAsync();
+        var provider = await registry.GetProviderAsync(id);
+        Assert.NotNull(provider);
+        Assert.Equal(ProviderConnectorKeys.VoiceHttp, provider.ConnectorPluginKey);
+        Assert.Equal(transcription.TranscriptionModel, VoiceHttpConfiguration.Read(provider).TranscriptionModel);
+        Assert.Empty(provider.ApiKeyEnvironmentVariable);
+        Assert.True(ProviderAudioCapabilityPolicy.IsAvailable(provider, AgentProviderOperationKind.TranscribeSpeech));
+        Assert.False(ProviderAudioCapabilityPolicy.IsAvailable(provider, AgentProviderOperationKind.SynthesizeSpeech));
+        Assert.False(DecisionModelPolicy.SupportsChat(provider, provider.DefaultModel));
+        Assert.Null(ProviderSeedOrigin.Read(provider));
+        var editor = await registry.GetProviderEditorAsync(id);
+        editor.ConfigurationJson = (transcription with { Authentication = VoiceHttpAuthentication.Bearer }).Write(editor.ConfigurationJson);
+        await Assert.ThrowsAsync<ProviderProfileValidationException>(() => registry.SaveProviderAsync(editor));
+        Assert.Equal(provider.ConfigurationJson, (await registry.GetProviderAsync(id))!.ConfigurationJson);
     }
 
     [Fact]

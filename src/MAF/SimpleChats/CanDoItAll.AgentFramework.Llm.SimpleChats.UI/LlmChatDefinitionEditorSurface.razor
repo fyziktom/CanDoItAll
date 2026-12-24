@@ -208,6 +208,11 @@
                                                                                ChoiceTestId="llm-chat-definition-model"
                                                                                OverrideTestId="llm-chat-definition-model-override"
                                                                                CustomModelTestId="llm-chat-definition-custom-model" />
+                                            @if (ModelNotice is { } notice) {
+                                                <Alert AlertStyle="AlertStyle.Warning" data-testid="llm-chat-definition-model-retirement">
+                                                    @notice A new revision applies to new conversations. Existing chats keep their original model.
+                                                </Alert>
+                                            }
                                             <FormField Text="System prompt">
                                                 <p class="mb-2 text-sm leading-6 text-chrome-600">Applied to every conversation created from this definition.</p>
                                                 <ConversationPromptTextArea Value="@form.SystemPrompt"
@@ -393,6 +398,8 @@
     };
     private ConversationPresentationKey? SelectedProviderKey => form?.ProviderProfileId is { } id ? new(id.ToString("D")) : null;
     private ConversationProviderOption? SelectedProviderOption => providerOptions.FirstOrDefault(option => option.Key == SelectedProviderKey);
+    private string? ModelNotice => Presentation.Providers.IsDefault ? null
+        : Presentation.Providers.FirstOrDefault(provider => provider.Option.Key == SelectedProviderKey)?.RetirementNotice?.Invoke(form?.Model);
     private DefinitionEditorModel? SelectedModelCapability => Presentation.Providers.IsDefault ? null
         : Presentation.Providers.FirstOrDefault(provider => provider.Option.Key == SelectedProviderKey)?.Models
             .FirstOrDefault(model => string.Equals(model.Model, form?.Model, StringComparison.OrdinalIgnoreCase));

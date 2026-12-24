@@ -8,7 +8,10 @@ public sealed class ProviderRuntimeVoiceDriver(
     IProviderRuntimeDescriptorStore descriptorStore,
     IProviderRuntimePool runtimePool) : ISpeechToTextVoiceDriver, ITextToSpeechVoiceDriver
 {
-    public AgentVoiceDriverKind DriverKind => AgentVoiceDriverKind.OpenAi;
+    public AgentVoiceDriverKind DriverKind { get; private init; } = AgentVoiceDriverKind.OpenAi;
+
+    internal ProviderRuntimeVoiceDriver For(AgentVoiceDriverKind kind) =>
+        kind == DriverKind ? this : new(descriptorStore, runtimePool) { DriverKind = kind };
 
     public async Task<AgentVoiceTranscriptionResult> TranscribeAsync(
         SpeechToTextDriverRequest request,
@@ -58,7 +61,9 @@ public sealed class ProviderRuntimeVoiceDriver(
         var query = new ProviderDispatchQuery(
             request.Provider,
             AgentProviderCapabilityKind.TextToSpeech,
-            AgentProviderOperationKind.SynthesizeSpeech,
+            settings.DriverKind == AgentVoiceDriverKind.OpenAiRealtime
+                ? AgentProviderOperationKind.SynthesizeRealtimeSpeech
+                : AgentProviderOperationKind.SynthesizeSpeech,
             model);
         var payload = new ProviderTextToSpeechRequest(
             request.Provider,
@@ -67,6 +72,7 @@ public sealed class ProviderRuntimeVoiceDriver(
             request.VoiceId,
             settings.ResponseFormat,
             settings.Instructions) {
+            IsRealtime = settings.DriverKind == AgentVoiceDriverKind.OpenAiRealtime,
             History = HistoryInvocationContext.Create(caller: request.Caller, currentTurn: new(request.Text, 0)),
             RevalidateAsync = request.RevalidateAsync
         };

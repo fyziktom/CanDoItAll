@@ -2199,6 +2199,7 @@ public sealed partial class ProcessWorkspaceShellTests
             case DeferredManagerChatOperation.Transcription:
                 voiceService.TranscriptionResponse = transcriptionResponse;
                 entered = voiceService.TranscriptionEntered.Task;
+                await InvokeManagerChatAsync(cut, "ToggleManagerChatVoiceRecordingAsync");
                 pending = InvokeManagerChatAsync(cut, "StopManagerChatRecordingAndSendAsync");
                 break;
             default:
@@ -2296,7 +2297,7 @@ public sealed partial class ProcessWorkspaceShellTests
     [Fact]
     public async Task Manager_chat_retires_pending_microphone_owner_on_run_change_and_disposal() {
         var workspaceService = new RecordingManagerChatWorkspaceService(canUseVoiceMode: true);
-        using var context = CreateContext(out _, workspaceService);
+        using var context = CreateContext(out _, workspaceService, new RecordingAgentVoiceService());
         var recording = context.JSInterop.SetupVoid("CanDoItAll.agentFramework.voice.startRecordingForOwner", _ => true);
         var firstRun = Guid.Parse("77777777-7777-7777-7777-777777777777");
         var secondRun = Guid.Parse("88888888-8888-8888-8888-888888888888");
@@ -2331,7 +2332,7 @@ public sealed partial class ProcessWorkspaceShellTests
     [Fact]
     public async Task Manager_chat_run_switch_rejects_old_projection_while_previous_voice_cleanup_is_pending() {
         var workspaceService = new RecordingManagerChatWorkspaceService(canUseVoiceMode: true);
-        using var context = CreateContext(out var client, workspaceService);
+        using var context = CreateContext(out var client, workspaceService, new RecordingAgentVoiceService());
         var firstRun = Guid.Parse("77777777-7777-7777-7777-777777777777");
         var secondRun = Guid.Parse("88888888-8888-8888-8888-888888888888");
         NavigateTo(context, $"/processes?runId={firstRun:D}");
@@ -3832,7 +3833,7 @@ public sealed partial class ProcessWorkspaceShellTests
         public TaskCompletionSource? SynthesisTerminalPause { get; set; }
         public TaskCompletionSource SynthesisTerminalEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<AgentVoiceSettings> GetSettingsAsync(CancellationToken cancellationToken = default) => throw Unused();
+        public Task<AgentVoiceSettings> GetSettingsAsync(CancellationToken cancellationToken = default) => Task.FromResult(AgentVoiceSettings.Default);
 
         public Task<AgentVoiceSettings> SaveSettingsAsync(
             AgentVoiceSettings settings,

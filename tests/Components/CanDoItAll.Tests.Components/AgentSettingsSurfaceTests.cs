@@ -1,4 +1,5 @@
 using Bunit;
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.UI.Settings;
 using CanDoItAll.AgentFramework.UiSandbox;
 using CanDoItAll.Components.BaseLib;
@@ -7,6 +8,41 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CanDoItAll.Tests.Components.AgentFramework;
 
 public sealed class AgentSettingsSurfaceTests {
+    [Fact]
+    public void Independent_voice_routes_only_offer_compatible_profiles_and_do_not_reuse_cloud_defaults() {
+        using var context = Context();
+        var live = new VoiceSettingsProvider(Guid.NewGuid(), "OpenAI", "chat") { IsPublicOpenAi = true, SupportsRealtime = true };
+        var files = new VoiceSettingsProvider(Guid.NewGuid(), "Files", "") { Audio = new() { TranscriptionModel = "local-stt" } };
+        var speech = new VoiceSettingsProvider(Guid.NewGuid(), "Speech", "") { Audio = new() { SpeechModel = "local-tts", Voices = ["local-a"] } };
+        var presentation = new VoiceSettingsPresentation(1, new(), [live, files, speech], VoiceSettingsStatus.Ready);
+        var intents = new List<VoiceSettingsIntent>();
+        var cut = context.Render<VoiceSettingsSurface>(p => p.Add(x => x.Presentation, presentation).Add(x => x.Intent, intent => intents.Add(intent)));
+        cut.Find("[data-testid='agents-voice-mic-mode']").Change(nameof(AgentVoiceMicrophoneMode.Live));
+        cut.Find("[data-testid='agents-voice-live-enabled']").Change(true);
+        cut.Find("[data-testid='agents-voice-live-provider']").Change(live.Id.ToString("D"));
+        cut.Find("[data-testid='agents-voice-stt-driver']").Change(nameof(AgentVoiceDriverKind.VoiceHttp));
+        cut.Find("[data-testid='agents-voice-tts-driver']").Change(nameof(AgentVoiceDriverKind.VoiceHttp));
+        Assert.DoesNotContain("Speech", cut.Find("[data-testid='agents-voice-stt-provider']").TextContent);
+        Assert.DoesNotContain("Files", cut.Find("[data-testid='agents-voice-tts-provider']").TextContent);
+        cut.Find("[data-testid='agents-voice-stt-provider']").Change(files.Id.ToString("D"));
+        cut.Find("[data-testid='agents-voice-tts-provider']").Change(speech.Id.ToString("D"));
+        Assert.DoesNotContain("marin", cut.Find("[data-testid='agents-voice-default-voice']").TextContent);
+        cut.Find("[data-testid='agents-voice-default-voice']").Change("local-a");
+        cut.Find("[data-testid='agents-voice-test-file']").Click();
+        cut.Find("[data-testid='agents-voice-test-live']").Click();
+        cut.Find("[data-testid='agents-voice-test-speech']").Click();
+        Assert.Equal(new[] { VoiceSettingsAction.PreviewFile, VoiceSettingsAction.PreviewLive, VoiceSettingsAction.PreviewSpeech },
+            intents.Select(intent => intent.Action));
+        Assert.All(intents, intent => {
+            var draft = Assert.IsType<VoiceSettingsValues>(intent.Submission);
+            Assert.Equal(live.Id, draft.LiveProviderId);
+            Assert.Equal("local-stt", draft.SpeechModel);
+            Assert.Equal("local-tts", draft.SynthesisModel);
+            Assert.Equal("local-a", draft.VoiceId);
+            Assert.Equal("wav", draft.ResponseFormat);
+        });
+    }
+
     [Theory]
     [InlineData(VoiceSettingsScenario.Loading)]
     [InlineData(VoiceSettingsScenario.Ready)]

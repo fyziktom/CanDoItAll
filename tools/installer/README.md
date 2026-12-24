@@ -31,6 +31,7 @@ Add `-InstallSetup` on a clean Windows user account to install the actual packag
 
 ## Project and servicing boundaries
 
+- `CanDoItAll.Installer.Setup` is a packaging-only WPF launcher targeting .NET Framework 4.7.2. It embeds the original Velopack setup and runs before the self-contained desktop host is available. It compares the installed manager's `current/sq.version` with the package version, confirms replacement and rejects downgrades. The installer extracts Velopack to a temporary executable and removes it after setup. `Test-WindowsCandidate.ps1 -InstallSetup` checks the downgrade guard and the verified discovery version. Add `-RequireNativeAutomation` on an interactive desktop to check the version labels and cancellation.
 - `CanDoItAll.Installer.Ui` owns the Razor workflow and in-memory draft. It depends on typed installation requests, the canonical model catalog and a client interface for OS operations. Team choices come from the selected distribution's agent catalog.
 - `CanDoItAll.Installer.Desktop` hosts trusted bundled Razor assets in WebView2. It launches the CLI with inherited standard streams, keeps credentials off the command line, remembers only the last instance folder and opens the verified loopback URL in the system browser. Closing the window releases its view of the operation. The separate worker owns progress and the operation journal.
 - `CanDoItAll.Installer.slnx` inside `src/Installer` is the Windows desktop entry point. The main solution continues to restore independently of MAUI.

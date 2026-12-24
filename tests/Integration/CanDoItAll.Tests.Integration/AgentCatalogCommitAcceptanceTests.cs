@@ -6,6 +6,38 @@ using CanDoItAll.AgentFramework.Persistence;
 namespace CanDoItAll.Tests.Integration.AgentFramework;
 
 public sealed class AgentCatalogCommitAcceptanceTests {
+    [Fact]
+    public async Task Model_review_read_does_not_publish_and_confirmed_change_preserves_other_fields_and_refuses_replay() {
+        using var fixture = await CapabilityFileFixture.CreateAsync();
+        var provider = new ProviderProfile(Guid.NewGuid(), "Reviewed", ProviderKind.OpenAi,
+            "https://api.openai.com/v1", "", "gpt-6-luna", ProviderTransportKind.Responses,
+            true, true, true, false, false, "{}", "", "", null, ["gpt-4o", "gpt-6-luna"]);
+        var agent = fixture.Agent with {
+            Status = AgentLifecycleStatus.Active, IsTemplate = false, SharedTemplate = false, ProviderProfileId = provider.Id,
+            Model = "gpt-4o", ConfigurationJson = """{"extension":{"value":"unchanged"}}"""
+        };
+        await fixture.Store.UpdateCatalogAsync(catalog => catalog with { Providers = [provider], Agents = [agent] });
+        var observer = new Observer { Fail = true };
+        var readOnly = new FileSandboxWorkspaceStore(fixture.RootPath, null, null, observer);
+        var before = Assert.Single(await readOnly.ReadStoredAgentsAsync(WorkspaceScopeDescriptor.Sandbox, default),
+            item => item.Id == agent.Id);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            readOnly.ReadStoredAgentsAsync(WorkspaceScopeDescriptor.Organization(Guid.NewGuid().ToString("N")), default));
+        var request = AgentEditorModel.FromDefinition(before);
+        request.OriginalModelForReplacement = before.Model;
+        request.Model = provider.DefaultModel;
+        request.Name = "Unrelated draft change";
+        var accepted = await fixture.Catalog.SaveAgentDefinitionAsync(request);
+        Assert.Equal(provider.DefaultModel, accepted.Model);
+        Assert.Equal(before.Name, accepted.Name);
+        Assert.Equal(before.ConfigurationJson, accepted.ConfigurationJson);
+        var saved = Assert.Single(await readOnly.ReadStoredAgentsAsync(WorkspaceScopeDescriptor.Sandbox, default),
+            item => item.Id == agent.Id);
+        Assert.Equal(accepted.UpdatedAtUtc, saved.UpdatedAtUtc);
+        Assert.Equal(accepted.Model, saved.Model);
+        await Assert.ThrowsAsync<AgentCatalogConcurrencyException>(() => fixture.Catalog.SaveAgentDefinitionAsync(request));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

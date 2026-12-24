@@ -1,5 +1,6 @@
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
+using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Components;
 
@@ -22,6 +23,7 @@ public sealed record LlmChatProviderOptionPresentation(
     IReadOnlyList<LlmChatModelOptionPresentation> Models) {
     public IReadOnlyList<CanDoItAll.AgentFramework.Models.DecisionTarget> Decisions { get; init; } = [];
     public bool IsSourceManaged { get; init; }
+    public Func<string?, string?>? RetirementNotice { get; init; }
 }
 
 public interface ILlmChatProviderUiGateway
@@ -32,7 +34,8 @@ public interface ILlmChatProviderUiGateway
 
 public sealed class LlmChatProviderUiGateway(
     ILlmChatProviderResolver providers,
-    ILlmChatUiAuthorizationFacade authorization) : ILlmChatProviderUiGateway
+    ILlmChatUiAuthorizationFacade authorization,
+    IEnumerable<IProviderLifecycleCatalog>? catalogs = null) : ILlmChatProviderUiGateway
 {
     public async Task<LlmChatUiResult<IReadOnlyList<LlmChatProviderOptionPresentation>>> ListAsync(
         CancellationToken cancellationToken = default)
@@ -44,12 +47,13 @@ public sealed class LlmChatProviderUiGateway(
         }
 
         var result = await providers.ListOptionsAsync(cancellationToken).ConfigureAwait(false);
+        var lifecycle = catalogs?.SingleOrDefault()?.Capture();
         return LlmChatUiResultMapper.Map(
             result,
-            options => (IReadOnlyList<LlmChatProviderOptionPresentation>)[.. options.Select(ToPresentation)]);
+            options => (IReadOnlyList<LlmChatProviderOptionPresentation>)[.. options.Select(option => ToPresentation(option, lifecycle))]);
     }
 
-    private static LlmChatProviderOptionPresentation ToPresentation(LlmChatProviderOption option)
+    private static LlmChatProviderOptionPresentation ToPresentation(LlmChatProviderOption option, ProviderLifecycleSnapshot? lifecycle)
         => new(
             option.ProviderProfileId,
             option.ProviderName,
@@ -64,6 +68,9 @@ public sealed class LlmChatProviderUiGateway(
                 IsSuggested = model.IsSuggested
             })]) {
             Decisions = option.Decisions,
+            RetirementNotice = option.IsPublicOpenAi && lifecycle is not null
+                ? model => lifecycle.FindPublic(AgentProviderOperationKind.CompleteChat, model)?.Notice(DateOnly.FromDateTime(DateTime.UtcNow))
+                : null,
             IsSourceManaged = option.IsSourceManaged
         };
 }

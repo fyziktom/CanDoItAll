@@ -1,4 +1,6 @@
 using CanDoItAll.AgentFramework.ProviderHistory;
+using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Providers;
 
 namespace CanDoItAll.AgentFramework.Voice;
 
@@ -20,7 +22,8 @@ public static class BrowserVoiceInput {
     private const string Browser = "browser";
 
     public static async Task<AgentVoiceTranscriptionResult> TranscribeAsync(this BrowserVoiceRecording recording,
-        IAgentVoiceService voice, Func<CancellationToken, ValueTask> verify, CancellationToken token, HistoryCaller? caller = null) {
+        IAgentVoiceService voice, Func<CancellationToken, ValueTask> verify, CancellationToken token, HistoryCaller? caller = null,
+        AgentVoiceSettings? preview = null, ProviderRuntimeKey? previewKey = null) {
         token.ThrowIfCancellationRequested();
         if (recording?.Chunks is null or { Count: > AgentVoiceInputCapacity.MaximumChunks } ||
             recording.Base64 is null || recording.Chunks.Any(chunk => string.IsNullOrWhiteSpace(chunk?.Base64))) {
@@ -55,7 +58,9 @@ public static class BrowserVoiceInput {
             request.AudioChunks.Any(chunk => chunk.AudioBytes.Length == 0)) {
             throw InvalidRecording();
         }
-        return await voice.TranscribeAsync(request with { RevalidateAsync = verify, Caller = caller }, token);
+        return await voice.TranscribeAsync(request with {
+            RevalidateAsync = verify, Caller = caller, PreviewSettings = preview, PreviewProviderKey = previewKey
+        }, token);
     }
 
     private static AgentVoiceException InvalidRecording() => new(AgentVoiceFailureKind.InvalidInput, "Invalid or oversized browser audio.");

@@ -10,6 +10,7 @@ internal sealed class ProviderManagementWorkspaceProviderCatalog(
     public async Task<IReadOnlyList<WorkspaceProviderOption>> ListAsync(
         CancellationToken cancellationToken = default)
         => (await providerAdministration.ListProviderProfilesAsync(cancellationToken))
+            .Where(provider => provider.ConnectorPluginKey != ProviderConnectorKeys.VoiceHttp)
             .OrderBy(provider => provider.Name, StringComparer.OrdinalIgnoreCase)
             .Select(provider => new WorkspaceProviderOption(
                 provider.Id,

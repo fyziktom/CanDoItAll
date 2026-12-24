@@ -33,7 +33,7 @@ public sealed class AgentCatalogOperations(
     public async Task<AgentCatalogSnapshot> LoadAsync(AgentCatalogLoadRequest request, CancellationToken cancellationToken = default) {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Repair) {
-            await repair.EnsureCurrentOrganizationCatalogAsync(cancellationToken);
+            await repair.ImportLegacyOrganizationCatalogAsync(cancellationToken);
         }
         var agentsTask = request.Agents is null
             ? workspace.ListAgentsAsync(includeTemplates: true, cancellationToken)

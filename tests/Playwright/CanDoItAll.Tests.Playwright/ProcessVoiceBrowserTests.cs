@@ -7,6 +7,73 @@ namespace CanDoItAll.Tests.Playwright;
 [Trait("Category", "HostPlatform")]
 public sealed class ProcessVoiceBrowserTests {
     [Fact]
+    public async Task Live_microphone_streams_ordered_pcm_before_stop_and_releases_tracks_on_cancel() {
+        await using var wire = await AgentResponseFixture.StartAsync("A microphone transport check must not execute a model.");
+        await using var host = await ProcessNativeBrowserHost.StartAsync(wire.BaseUrl, allowVoice: true);
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var page = await browser.NewPageAsync();
+        await page.GotoAsync(host.BaseUrl + "/processes");
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
+        await Assertions.Expect(page.GetByTestId("processes-page-scaffold")).ToHaveAttributeAsync("data-interactive", "true");
+        var result = await page.EvaluateAsync<int[]>("""
+            async () => {
+                const audio = new AudioContext();
+                const source = audio.createOscillator();
+                const tracks = [];
+                source.start();
+                await audio.resume();
+                Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => {
+                    const destination = audio.createMediaStreamDestination();
+                    source.connect(destination);
+                    tracks.push(...destination.stream.getTracks());
+                    return destination.stream;
+                } } });
+                const voice = window.CanDoItAll.agentFramework.voice;
+                const frames = [];
+                let aborted = 0;
+                const sink = { invokeMethodAsync: async (method, sequence, frame) => {
+                    if (method === "Abort") {
+                        aborted++;
+                        return;
+                    }
+                    if (method !== "Append" || sequence !== frames.length || !(frame instanceof Uint8Array) ||
+                        frame.length === 0 || frame.length > 4800 || frame.length % 2) {
+                        throw new Error("Invalid live frame.");
+                    }
+                    frames.push(frame);
+                    return true;
+                } };
+                try {
+                    await voice.startLiveForOwner("live", sink);
+                    const deadline = performance.now() + 10000;
+                    while (frames.length < 3 && performance.now() < deadline) {
+                        await new Promise(resolve => setTimeout(resolve, 30));
+                    }
+                    const delivered = frames.length;
+                    await voice.stopLiveForOwner("live");
+                    await voice.startLiveForOwner("cancel", sink);
+                    voice.disposeOwner("cancel");
+                    return [delivered, frames.filter(frame => frame.length === 4800).length,
+                        Number(frames.some(frame => frame.some(value => value !== 0))),
+                        tracks.filter(track => track.readyState === "ended").length, aborted];
+                } finally {
+                    voice.disposeOwner("live");
+                    voice.disposeOwner("cancel");
+                    source.stop();
+                    await audio.close();
+                }
+            }
+            """);
+        Assert.True(result[0] >= 3);
+        Assert.True(result[1] >= 3);
+        Assert.Equal(1, result[2]);
+        Assert.Equal(2, result[3]);
+        Assert.Equal(1, result[4]);
+        Assert.Equal(0, wire.Requests);
+    }
+
+    [Fact]
     public async Task Recorder_fragments_are_delivered_as_one_decodable_audio_file() {
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });

@@ -116,11 +116,11 @@ public sealed class BusinessBootstrapOwnerIntegrationTests {
     }
 
     [Theory]
-    [InlineData(OpenAiModelIds.GptImage1Mini, OpenAiModelIds.DefaultImageModel)]
-    [InlineData(OpenAiModelIds.GptImage2, OpenAiModelIds.DefaultImageModel)]
-    [InlineData(OpenAiModelIds.GptImage25Flare, OpenAiModelIds.GptImage25Flare)]
-    [InlineData("custom-image-model", "custom-image-model")]
-    public async Task Owner_seed_repeats_preserve_customization_and_only_apply_exact_managed_upgrades(string model, string expected) {
+    [InlineData(OpenAiModelIds.GptImage1Mini)]
+    [InlineData(OpenAiModelIds.GptImage2)]
+    [InlineData(OpenAiModelIds.GptImage25Flare)]
+    [InlineData("custom-image-model")]
+    public async Task Owner_seed_repeats_preserve_existing_profiles_even_when_the_model_matches_an_old_default(string model) {
         await using var application = await EmptyApplicationAsync();
         var profile = application.Services.GetRequiredService<ICanonicalRuntimeDatabase>().Profile;
         await SeedOwnersAsync(application.Services, profile, null);
@@ -133,19 +133,31 @@ public sealed class BusinessBootstrapOwnerIntegrationTests {
             image.LastHealthStatus = "operator health note";
             image.LastHealthCheckAtUtc = Epoch;
             var ollama = await providers.Set<ProviderProfile>().SingleAsync(item => item.Id == OllamaId);
+            ollama.Name = "My private Ollama";
             ollama.SupportsStructuredOutput = false;
+            foreach (var provider in await providers.Set<ProviderProfile>().Where(item => item.Id == OpenAiId || item.Id == ChatCompletionsId).ToListAsync()) {
+                provider.DefaultModel = provider.Id == OpenAiId ? "gpt-4o" : "my-chat-model";
+                provider.IsEnabled = false;
+                provider.BaseUrl = "https://chat.example.invalid/private";
+                provider.TimeoutSeconds = 83;
+                provider.ApiKeySecretId = provider.Id == OpenAiId ? Guid.NewGuid() : null;
+                provider.SupportsToolCalling = false;
+                provider.ExtraSettingsJson = """{"operator":true,"modelParameters":{"reasoningEffort":"low"}}""";
+            }
             await providers.SaveChangesAsync();
         }
-        await SeedOwnersAsync(application.Services, profile, null);
+        var expected = await SnapshotAsync(profile);
+        await SeedOwnersAsync(application.Services, profile, SecretId);
+        Assert.Equal(expected, await SnapshotAsync(profile));
         await using (var providers = Providers(profile)) {
             var image = await providers.Set<ProviderProfile>().SingleAsync(item => item.Id == ImageId);
-            Assert.Equal(expected, image.DefaultModel);
+            Assert.Equal(model, image.DefaultModel);
             Assert.Equal("https://images.example.invalid/custom", image.BaseUrl);
             Assert.Equal("{\"custom\":true}", image.ExtraSettingsJson);
             Assert.False(image.IsEnabled);
             Assert.Equal("operator health note", image.LastHealthStatus);
             Assert.Equal(Epoch, image.LastHealthCheckAtUtc);
-            Assert.True((await providers.Set<ProviderProfile>().SingleAsync(item => item.Id == OllamaId)).SupportsStructuredOutput);
+            Assert.False((await providers.Set<ProviderProfile>().SingleAsync(item => item.Id == OllamaId)).SupportsStructuredOutput);
         }
         var beforeRepeat = await SnapshotAsync(profile);
         await SeedOwnersAsync(application.Services, profile, null);

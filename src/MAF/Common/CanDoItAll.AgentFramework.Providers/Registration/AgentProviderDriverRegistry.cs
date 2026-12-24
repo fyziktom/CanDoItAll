@@ -134,13 +134,22 @@ public sealed class AgentProviderDriverRegistry : IAgentProviderFactory
             .ToDictionary(
                 group => group.Key,
                 group => (IReadOnlyList<ProviderCapabilityDescriptor>)group
-                    .SelectMany(driver => driver.Capabilities.Select(capability => CreateDescriptor(capability)))
+                    .SelectMany(driver => driver.Capabilities.Select(capability => CreateDescriptor(driver, capability)))
                     .OrderBy(descriptor => descriptor.Capability)
                     .ToList());
     }
 
-    private static ProviderCapabilityDescriptor CreateDescriptor(AgentProviderCapabilityKind capability)
-    {
+    private static ProviderCapabilityDescriptor CreateDescriptor(IAgentProviderDriver driver, AgentProviderCapabilityKind capability) {
+        if (driver is OpenAiProviderDriver && capability == AgentProviderCapabilityKind.SpeechToText) {
+            return new(capability, new HashSet<AgentProviderOperationKind> {
+                AgentProviderOperationKind.TranscribeSpeech, AgentProviderOperationKind.TranscribeRealtimeSpeech
+            });
+        }
+        if (driver is OpenAiProviderDriver && capability == AgentProviderCapabilityKind.TextToSpeech) {
+            return new(capability, new HashSet<AgentProviderOperationKind> {
+                AgentProviderOperationKind.SynthesizeSpeech, AgentProviderOperationKind.SynthesizeRealtimeSpeech
+            });
+        }
         return new ProviderCapabilityDescriptor(capability, ResolveOperations(capability));
     }
 

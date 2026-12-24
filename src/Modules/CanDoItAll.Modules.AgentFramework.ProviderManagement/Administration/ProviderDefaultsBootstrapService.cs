@@ -78,6 +78,7 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
 
     private async Task<(Guid ProviderId, bool Changed)> PrepareProvidersAsync(
         ProvidersDbContext dbContext, Guid? openAiSecretId, CancellationToken cancellationToken) {
+        // An existing row can have local changes even when its ID and model match a previous template.
         var changed = false;
         var openAiProvider = await FindOpenAiProfileAsync(dbContext, RuntimeBootstrapOpenAiProviderId,
             RuntimeBootstrapOpenAiProviderName, cancellationToken);
@@ -99,19 +100,12 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
                 SupportsVision = false,
                 LastHealthStatus = "OpenAI active",
                 LastHealthCheckAtUtc = null,
-                ExtraSettingsJson =
-                    BuildRuntimeBootstrapOpenAiProviderConfigurationJson(
-                        openAiSecretId)
+                ExtraSettingsJson = ProviderSeedOrigin.RecordCreation(
+                    BuildRuntimeBootstrapOpenAiProviderConfigurationJson(openAiSecretId),
+                    RuntimeBootstrapOpenAiProviderId, RuntimeBootstrapOpenAiModel)
             };
             dbContext.Set<ProviderProfile>().Add(openAiProvider);
             changed = true;
-        } else if (!ProviderMetadata.HasUserModelCatalog(openAiProvider.ExtraSettingsJson)) {
-            changed |= UpdateRuntimeBootstrapOpenAiProvider(openAiProvider);
-            if (openAiSecretId.HasValue && openAiProvider.ApiKeySecretId != openAiSecretId.Value) {
-                openAiProvider.ApiKeySecretId = openAiSecretId.Value;
-                changed = true;
-            }
-            changed |= UpdateRuntimeBootstrapOpenAiProviderConfigurationJson(openAiProvider);
         }
 
         var openAiChatCompletionsProvider = await FindOpenAiProfileAsync(dbContext, RuntimeBootstrapOpenAiChatCompletionsProviderId,
@@ -134,17 +128,12 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
                 SupportsVision = false,
                 LastHealthStatus = "OpenAI active",
                 LastHealthCheckAtUtc = null,
-                ExtraSettingsJson = BuildRuntimeBootstrapOpenAiChatCompletionsProviderConfigurationJson(openAiSecretId)
+                ExtraSettingsJson = ProviderSeedOrigin.RecordCreation(
+                    BuildRuntimeBootstrapOpenAiChatCompletionsProviderConfigurationJson(openAiSecretId),
+                    RuntimeBootstrapOpenAiChatCompletionsProviderId, RuntimeBootstrapOpenAiModel)
             };
             dbContext.Set<ProviderProfile>().Add(openAiChatCompletionsProvider);
             changed = true;
-        } else if (!ProviderMetadata.HasUserModelCatalog(openAiChatCompletionsProvider.ExtraSettingsJson)) {
-            changed |= UpdateRuntimeBootstrapOpenAiChatCompletionsProvider(openAiChatCompletionsProvider);
-            if (openAiSecretId.HasValue && openAiChatCompletionsProvider.ApiKeySecretId != openAiSecretId.Value) {
-                openAiChatCompletionsProvider.ApiKeySecretId = openAiSecretId.Value;
-                changed = true;
-            }
-            changed |= UpdateRuntimeBootstrapOpenAiChatCompletionsProviderConfigurationJson(openAiChatCompletionsProvider);
         }
         changed |= await EnsureManagedCatalogProviderSeedsAsync(
             dbContext,
@@ -193,32 +182,16 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
                         provider.Name,
                         seed.Name,
                         StringComparison.Ordinal));
-            if (byId is not null &&
-                (SharedProviderProfileOwnershipPolicy.IsSourceManagedConnector(byId.ConnectorPluginKey) ||
-                 !string.Equals(byId.Name, seed.Name, StringComparison.Ordinal))) {
-                throw new InvalidOperationException(
-                    $"Managed provider seed '{seed.Name}' cannot use Id '{seed.Id:D}' because that Id belongs to '{byId.Name}'.");
+            if (byId is not null) {
+                if (SharedProviderProfileOwnershipPolicy.IsSourceManagedConnector(byId.ConnectorPluginKey)) {
+                    throw new InvalidOperationException($"Managed provider Id '{seed.Id:D}' belongs to a shared import.");
+                }
+                continue;
             }
 
             if (byName is not null) {
                 throw new InvalidOperationException(
                     $"Managed provider seed '{seed.Name}' must use Id '{seed.Id:D}', but the canonical provider uses '{byName.Id:D}'.");
-            }
-
-            if (byId is not null) {
-                changed |= UpgradeManagedOpenAiImageProviderModel(byId);
-                changed |= UpgradeManagedLocalOllamaCapabilities(byId);
-                if (MatchesManagedCatalogProviderSeed(byId, seed) &&
-                    !ProviderMetadata.HasUserModelCatalog(byId.ExtraSettingsJson) &&
-                    !string.Equals(
-                        byId.ExtraSettingsJson,
-                        seed.ExtraSettingsJson,
-                        StringComparison.Ordinal)) {
-                    byId.ExtraSettingsJson = seed.ExtraSettingsJson;
-                    changed = true;
-                }
-
-                continue;
             }
 
             dbContext
@@ -228,43 +201,6 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
         }
 
         return changed;
-    }
-
-    private static bool MatchesManagedCatalogProviderSeed(
-        ProviderProfile provider,
-        ManagedCatalogProviderSeed seed) {
-        return provider.ProviderKind == seed.ProviderKind &&
-               string.Equals(provider.ConnectorPluginKey, seed.ConnectorPluginKey, StringComparison.Ordinal) &&
-               string.Equals(provider.ConfigSchemaVersion, RuntimeBootstrapProviderSchemaVersion, StringComparison.Ordinal) &&
-               string.Equals(provider.BaseUrl, seed.BaseUrl, StringComparison.Ordinal) &&
-               provider.ApiKeySecretId == seed.ApiKeySecretId &&
-               string.Equals(provider.DefaultModel, seed.DefaultModel, StringComparison.Ordinal) &&
-               provider.TimeoutSeconds == seed.TimeoutSeconds &&
-               provider.SupportsStreaming == seed.SupportsStreaming &&
-               provider.SupportsToolCalling == seed.SupportsToolCalling &&
-               provider.SupportsStructuredOutput == seed.SupportsStructuredOutput &&
-               !provider.SupportsVision;
-    }
-
-    private static bool UpgradeManagedOpenAiImageProviderModel(ProviderProfile provider) {
-        if (provider.Id != RuntimeBootstrapOpenAiImageProviderId ||
-            !OpenAiModelIds.IsPreviousDefaultImageModel(provider.DefaultModel)) {
-            return false;
-        }
-
-        provider.DefaultModel = RuntimeBootstrapOpenAiImageModel;
-        return true;
-    }
-
-    private static bool UpgradeManagedLocalOllamaCapabilities(
-        ProviderProfile provider) {
-        if (provider.Id != RuntimeBootstrapLocalOllamaProviderId ||
-            provider.SupportsStructuredOutput) {
-            return false;
-        }
-
-        provider.SupportsStructuredOutput = true;
-        return true;
     }
 
     private static IReadOnlyList<ManagedCatalogProviderSeed>
@@ -438,91 +374,9 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
                 SupportsStructuredOutput = SupportsStructuredOutput,
                 SupportsVision = false,
                 LastHealthStatus = "Not checked",
-                ExtraSettingsJson = ExtraSettingsJson
+                ExtraSettingsJson = ProviderSeedOrigin.RecordCreation(ExtraSettingsJson, Id, DefaultModel)
             };
         }
-    }
-
-    private static bool UpdateRuntimeBootstrapOpenAiProvider(ProviderProfile provider) {
-        var changed = false;
-        if (!string.Equals(provider.Name, RuntimeBootstrapOpenAiProviderName, StringComparison.Ordinal)) {
-            provider.Name = RuntimeBootstrapOpenAiProviderName;
-            changed = true;
-        }
-
-        if (provider.ProviderKind != ProviderKind.OpenAi) {
-            provider.ProviderKind = ProviderKind.OpenAi;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.ConnectorPluginKey, ProviderConnectorKeys.OpenAi, StringComparison.Ordinal)) {
-            provider.ConnectorPluginKey = ProviderConnectorKeys.OpenAi;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.ConfigSchemaVersion, RuntimeBootstrapProviderSchemaVersion, StringComparison.Ordinal)) {
-            provider.ConfigSchemaVersion = RuntimeBootstrapProviderSchemaVersion;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.BaseUrl, RuntimeBootstrapOpenAiBaseUrl, StringComparison.Ordinal)) {
-            provider.BaseUrl = RuntimeBootstrapOpenAiBaseUrl;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.DefaultModel, RuntimeBootstrapOpenAiModel, StringComparison.Ordinal)) {
-            provider.DefaultModel = RuntimeBootstrapOpenAiModel;
-            changed = true;
-        }
-
-        if (provider.TimeoutSeconds != RuntimeBootstrapOpenAiTimeoutSeconds) {
-            provider.TimeoutSeconds = RuntimeBootstrapOpenAiTimeoutSeconds;
-            changed = true;
-        }
-
-        if (!provider.IsEnabled) {
-            provider.IsEnabled = true;
-            changed = true;
-        }
-
-        if (!provider.SupportsStreaming) {
-            provider.SupportsStreaming = true;
-            changed = true;
-        }
-
-        if (!provider.SupportsToolCalling) {
-            provider.SupportsToolCalling = true;
-            changed = true;
-        }
-
-        if (!provider.SupportsStructuredOutput) {
-            provider.SupportsStructuredOutput = true;
-            changed = true;
-        }
-
-        if (provider.SupportsVision) {
-            provider.SupportsVision = false;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.LastHealthStatus, "OpenAI active", StringComparison.Ordinal)) {
-            provider.LastHealthStatus = "OpenAI active";
-            changed = true;
-        }
-
-        return changed;
-    }
-
-    private static bool UpdateRuntimeBootstrapOpenAiProviderConfigurationJson(ProviderProfile provider) {
-        var expectedExtraSettingsJson =
-            BuildRuntimeBootstrapOpenAiProviderConfigurationJson(
-                provider.ApiKeySecretId);
-        if (string.Equals(provider.ExtraSettingsJson, expectedExtraSettingsJson, StringComparison.Ordinal)) {
-            return false;
-        }
-
-        provider.ExtraSettingsJson = expectedExtraSettingsJson;
-        return true;
     }
 
     private static string BuildRuntimeBootstrapOpenAiProviderConfigurationJson(
@@ -551,86 +405,6 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
             ProviderProfilePurpose.Chat,
             RuntimeBootstrapOpenAiModel,
             ManagedSeedProviderFallbacks.OpenAiSuggestedModels);
-    private static bool UpdateRuntimeBootstrapOpenAiChatCompletionsProvider(ProviderProfile provider) {
-        var changed = false;
-        if (!string.Equals(provider.Name, RuntimeBootstrapOpenAiChatCompletionsProviderName, StringComparison.Ordinal)) {
-            provider.Name = RuntimeBootstrapOpenAiChatCompletionsProviderName;
-            changed = true;
-        }
-
-        if (provider.ProviderKind != ProviderKind.OpenAi) {
-            provider.ProviderKind = ProviderKind.OpenAi;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.ConnectorPluginKey, ProviderConnectorKeys.OpenAi, StringComparison.Ordinal)) {
-            provider.ConnectorPluginKey = ProviderConnectorKeys.OpenAi;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.ConfigSchemaVersion, RuntimeBootstrapProviderSchemaVersion, StringComparison.Ordinal)) {
-            provider.ConfigSchemaVersion = RuntimeBootstrapProviderSchemaVersion;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.BaseUrl, RuntimeBootstrapOpenAiBaseUrl, StringComparison.Ordinal)) {
-            provider.BaseUrl = RuntimeBootstrapOpenAiBaseUrl;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.DefaultModel, RuntimeBootstrapOpenAiModel, StringComparison.Ordinal)) {
-            provider.DefaultModel = RuntimeBootstrapOpenAiModel;
-            changed = true;
-        }
-
-        if (provider.TimeoutSeconds != RuntimeBootstrapOpenAiTimeoutSeconds) {
-            provider.TimeoutSeconds = RuntimeBootstrapOpenAiTimeoutSeconds;
-            changed = true;
-        }
-
-        if (!provider.IsEnabled) {
-            provider.IsEnabled = true;
-            changed = true;
-        }
-
-        if (!provider.SupportsStreaming) {
-            provider.SupportsStreaming = true;
-            changed = true;
-        }
-
-        if (!provider.SupportsToolCalling) {
-            provider.SupportsToolCalling = true;
-            changed = true;
-        }
-
-        if (!provider.SupportsStructuredOutput) {
-            provider.SupportsStructuredOutput = true;
-            changed = true;
-        }
-
-        if (provider.SupportsVision) {
-            provider.SupportsVision = false;
-            changed = true;
-        }
-
-        if (!string.Equals(provider.LastHealthStatus, "OpenAI active", StringComparison.Ordinal)) {
-            provider.LastHealthStatus = "OpenAI active";
-            changed = true;
-        }
-
-        return changed;
-    }
-
-    private static bool UpdateRuntimeBootstrapOpenAiChatCompletionsProviderConfigurationJson(ProviderProfile provider) {
-        var expectedExtraSettingsJson = BuildRuntimeBootstrapOpenAiChatCompletionsProviderConfigurationJson(provider.ApiKeySecretId);
-        if (string.Equals(provider.ExtraSettingsJson, expectedExtraSettingsJson, StringComparison.Ordinal)) {
-            return false;
-        }
-
-        provider.ExtraSettingsJson = expectedExtraSettingsJson;
-        return true;
-    }
-
     private static string BuildRuntimeBootstrapOpenAiChatCompletionsProviderConfigurationJson(Guid? secretRecordId)
         => SharedProviderProfilePublicationMetadataWriter.Write(
             ProviderPricingMetadata.Write(

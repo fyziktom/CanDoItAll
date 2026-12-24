@@ -9,6 +9,38 @@ const voiceScriptPath = path.resolve(
     "../../src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/agent-framework-voice.js");
 const voiceScript = fs.readFileSync(voiceScriptPath, "utf8");
 
+test("live PCM worklet bounds outstanding frames and flushes a final partial frame in order", () => {
+    const filename = path.join(path.dirname(voiceScriptPath), "voice-pcm-worklet.js");
+    let Worklet;
+    const output = [];
+    vm.runInNewContext(fs.readFileSync(filename, "utf8"), {
+        AudioWorkletProcessor: class {
+            port = { postMessage(message) { output.push(message); } };
+        },
+        registerProcessor(name, type) {
+            assert.equal(name, "candoitall-voice-pcm");
+            Worklet = type;
+        }
+    }, { filename });
+    const recorder = new Worklet();
+    recorder.process([[new Float32Array(2400).fill(-1)]]);
+    assert.equal(output.length, 1);
+    assert.equal(output[0].byteLength, 4800);
+    assert.equal(new DataView(output[0]).getInt16(0, true), -32768);
+    recorder.port.onmessage({ data: "ack" });
+    recorder.process([[new Float32Array(200).fill(1)]]);
+    recorder.port.onmessage({ data: "stop" });
+    assert.equal(output[1].byteLength, 400);
+    assert.equal(new DataView(output[1]).getInt16(0, true), 32767);
+    assert.equal(output[2], "end");
+    assert.equal(recorder.process([[new Float32Array(2400)]]), false);
+    output.length = 0;
+    const blocked = new Worklet();
+    assert.equal(blocked.process([[new Float32Array(11 * 2400)]]), false);
+    assert.equal(output.length, 11);
+    assert.equal(output[10], "overflow");
+});
+
 function createHarness({ constructorError = null } = {}) {
     const streams = [];
     const recorders = [];

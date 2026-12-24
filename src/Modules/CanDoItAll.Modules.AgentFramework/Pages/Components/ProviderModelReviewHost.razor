@@ -1,0 +1,133 @@
+@using CanDoItAll.AgentFramework.Providers.UI
+@using CanDoItAll.Editing
+@using CanDoItAll.Modules.AgentFramework.ProviderManagement
+@using Microsoft.Extensions.Logging
+@implements IDisposable
+@inject ModelReviewService Review
+@inject ILogger<ProviderModelReviewHost> Log
+
+<ModelReviewSurface InitialProvider="InitialProvider" Profiles="Profiles" Progress="@progress" Saving="saving"
+                    Report="snapshot?.Report" Result="result" Error="@error" Scan="ScanAsync" Apply="ApplyAsync"
+                    Restart="Restart" Dismiss="CloseAsync" />
+
+@code {
+    [Parameter, EditorRequired] public ProviderEditingOpening OriginalOpening { get; set; } = default!;
+    [Parameter] public Guid? InitialProvider { get; set; }
+    [Parameter] public IReadOnlyList<ModelReviewProfile> Profiles { get; set; } = [];
+    [Parameter, EditorRequired] public EventCallback OnClose { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenRegistration retired;
+    private EditingUiGrant? grant;
+    private ModelReviewSnapshot? snapshot;
+    private ModelRepairResult? result;
+    private string? error;
+    private string? progress = "Checking workspace access…";
+    private bool saving;
+    private bool disposed;
+
+    protected override async Task OnInitializedAsync() {
+        try {
+            var opening = await Review.OpenAsync(OriginalOpening, lifetime.Token);
+            if (disposed) {
+                opening.Dispose();
+                return;
+            }
+            grant = opening;
+            retired = opening.Lifetime.Register(() => _ = InvokeAsync(Retire));
+        } catch (Exception failure) {
+            Fail(failure);
+        } finally {
+            progress = null;
+        }
+    }
+
+    private async Task ScanAsync(ModelReviewQuery query) {
+        if (disposed || progress is not null || grant is null || error is not null || snapshot is not null) {
+            return;
+        }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, grant.Lifetime);
+        progress = "Reading saved configuration…";
+        try {
+            var current = await Review.ScanAsync(OriginalOpening, grant, query, value => InvokeAsync(() => {
+                if (!linked.IsCancellationRequested) {
+                    progress = value;
+                    StateHasChanged();
+                }
+            }), linked.Token);
+            linked.Token.ThrowIfCancellationRequested();
+            snapshot = current;
+        } catch (Exception failure) {
+            Fail(failure);
+        } finally {
+            progress = null;
+        }
+    }
+
+    private async Task ApplyAsync(IReadOnlyList<ModelRepairIntent> intents) {
+        if (disposed || progress is not null || grant is null || snapshot is null || result is not null || error is not null) {
+            return;
+        }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, grant.Lifetime);
+        saving = true;
+        progress = intents.Count == 1 ? "Verifying and saving the selected agent…" : $"Checking and saving {intents.Count} agents in order…";
+        try {
+            var outcome = await Review.ApplyAsync(OriginalOpening, snapshot, intents, linked.Token);
+            linked.Token.ThrowIfCancellationRequested();
+            result = outcome;
+        } catch (Exception failure) {
+            Fail(failure);
+        } finally {
+            progress = null;
+            saving = false;
+        }
+    }
+
+    private void Fail(Exception failure) {
+        if (disposed) {
+            return;
+        }
+        Log.LogWarning("Model review failed ({FailureType}), saving: {Saving}", failure.GetType().Name, saving);
+        snapshot = null;
+        result = null;
+        error = failure is UnauthorizedAccessException || grant?.Lifetime.IsCancellationRequested == true
+            ? "Model review requires current administrator access. Close the dialog and verify your permissions."
+            : saving ? "The save could not be confirmed. Check the agent before trying another change."
+            : "The review could not finish. Check the workspace and provider connections, then reopen the dialog.";
+    }
+
+    private void Retire() {
+        if (!disposed) {
+            snapshot = null;
+            result = null;
+            error = "Workspace access changed. Reopen this review with current permissions.";
+            StateHasChanged();
+        }
+    }
+
+    private void Restart() {
+        if (progress is null && !disposed) {
+            snapshot = null;
+            result = null;
+        }
+    }
+
+    private Task CloseAsync() {
+        if (saving || disposed) {
+            return Task.CompletedTask;
+        }
+        lifetime.Cancel();
+        return OnClose.InvokeAsync();
+    }
+
+    public void Dispose() {
+        if (disposed) {
+            return;
+        }
+        disposed = true;
+        lifetime.Cancel();
+        retired.Dispose();
+        grant?.Dispose();
+        lifetime.Dispose();
+    }
+}

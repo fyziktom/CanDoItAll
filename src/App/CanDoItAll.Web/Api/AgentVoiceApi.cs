@@ -46,8 +46,8 @@ internal static class AgentVoiceApi {
                 "named chunks in transcription order; never mix both. Accepted extensions are .mp3, .mp4, .mpeg, " +
                 ".mpga, .m4a, .wav and .webm with a matching media type. Each file must be nonempty; the combined " +
                 "audio limit is 25 MiB (26214400 bytes), and the whole request limit adds 64 KiB of multipart overhead. " +
-                "No files are stored by this route. Chunks are sent sequentially to the configured native OpenAI Chat " +
-                "profile and transcripts are joined with line breaks. Request cancellation cancels remaining work. " +
+                "The route stores no audio. Chunks go sequentially to the configured HTTP file profile even when " +
+                "the browser microphone uses live transcription. Results are joined with line breaks. Cancellation stops remaining work. " +
                 "A later chunk failure returns no partial transcript; earlier provider calls may have incurred cost. " +
                 "409 agents.voice-disabled or agents.voice-capability-unavailable means configuration blocks voice; " +
                 "503 agents.voice-provider-unavailable means a provider is missing, disabled or failed. " +
@@ -75,8 +75,8 @@ internal static class AgentVoiceApi {
                 "Optional agentId selects an existing non-template agent's voice permission/preferred voice; " +
                 "it does not execute the agent or read its conversations. An unknown agent returns 404 " +
                 "agents.voice-agent-not-found; an agent without voice permission returns 403 agents.voice-access-denied. " +
-                "Without agentId this is workspace-level speech. Optional voiceId selects one of the built-in OpenAI " +
-                "voices; otherwise the agent preference or workspace default applies. The existing speech preprocessor " +
+                "Without agentId this is workspace-level speech. Optional voiceId must be supported by the active profile and " +
+                "model. Otherwise the agent preference or workspace default applies. The existing speech preprocessor " +
                 "may omit technical identifiers and add its omission notice. The workspace controls model and audio format; " +
                 "PCM is wrapped as WAV. No audio is stored by this route. Responses are not cacheable. Request cancellation " +
                 "cancels synthesis. 409 agents.voice-disabled or agents.voice-capability-unavailable means configuration " +
@@ -136,7 +136,7 @@ internal static class AgentVoiceApi {
         CancellationToken cancellationToken) {
         if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > MaximumTextCharacters ||
             request.AgentId == Guid.Empty ||
-            request.VoiceId is not null && !AgentVoiceDefaults.OpenAiVoiceIds.Contains(request.VoiceId, StringComparer.Ordinal)) {
+            request.VoiceId is not null && (string.IsNullOrWhiteSpace(request.VoiceId) || request.VoiceId.Trim() != request.VoiceId)) {
             return ApiEndpointResults.BadRequest("Supply nonblank text up to 4096 characters, a valid agent ID and a supported voice ID.", InputInvalidCode);
         }
 
@@ -250,7 +250,7 @@ internal static class AgentVoiceApi {
     }
 
     private static bool IsVoiceFailure(Exception exception, CancellationToken cancellationToken) =>
-        exception is InvalidOperationException or HttpRequestException or TimeoutException or IOException ||
+        exception is InvalidOperationException or HttpRequestException or TimeoutException or IOException or System.Text.Json.JsonException ||
         exception is OperationCanceledException && !cancellationToken.IsCancellationRequested;
 
     private static IResult VoiceFailure(HttpContext context, Exception exception, ILoggerFactory loggerFactory,
@@ -266,7 +266,7 @@ internal static class AgentVoiceApi {
             AgentVoiceFailureKind.Capacity => (429, "agents.voice-capacity", "Audio input capacity is exhausted."),
             AgentVoiceFailureKind.Disabled => (409, "agents.voice-disabled", "This voice operation is disabled in workspace settings."),
             AgentVoiceFailureKind.AccessDenied => (403, "agents.voice-access-denied", "The selected agent does not allow voice mode."),
-            AgentVoiceFailureKind.CapabilityUnavailable => (409, "agents.voice-capability-unavailable", "Voice requires a supported native OpenAI Chat provider and driver."),
+            AgentVoiceFailureKind.CapabilityUnavailable => (409, "agents.voice-capability-unavailable", "This voice route requires a compatible provider, protocol and model."),
             _ => (503, "agents.voice-provider-unavailable", "The configured voice provider is unavailable or failed. Check provider settings and health before retrying.")
         };
         loggerFactory.CreateLogger(typeof(AgentVoiceApi).FullName!).LogWarning(
@@ -288,7 +288,7 @@ internal sealed class AgentVoiceTranscriptionApiRequest {
 internal sealed record AgentVoiceSpeechApiRequest(
     [property: Description("Required nonblank text, at most 4096 UTF-16 characters; trimmed before speech preprocessing.")] string Text,
     [property: Description("Optional non-template agent identifier from the agent catalog. Applies its voice permission and preference; null uses workspace speech.")] Guid? AgentId = null,
-    [property: Description("Optional built-in OpenAI voice ID: alloy, ash, ballad, coral, echo, fable, nova, onyx, sage, shimmer, verse, marin or cedar. Null uses the agent preference or workspace default.")] string? VoiceId = null);
+    [property: Description("Voice ID supported by the selected provider and model. Omit for a provider without voice selection or to use the agent preference or workspace default.")] string? VoiceId = null);
 
 [Description("Completed audio transcription. No transcript is returned if any chunk fails.")]
 internal sealed record AgentVoiceTranscriptionApiResponse(

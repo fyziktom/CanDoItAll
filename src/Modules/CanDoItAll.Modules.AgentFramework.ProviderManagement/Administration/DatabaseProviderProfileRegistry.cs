@@ -173,6 +173,12 @@ internal sealed class DatabaseProviderProfileRegistry(
                 $"No provider administration connector is registered for plugin '{connectorPluginKey}'.");
         }
 
+        var voice = capabilityProfile.Kind == CanDoItAll.AgentFramework.Models.ProviderKind.VoiceHttp;
+        if (voice != (providerConnector.Manifest.PluginKey == ProviderConnectorKeys.VoiceHttp) ||
+            voice && secretRecordId.HasValue != (VoiceHttpConfiguration.Read(capabilityProfile).Authentication == VoiceHttpAuthentication.Bearer)) {
+            throw new ProviderProfileValidationException("Voice HTTP requires matching provider kind, connector and authentication.");
+        }
+
         ValidateConnectorBaseUrl(
             capabilityProfile.BaseUrl,
             providerConnector.Manifest.PluginKey);

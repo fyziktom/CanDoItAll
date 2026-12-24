@@ -19,6 +19,7 @@ public class ReleaseVersionTests {
     [InlineData("0.3.0-beta.10", "0.3.0")]
     [InlineData("1234567890abcdef1234567890abcdef12345678", "0.3.0-beta.1")]
     public void UpdatesUseSemanticPrecedenceAndAdoptCommitBasedBinaries(string installed, string next) {
+        Assert.True(ReleaseVersion.IsNewer(installed, next));
         ReleaseVersion.ValidateTransition(InstallerAction.Update, installed, "before", Candidate(next), "after");
     }
 
@@ -27,7 +28,18 @@ public class ReleaseVersionTests {
     [InlineData("0.3.0", "0.3.0-beta.5")]
     [InlineData("1.0.0", "0.3.99")]
     public void OlderPackagesCannotReplaceANewerInstallation(string installed, string older) {
+        Assert.False(ReleaseVersion.IsNewer(installed, older));
         Assert.Throws<InvalidOperationException>(() => ReleaseVersion.ValidateTransition(InstallerAction.Update, installed, "before", Candidate(older), "after"));
+    }
+
+    [Theory]
+    [InlineData(null, "0.3.0")]
+    [InlineData("0.3.0", null)]
+    [InlineData("unknown", "0.3.0")]
+    [InlineData("0.3.0", "invalid")]
+    [InlineData("0.3.0-beta.1", "0.3.0-beta.1")]
+    public void UnknownOrMatchingVersionsDoNotOfferUpdates(string? installed, string? candidate) {
+        Assert.False(ReleaseVersion.IsNewer(installed, candidate));
     }
 
     [Fact]

@@ -12,6 +12,7 @@ public static class AgentFrameworkVoiceServiceCollectionExtensions
         services.TryAddScoped<IAgentVoiceSpeechTextPreprocessor, AgentVoiceSpeechTextPreprocessor>();
         services.TryAddScoped<IAgentVoiceDriverFactory, AgentVoiceDriverFactory>();
         services.TryAddScoped<IAgentVoiceService, AgentVoiceService>();
+        services.TryAddScoped<IAgentLiveTranscriptionService, AgentLiveTranscriptionService>();
         return services;
     }
 }

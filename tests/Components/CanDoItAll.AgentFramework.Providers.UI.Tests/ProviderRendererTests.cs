@@ -12,6 +12,119 @@ namespace CanDoItAll.Tests.Components.ProviderProfilesUi;
 
 public sealed class ProviderRendererTests {
     [Fact]
+    public async Task Legacy_voice_profile_keeps_both_operations_until_the_user_clears_speech_and_voice_ids() {
+        using var context = Context();
+        var view = new ProviderScenarioSession();
+        var editor = view.Editor;
+        editor.ChangeKind(ProviderKind.VoiceHttp);
+        editor.Model.BaseUrl = "http://127.0.0.1:8080";
+        const string legacy = """{"voiceHttp":{"authentication":"None","transcriptionModel":"local","speechModel":"speech","voices":["one"]}}""";
+        editor.Model.ConfigurationJson = legacy;
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
+
+        var picker = cut.FindComponent<SelectInput<VoiceHttpProtocol>>().Instance;
+        Assert.Equal(VoiceHttpProtocol.OpenAiAudio, picker.Value);
+        Assert.NotNull(cut.Find($"[data-testid='providers-voice-protocol'] option[value='{VoiceHttpProtocol.Piper}'][disabled]"));
+        Assert.NotNull(cut.Find($"[data-testid='providers-voice-protocol'] option[value='{VoiceHttpProtocol.WhisperCpp}'][disabled]"));
+        await cut.InvokeAsync(() => picker.ValueChanged.InvokeAsync(VoiceHttpProtocol.WhisperCpp));
+        Assert.Equal(legacy, editor.Model.ConfigurationJson);
+
+        cut.Find("[data-testid='providers-voice-speech']").Input("");
+        Assert.NotNull(cut.Find($"[data-testid='providers-voice-protocol'] option[value='{VoiceHttpProtocol.WhisperCpp}'][disabled]"));
+        cut.Find("[data-testid='providers-voice-ids']").Input("");
+        await cut.Find("[data-testid='providers-voice-protocol']").ChangeAsync(new() { Value = nameof(VoiceHttpProtocol.WhisperCpp) });
+        var audio = editor.VoiceHttp!;
+        Assert.Equal(VoiceHttpProtocol.WhisperCpp, audio.Protocol);
+        Assert.Equal("local", audio.TranscriptionModel);
+        Assert.Equal("http://127.0.0.1:8080", editor.Model.BaseUrl);
+        Assert.Contains(VoiceHttpProtocols.Get(VoiceHttpProtocol.WhisperCpp).Description, cut.Markup, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("[data-testid='providers-voice-speech'], [data-testid='providers-voice-ids']"));
+        Assert.Equal(0, view.SaveCount);
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Fact]
+    public async Task Piper_uses_the_voice_name_as_model_and_retains_optional_speakers_when_switching_protocols() {
+        using var context = Context();
+        var view = new ProviderScenarioSession();
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
+        await cut.Find("[data-testid='providers-kind-select']").ChangeAsync(new() { Value = nameof(ProviderKind.VoiceHttp) });
+        await cut.Find("[data-testid='providers-voice-protocol']").ChangeAsync(new() { Value = nameof(VoiceHttpProtocol.Piper) });
+        Assert.Empty(cut.FindAll("[data-testid='providers-voice-transcription']"));
+        Assert.Contains(VoiceHttpProtocols.Get(VoiceHttpProtocol.Piper).Description, cut.Markup, StringComparison.Ordinal);
+        cut.Find("[data-testid='providers-voice-speech']").Input("en_US-local");
+        Assert.Equal("en_US-local", view.Editor.Model.DefaultModel);
+        Assert.Empty(view.Editor.VoiceHttp!.Voices);
+        cut.Find("[data-testid='providers-voice-ids']").Input("Alex, Sam");
+        await cut.Find("[data-testid='providers-voice-protocol']").ChangeAsync(new() { Value = nameof(VoiceHttpProtocol.OpenAiAudio) });
+        var audio = view.Editor.VoiceHttp!;
+        Assert.Equal(VoiceHttpProtocol.OpenAiAudio, audio.Protocol);
+        Assert.Equal("en_US-local", audio.SpeechModel);
+        Assert.Equal(new[] { "Alex", "Sam" }, audio.Voices);
+        Assert.Equal(0, view.SaveCount);
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Fact]
+    public async Task Comparing_a_configured_model_preserves_the_saved_default_and_only_apply_changes_the_draft() {
+        using var context = Context();
+        var view = new ProviderScenarioSession();
+        var editor = view.Editor;
+        var saved = view.SelectedProvider!.DefaultModel;
+        editor.Model.SuggestedModels = ["configured"];
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
+
+        Assert.Contains(saved, cut.Find("[data-testid='providers-stored-default']").TextContent, StringComparison.Ordinal);
+        await Tab(cut, ProviderEditorSection.Runtime);
+        await cut.Find("[data-testid='providers-default-model-select']").ChangeAsync(new() { Value = "configured" });
+        var preview = cut.Find("[data-testid='providers-default-preview']").TextContent;
+        Assert.Contains(saved, preview, StringComparison.Ordinal);
+        Assert.Contains("configured", preview, StringComparison.Ordinal);
+        Assert.Equal(saved, editor.Model.DefaultModel);
+        Assert.False(editor.Context.IsModified());
+        await cut.Find("[data-testid='providers-default-apply']").ClickAsync();
+
+        Assert.True(editor.Context.IsModified(new FieldIdentifier(editor.Model, nameof(editor.Model.DefaultModel))));
+        Assert.Equal("configured", editor.Model.DefaultModel);
+        Assert.Equal(saved, view.SelectedProvider!.DefaultModel);
+        Assert.Equal(0, view.SaveCount);
+        Assert.Empty(cut.FindAll("[data-testid='providers-default-preview']"));
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Fact]
+    public async Task Public_replacement_is_scoped_to_the_catalog_and_endpoint_and_never_applies_a_retiring_choice() {
+        using var context = Context();
+        var view = new ProviderScenarioSession();
+        var model = view.Editor.Model;
+        model.Kind = ProviderKind.OpenAi;
+        model.Purpose = ProviderProfilePurpose.Chat;
+        model.IsPrivateProvider = false;
+        model.BaseUrl = "https://api.openai.com/v1";
+        model.DefaultModel = "current";
+        model.SuggestedModels = ["retiring", "candidate"];
+        var catalog = new ProviderLifecycleSnapshot("test", (_, _, _) => null) {
+            FindPublic = (operation, id) => operation == AgentProviderOperationKind.CompleteChat && id is "current" or "retiring"
+                ? new ModelRetirement(new(2027, 1, 6), "candidate", "Catalog notice") : null
+        };
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view).Add(c => c.Lifecycle, catalog));
+
+        Assert.Contains("Catalog notice", cut.Find("[data-testid='providers-model-retirement']").TextContent, StringComparison.Ordinal);
+        await cut.Find("[data-testid='providers-default-model-select']").ChangeAsync(new() { Value = "retiring" });
+        Assert.Empty(cut.FindAll("[data-testid='providers-default-apply']"));
+        await cut.Find("[data-testid='providers-default-model-select']").ChangeAsync(new() { Value = "candidate" });
+        Assert.NotNull(cut.Find("[data-testid='providers-default-apply']"));
+
+        cut.Find("[data-testid='providers-base-url-input']").Input("https://local.example/v1");
+        Assert.Empty(cut.FindAll("[data-testid='providers-model-retirement']"));
+        await Tab(cut, ProviderEditorSection.Runtime);
+        Assert.Empty(cut.FindAll("[data-testid='providers-default-preview']"));
+        Assert.Equal("current", model.DefaultModel);
+        Assert.Equal(0, view.SaveCount);
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Fact]
     public async Task Discovered_openai_native_route_is_selectable_without_replacing_the_default_chat_model() {
         using var context = Context();
         var view = new ProviderScenarioSession();

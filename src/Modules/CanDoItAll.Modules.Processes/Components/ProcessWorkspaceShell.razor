@@ -1904,13 +1904,17 @@
             return Task.CompletedTask;
         }
 
+        if (!enabled) {
+            ResetManagerChatVoiceState();
+        }
         managerChatVoiceModeEnabled = enabled;
         SetManagerChatVoiceStatus(enabled ? "Audio on" : "Audio off", enabled ? "primary" : "neutral");
         return Task.CompletedTask;
     }
 
+    private readonly BrowserVoiceCapture managerMicrophone = new();
     private async Task ToggleManagerChatVoiceRecordingAsync() {
-        if (managerChatVoiceStarting || !ManagerChatReady) {
+        if (managerChatVoiceStarting || managerChatVoiceTranscribing || !ManagerChatReady) {
             return;
         }
         if (!CanUseManagerChatVoiceMode) {
@@ -1919,20 +1923,29 @@
         }
 
         if (!managerChatVoiceRecording) {
+            var voiceService = ResolveManagerChatVoiceService();
+            if (voiceService is null) {
+                return;
+            }
             var operationContext = CaptureManagerChatContext();
             managerChatVoiceStarting = true;
             SetManagerChatVoiceStatus("Requesting microphone", "info");
             try {
                 managerVoiceDraft = VoiceDraft.Capture(managerChatDraftPrompt, managerChatDraftAttachmentPaths.Count, managerDraftRevision);
-                await JsRuntime.InvokeVoidAsync("CanDoItAll.agentFramework.voice.startRecordingForOwner", managerVoiceLifetime.Token, operationContext.VoiceOwnerId.ToString("N"));
+                var live = await managerMicrophone.StartAsync(JsRuntime, operationContext.VoiceOwnerId.ToString("N"),
+                    voiceService, Services.GetService<IAgentLiveTranscriptionService>(),
+                    token => VerifyManagerVoiceAsync(operationContext, token), managerVoiceLifetime.Token);
                 if (!IsCurrentManagerChatContext(operationContext)) {
                     return;
                 }
                 managerChatVoiceModeEnabled = true;
                 managerChatVoiceRecording = true;
-                SetManagerChatVoiceStatus("Recording", "danger");
-            } catch (OperationCanceledException) when (!IsCurrentManagerChatContext(operationContext)) {
-            } catch (Exception exception) when (exception is not OperationCanceledException) {
+                SetManagerChatVoiceStatus(live ? "Streaming to OpenAI" : "Recording", "danger");
+            } catch (OperationCanceledException) {
+                if (IsCurrentManagerChatContext(operationContext)) {
+                    SetManagerChatVoiceStatus("Recording cancelled", "neutral");
+                }
+            } catch (Exception exception) {
                 if (!IsCurrentManagerChatContext(operationContext)) {
                     return;
                 }
@@ -1966,12 +1979,8 @@
             }
 
             var token = managerVoiceLifetime.Token;
-            var recording = await JsRuntime.InvokeAsync<BrowserVoiceRecording>(
-                "CanDoItAll.agentFramework.voice.stopRecordingForOwner", token, operationContext.VoiceOwnerId.ToString("N"));
-            if (!IsCurrentManagerChatContext(operationContext)) {
-                return;
-            }
-            var transcription = await recording.TranscribeAsync(voiceService, _ => VerifyManagerVoiceAsync(operationContext), token);
+            var transcription = await managerMicrophone.StopAsync(JsRuntime, operationContext.VoiceOwnerId.ToString("N"),
+                voiceService, current => VerifyManagerVoiceAsync(operationContext, current), token);
             if (!IsCurrentManagerChatContext(operationContext)) {
                 return;
             }
@@ -1986,8 +1995,11 @@
             }
             SetManagerChatVoiceStatus("Sending", "info");
             await SendManagerChatMessageAsync();
-        } catch (OperationCanceledException) when (!IsCurrentManagerChatContext(operationContext)) {
-        } catch (Exception exception) when (exception is not OperationCanceledException) {
+        } catch (OperationCanceledException) {
+            if (IsCurrentManagerChatContext(operationContext)) {
+                SetManagerChatVoiceStatus("Transcription cancelled", "neutral");
+            }
+        } catch (Exception) {
             if (!IsCurrentManagerChatContext(operationContext)) {
                 return;
             }
@@ -1999,12 +2011,9 @@
         }
     }
 
-    private ValueTask VerifyManagerVoiceAsync(ManagerChatOperationContext context) {
-        if (!IsCurrentManagerChatContext(context) || !CanUseManagerChatVoiceMode) {
-            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
-        }
-        return ValueTask.CompletedTask;
-    }
+    private ValueTask VerifyManagerVoiceAsync(ManagerChatOperationContext context, CancellationToken token) =>
+        BrowserVoiceCapture.RequireAgentAsync(Services.GetRequiredService<IAgentFrameworkWorkspaceService>(), managerChatAgent,
+            () => IsCurrentManagerChatContext(context) && CanUseManagerChatVoiceMode, token);
 
     private Task SpeakLatestManagerChatAssistantMessageAsync() {
         var latestAssistantMessage = managerChatWorkspace?.SelectedSession?.Messages
@@ -2048,11 +2057,12 @@
                                text,
                                voiceAccess,
                                SuppressIdentifierOmissionNotice: suppressIdentifierNotice) {
-                                   RevalidateAsync = _ => VerifyManagerVoiceAsync(operationContext)
+                                   RevalidateAsync = token => VerifyManagerVoiceAsync(operationContext, token)
                                }, managerVoiceLifetime.Token)) {
                 if (!IsCurrentManagerChatContext(operationContext)) {
                     return;
                 }
+                await VerifyManagerVoiceAsync(operationContext, managerVoiceLifetime.Token);
                 TrackManagerChatIdentifierOmissionNotice(synthesis);
                 queuedChunks++;
                 await JsRuntime.InvokeVoidAsync(
@@ -2131,6 +2141,7 @@
     }
 
     private async Task DisposeManagerChatVoiceOwnerAsync(Guid ownerId) {
+        managerMicrophone.Release(ownerId.ToString("N"));
         try {
             await JsRuntime.InvokeVoidAsync("CanDoItAll.agentFramework.voice.disposeOwner", ownerId.ToString("N"));
         } catch (Exception exception) when (exception is JSDisconnectedException or InvalidOperationException) {

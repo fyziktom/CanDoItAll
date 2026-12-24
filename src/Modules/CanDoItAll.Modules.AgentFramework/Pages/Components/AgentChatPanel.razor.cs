@@ -72,6 +72,8 @@ public partial class AgentChatPanel : IAsyncDisposable {
 
     [Inject]
     public IAgentVoiceService VoiceService { get; set; } = default!;
+    [Inject] private IEnumerable<IAgentLiveTranscriptionService> LiveTranscription { get; set; } = [];
+    private readonly BrowserVoiceCapture microphone = new();
 
     [Inject]
     public IAgentChatAttachmentStagingService AttachmentStagingService { get; set; } = default!;
@@ -1863,6 +1865,7 @@ Use these workspace artifacts as input:
     }
 
     private async Task DisposeVoiceOwnerInBrowserAsync(string ownerId) {
+        microphone.Release(ownerId);
         try {
             await JsRuntime.InvokeVoidAsync(
                 "CanDoItAll.agentFramework.voice.disposeOwner",
@@ -1925,25 +1928,25 @@ Use these workspace artifacts as input:
         }
 
         if (!isVoiceRecording) {
-            if (!TryBeginVoiceOperation(out var operation)) {
+            if (isVoiceTranscribing || microphone.IsActive || !TryBeginVoiceOperation(out var operation)) {
                 return;
             }
 
             using var request = operation;
             try {
                 voiceDraft = VoiceDraft.Capture(draftPrompt, draftAttachmentPaths.Count, composerGeneration);
-                await JsRuntime.InvokeVoidAsync(
-                    "CanDoItAll.agentFramework.voice.startRecordingForOwner",
-                    operation.CancellationToken,
-                    operation.OwnerId);
+                var live = await microphone.StartAsync(JsRuntime, operation.OwnerId, VoiceService, LiveTranscription.SingleOrDefault(),
+                    token => VerifyVoiceAsync(operation, token), voiceOperationCancellation.Token);
                 if (!IsVoiceOperationCurrent(operation)) {
                     return;
                 }
 
                 isVoiceModeEnabled = true;
                 isVoiceRecording = true;
-                SetVoiceStatus("Recording", "danger");
+                SetVoiceStatus(live ? "Streaming to OpenAI" : "Recording", "danger");
             } catch (Exception) when (!IsVoiceOperationCurrent(operation)) {
+            } catch (OperationCanceledException) {
+                SetVoiceStatus("Recording cancelled", "neutral");
             } catch (Exception exception) {
                 LogVoiceFailure(exception, "record");
                 SetVoiceStatus("Record failed", "danger", "Browser recording could not be started.");
@@ -1969,11 +1972,8 @@ Use these workspace artifacts as input:
 
         using var request = operation;
         try {
-            var recording = await JsRuntime.InvokeAsync<BrowserVoiceRecording>(
-                "CanDoItAll.agentFramework.voice.stopRecordingForOwner",
-                operation.CancellationToken,
-                operation.OwnerId);
-            var result = await recording.TranscribeAsync(VoiceService, _ => VerifyVoiceAsync(operation), operation.CancellationToken);
+            var result = await microphone.StopAsync(JsRuntime, operation.OwnerId, VoiceService,
+                token => VerifyVoiceAsync(operation, token), operation.CancellationToken);
             if (!IsVoiceOperationCurrent(operation)) {
                 return;
             }
@@ -2008,13 +2008,9 @@ Use these workspace artifacts as input:
         }
     }
 
-    private ValueTask VerifyVoiceAsync(VoiceOperation operation) {
-        operation.CancellationToken.ThrowIfCancellationRequested();
-        if (!IsVoiceOperationCurrent(operation) || !CanUseSelectedAgentVoiceMode) {
-            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
-        }
-        return ValueTask.CompletedTask;
-    }
+    private ValueTask VerifyVoiceAsync(VoiceOperation operation, CancellationToken token) =>
+        BrowserVoiceCapture.RequireAgentAsync(WorkspaceService, selectedAgent,
+            () => IsVoiceOperationCurrent(operation) && CanUseSelectedAgentVoiceMode, token);
 
     private Task SpeakLatestAssistantMessageAsync() {
         if (isDisposed) {
@@ -2067,13 +2063,14 @@ Use these workspace artifacts as input:
                                text,
                                voiceAccess,
                                SuppressIdentifierOmissionNotice: suppressIdentifierOmissionNotice) {
-                                   RevalidateAsync = _ => VerifyVoiceAsync(operation)
+                                   RevalidateAsync = token => VerifyVoiceAsync(operation, token)
                                },
                                operation.CancellationToken)) {
                 if (!IsVoiceOperationCurrent(operation)) {
                     return;
                 }
 
+                await VerifyVoiceAsync(operation, operation.CancellationToken);
                 TrackIdentifierOmissionNotice(synthesis);
                 queuedChunks++;
                 await JsRuntime.InvokeVoidAsync(
@@ -2284,7 +2281,7 @@ Use these workspace artifacts as input:
         long Generation,
         Guid? AgentId,
         CancellationTokenSource Request) : IDisposable {
-        public CancellationToken CancellationToken => Request.Token;
+        public CancellationToken CancellationToken { get; } = Request.Token;
 
         public void Dispose() => Request.Dispose();
     }

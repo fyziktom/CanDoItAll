@@ -16,7 +16,7 @@ public enum AgentLifecycleStatus
 /// <summary>
 /// Kind of model provider behind a provider profile. Agent, provider and workflow operations use a JSON integer:
 /// 0 OpenAi (the OpenAI API or any OpenAI-compatible endpoint, including imported shared providers), 1 AzureOpenAi,
-/// 2 Ollama, 3 ComfyUi (an image-generation server). LLM Chats definitions, editors and provider options write it as
+/// 2 Ollama, 3 ComfyUi (image generation), 4 VoiceHttp (private audio services). LLM Chats definitions, editors and provider options write it as
 /// camel-case text instead (<c>openAi</c>, <c>azureOpenAi</c>, <c>ollama</c>, <c>comfyUi</c>), while LLM Chats
 /// invocation attempts use the integer form.
 /// </summary>
@@ -25,27 +25,30 @@ public enum ProviderKind
     OpenAi,
     AzureOpenAi,
     Ollama,
-    ComfyUi
+    ComfyUi,
+    VoiceHttp
 }
 
 /// <summary>
 /// API style used to call a provider profile's models, as a JSON integer: 0 Responses (the OpenAI Responses API),
-/// 1 ChatCompletions (the Chat Completions API).
+/// 1 ChatCompletions (the Chat Completions API), 2 Audio (recording and speech endpoints).
 /// </summary>
 public enum ProviderTransportKind
 {
     Responses,
-    ChatCompletions
+    ChatCompletions,
+    Audio
 }
 
 /// <summary>
 /// What a provider profile is used for, as a JSON integer: 0 Chat (text generation for agents and chats),
-/// 1 ImageGeneration (image generation tools and workflow steps).
+/// 1 ImageGeneration (image generation tools and workflow steps), 2 Voice (transcription or synthesis).
 /// </summary>
 public enum ProviderProfilePurpose
 {
     Chat,
-    ImageGeneration
+    ImageGeneration,
+    Voice
 }
 
 /// <summary>

@@ -13,6 +13,6 @@ internal sealed class HistorySynthesisDriver(IProviderTextToSpeechDriver inner, 
         var observation = await ProviderHistoryObservation.BeginAsync(recorder, clock, request.Provider, request.Model,
             HistoryOperation.SynthesizeSpeech, request.History, cancellationToken);
         return await observation.ExecuteAsync(() => inner.SynthesizeSpeechAsync(request, cancellationToken),
-            result => new(new(HistoryUsageState.Unavailable)), cancellationToken);
+            result => new(result.Usage), cancellationToken);
     }
 }

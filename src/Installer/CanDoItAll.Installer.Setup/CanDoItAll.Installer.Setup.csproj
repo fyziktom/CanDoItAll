@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Setup runs before the self-contained manager exists. Windows 10 1809 ships this runtime. -->
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <OutputType>WinExe</OutputType>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>../Brand/CanDoItAll.ico</ApplicationIcon>
+    <Product>CanDoItAll Instance Manager Setup</Product>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <CopyRepositoryTemplatesToOutput>false</CopyRepositoryTemplatesToOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="../Brand/setup-logo.png" Link="setup-logo.png" />
+    <PackageReference Include="NuGet.Versioning" Version="8.0.1" GeneratePathProperty="true" ExcludeAssets="runtime" />
+    <EmbeddedResource Include="$(PkgNuGet_Versioning)/lib/net472/NuGet.Versioning.dll" LogicalName="NuGet.Versioning.dll" />
+    <EmbeddedResource Include="$(VelopackSetup)" LogicalName="Setup.exe" Condition="'$(VelopackSetup)' != ''" />
+  </ItemGroup>
+</Project>

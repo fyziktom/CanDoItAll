@@ -9,89 +9,153 @@
                     <header class="wizard-header">
                         <img src="_content/CanDoItAll.Installer.Ui/brand-logo.svg" alt="AICanDoItAll" width="190" height="45" />
                         <h1>Local instance manager</h1>
-                        <p>Windows x64</p>
+                        <p class="package-version">
+                            @if (found.BundledVersion is { } version) {
+                                <strong>Installer @version</strong>
+                            } else if (!discovering) {
+                                <strong>Installer version unavailable</strong>
+                            }
+                            <span>Windows x64</span>
+                        </p>
                     </header>
                 </Header>
                 <ChildContent>
-                    <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
-                        <h2 tabindex="-1" @ref="stepHeading">@Heading</h2>
+                    <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch" Class="wizard-content">
+                        <Stack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap" GapScale="LayoutGap.Small">
+                            <h2 tabindex="-1" @ref="stepHeading">@Heading</h2>
+                            @if (page == Page.Instance) {
+                                <Stack Orientation="Orientation.Horizontal" GapScale="LayoutGap.Small">
+                                    <Button Text="Find instances" Click="RefreshAsync" Disabled="@(busy || discovering)" />
+                                    @if (found.Instances.Length > 0) {
+                                        <Button Text="New instance" Click="NewInstanceAsync" Disabled="@(busy || discovering)" />
+                                    }
+                                </Stack>
+                            }
+                        </Stack>
                         @if (page == Page.Instance) {
+                            var actions = AvailableActions;
+                            var canUpdate = actions.Contains(InstallerAction.Update);
                             @if (discovering) {
                                 <p role="status">Looking for installations on this computer…</p>
+                                <progress class="work-wait" aria-label="Finding instances"></progress>
                             } else if (found.Instances.Length > 0) {
                                 <ul class="instance-list" aria-label="Discovered installations">
                                     @foreach (var item in found.Instances) {
-                                        <li @key="item.Root">
-                                            <div><strong>@item.Name</strong><span>@KindLabel(item.Kind)</span><small>@item.Root</small></div>
-                                            <Button Text="@(item.Kind == InstallationKind.Legacy ? "Adopt" : "Manage")" Click="@(() => ChooseAsync(item))" Disabled="@busy" />
+                                        var selected = SameRoot(item.Root, draft.InstanceRoot);
+                                        var installed = selected && status is not null ? status.InstalledVersion : item.InstalledVersion;
+                                        var update = item.Kind == InstallationKind.Managed && (selected && status is not null
+                                            ? canUpdate : ReleaseVersion.IsNewer(installed, found.BundledVersion));
+                                        <li @key="item.Root" aria-current="@(selected ? "true" : null)">
+                                            <Stack GapScale="LayoutGap.Tiny" Class="instance-identity">
+                                                <strong>@item.Name</strong>
+                                                <small>@item.Root</small>
+                                            </Stack>
+                                            <Stack GapScale="LayoutGap.Tiny" Class="instance-version">
+                                                @if (installed is not null) {
+                                                    <span>@(item.Kind == InstallationKind.Retained ? "Last version" : "Installed") <b>@installed</b></span>
+                                                }
+                                                @if (update) {
+                                                    <strong>Update to @found.BundledVersion</strong>
+                                                } else if (item.Kind != InstallationKind.Managed) {
+                                                    <small>@KindLabel(item.Kind)</small>
+                                                } else if (installed is null) {
+                                                    <small>Version unavailable</small>
+                                                } else if (installed == found.BundledVersion) {
+                                                    <small>Up to date</small>
+                                                }
+                                            </Stack>
+                                            <Stack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" GapScale="LayoutGap.Small" Class="instance-actions">
+                                                @if (update) {
+                                                    <Button Text="Update" Class="wizard-primary" Click="@(() => ChooseAsync(item, update: true))" Disabled="@busy" />
+                                                }
+                                                <Button Text="@(item.Kind == InstallationKind.Legacy ? "Adopt" : "Manage")" Click="@(() => ChooseAsync(item))" Disabled="@busy" />
+                                            </Stack>
                                         </li>
                                     }
                                 </ul>
-                                <Button Text="New instance" Click="NewInstanceAsync" Disabled="@busy" />
                             } else if (discoveryError is null) {
-                                <p>No installations were found in the standard folders. You can install a new instance or choose an existing folder.</p>
+                                <p>No instances found. Install a new one or browse to an existing folder and check its status.</p>
                             }
-                            @if (discoveryError is not null || found.Unreadable > 0) {
-                                <p role="status">@(discoveryError ?? "Some installation records could not be read. You can select their folders manually.")</p>
+                            @if (!discovering && (discoveryError is not null || found.Unreadable > 0)) {
+                                <p role="status" class="wizard-error">@(discoveryError ?? "Some installation records could not be read. You can select their folders manually.")</p>
                             }
-                            <PathField Label="Instance folder" @bind-Value="draft.InstanceRoot" @bind-Value:after="ForgetStatus" Disabled="@(busy || discovering)" />
-                            <Stack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" GapScale="LayoutGap.Small">
-                                <Button Text="Check status" Click="InspectAsync" Disabled="@(busy || discovering)" />
-                                <Button Text="Find instances" Click="RefreshAsync" Disabled="@(busy || discovering)" />
-                            </Stack>
-                            @if (status is not null) {
-                                <p role="status">@status.Message</p>
-                                @if (status.InstalledVersion is { } release) {
-                                    <p>Installed release <strong>@release</strong></p>
-                                }
-                                @if (VerifiedApplicationUri(status, ipfs: true) is { } controlUri) {
-                                    <Button Text="Open IPFS NodeControl" Click="@(() => OpenApplicationAsync(controlUri))" />
-                                }
-                                @if (status.Outcome is InstallerOutcome.RecoveryRequired or InstallerOutcome.Refused && status.Trace is not null) {
-                                    <OperationProgress Trace="status.Trace" />
-                                    <Button Text="Save installation log…" Click="@(() => ExportAsync(status))" />
-                                }
-                                @if (VerifiedApplicationUri(status) is { } activeUri) {
-                                    <Button Text="Open CanDoItAll" Click="@(() => OpenApplicationAsync(activeUri))" />
-                                }
-                            }
-                            @if (AvailableActions.Count > 0) {
-                                <label>Operation
-                                    <select @bind:get="draft.Action" @bind:set="SelectAction">
-                                        @foreach (var action in AvailableActions) {
-                                            <option value="@action">@ActionLabel(action)</option>
+                            @if (!discovering) {
+                                <Stack Section="true" Class="instance-details" aria-labelledby="selection-title" GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                                    <Stack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap" GapScale="LayoutGap.Small">
+                                        <Stack GapScale="LayoutGap.Tiny">
+                                            <h3 id="selection-title" tabindex="-1" @ref="selectionHeading">@SelectionTitle</h3>
+                                            @if (status?.InstalledVersion is { } release) {
+                                                <p class="release-pair">@(status.Phase == nameof(StatusPhase.Removed) ? "Last version" : "Installed") <b>@release</b>
+                                                    @if (canUpdate) {
+                                                        <strong>Update to @found.BundledVersion</strong>
+                                                    }
+                                                </p>
+                                            }
+                                        </Stack>
+                                        <Stack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" GapScale="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                            @if (VerifiedApplicationUri(status, ipfs: true) is { } controlUri) {
+                                                <Button Text="Open IPFS NodeControl" Click="@(() => OpenApplicationAsync(controlUri))" Disabled="@busy" />
+                                            }
+                                            @if (VerifiedApplicationUri(status) is { } activeUri) {
+                                                <Button Text="Open CanDoItAll" Click="@(() => OpenApplicationAsync(activeUri))" Disabled="@busy" />
+                                            }
+                                        </Stack>
+                                    </Stack>
+                                    <Stack Orientation="Orientation.Horizontal" AlignItems="AlignItems.End" GapScale="LayoutGap.Small" Class="instance-path">
+                                        <PathField Label="Instance folder" @bind-Value="draft.InstanceRoot" @bind-Value:after="ForgetStatus" Disabled="@busy" />
+                                        <Button Text="Check status" Click="InspectAsync" Disabled="@busy" />
+                                    </Stack>
+                                    @if (status?.Outcome is InstallerOutcome.RecoveryRequired or InstallerOutcome.Refused) {
+                                        <p role="alert" class="wizard-error">@status.Message</p>
+                                        @if (status.Trace is not null) {
+                                            <OperationProgress Trace="status.Trace" />
+                                            <Button Text="Save installation log…" Class="wizard-primary" Click="@(() => ExportAsync(status))" Disabled="@exporting" />
                                         }
-                                    </select>
-                                </label>
-                            }
-                            @if (draft.Action == InstallerAction.Adopt) {
-                                <PathField Label="Existing script installation folder" @bind-Value="draft.LegacyInstallRoot" />
-                                <p>Stop the original web host first. Adoption keeps its database and files. Once adopted, the instance can be uninstalled from this manager.</p>
-                                <ShortcutOptions Draft="draft" />
-                            }
-                            @if (draft.Action == InstallerAction.Backup || draft.Action == InstallerAction.Restore) {
-                                <label>@(draft.Action == InstallerAction.Backup ? "New checkpoint folder" : "Existing checkpoint folder")<input @bind="draft.CheckpointPath" /></label>
-                                <p>Checkpoints use this Windows account for protected keys. Keep a copy on a separate disk.</p>
-                            }
-                            @if (draft.Action == InstallerAction.Restore) {
-                                <label class="wizard-check"><input type="checkbox" @bind="draft.ConfirmRestore" /> I understand that restoring this checkpoint replaces changes made after it.</label>
-                            }
-                            @if (draft.Action == InstallerAction.Uninstall) {
-                                <p>Remove the managed application while retaining its data for later recovery.</p>
-                            }
-                            @if (draft.Action == InstallerAction.ExportPortable) {
-                                <p>Move this workspace to another Windows computer. Choose a new ZIP outside the instance and data folders. Keep the password separately for import.</p>
-                                <PathField Label="New portable ZIP" Archive="ArchivePickerMode.Save" @bind-Value="draft.PortablePath" />
-                                <label>Archive password (12–256 characters)<input type="password" autocomplete="new-password" minlength="12" maxlength="256" @bind="draft.ArchivePassword" /></label>
-                            }
-                            @if (draft.Action == InstallerAction.Purge) {
-                                <p class="wizard-error">This permanently deletes the retained instance and its owned data. Export a portable copy first if you need it later. Adopted files and external databases stay with their original owners. Review the removal plan before confirming.</p>
-                                <label>Type the instance name to confirm permanent removal
-                                    @if (status?.InstanceName is { } name) {
-                                        <strong>@name</strong>
+                                    } else if (status is not null && status.Phase != nameof(StatusPhase.Absent)) {
+                                        <p role="status">@status.Message</p>
                                     }
-                                    <input autocomplete="off" spellcheck="false" @bind="draft.ConfirmInstanceName" />
-                                </label>
+                                    @if (actions.Count > 0) {
+                                        <label>Operation
+                                            <select @bind:get="draft.Action" @bind:set="SelectAction" disabled="@busy">
+                                                @foreach (var action in actions) {
+                                                    <option value="@action">@ActionLabel(action)</option>
+                                                }
+                                            </select>
+                                        </label>
+                                    }
+                                    @if (draft.Action == InstallerAction.Adopt) {
+                                        <PathField Label="Existing script installation folder" @bind-Value="draft.LegacyInstallRoot" />
+                                        <p>Stop the original web host first. Adoption keeps its database and files. Once adopted, the instance can be uninstalled from this manager.</p>
+                                        <ShortcutOptions Draft="draft" />
+                                    }
+                                    @if (draft.Action == InstallerAction.Backup || draft.Action == InstallerAction.Restore) {
+                                        <label>@(draft.Action == InstallerAction.Backup ? "New checkpoint folder" : "Existing checkpoint folder")<input @bind="draft.CheckpointPath" /></label>
+                                        <p>Checkpoints use this Windows account for protected keys. Keep a copy on a separate disk.</p>
+                                    }
+                                    @if (draft.Action == InstallerAction.Restore) {
+                                        <label class="wizard-check"><input type="checkbox" @bind="draft.ConfirmRestore" /> I understand that restoring this checkpoint replaces changes made after it.</label>
+                                    }
+                                    @if (draft.Action == InstallerAction.Uninstall) {
+                                        <p>Remove the managed application while retaining its data for later recovery.</p>
+                                    }
+                                    @if (draft.Action == InstallerAction.ExportPortable) {
+                                        <p>Move this workspace to another Windows computer. Choose a new ZIP outside the instance and data folders. Keep the password separately for import.</p>
+                                        <PathField Label="New portable ZIP" Archive="ArchivePickerMode.Save" @bind-Value="draft.PortablePath" />
+                                        <label>Archive password (12–256 characters)<input type="password" autocomplete="new-password" minlength="12" maxlength="256" @bind="draft.ArchivePassword" /></label>
+                                    }
+                                    @if (draft.Action == InstallerAction.Purge) {
+                                        <p class="wizard-error">This permanently deletes the retained instance and its owned data. Export a portable copy first if you need it later. Adopted files and external databases stay with their original owners. Review the removal plan before confirming.</p>
+                                        <label>Type the instance name to confirm permanent removal
+                                            @if (status?.InstanceName is { } name) {
+                                                <strong>@name</strong>
+                                            }
+                                            <input autocomplete="off" spellcheck="false" @bind="draft.ConfirmInstanceName" />
+                                        </label>
+                                    }
+                                    @if (actions.Count > 0) {
+                                        <Button Text="Continue" Class="wizard-primary" Click="NextAsync" Disabled="@busy" />
+                                    }
+                                </Stack>
                             }
                         } else if (page == Page.Storage) {
                             <FormRow Split="true">
@@ -108,18 +172,21 @@
                                     <label>Archive password<input type="password" autocomplete="off" minlength="12" maxlength="256" @bind="draft.ArchivePassword" /></label>
                                 }
                             </fieldset>
-                            <label>PostgreSQL
-                                <select @bind="draft.DatabaseMode">
-                                    <option value="@PostgresMode.Native">Dedicated native PostgreSQL</option>
-                                    <option value="@PostgresMode.Docker">Dedicated Docker component</option>
-                                    <option value="@PostgresMode.External" disabled="@draft.ImportPortable">Connect to an existing database</option>
-                                </select>
-                            </label>
+                            <FormRow Split="@(draft.DatabaseMode != PostgresMode.External)">
+                                <label>PostgreSQL
+                                    <select @bind="draft.DatabaseMode">
+                                        <option value="@PostgresMode.Native">Dedicated native PostgreSQL</option>
+                                        <option value="@PostgresMode.Docker">Dedicated Docker component</option>
+                                        <option value="@PostgresMode.External" disabled="@draft.ImportPortable">Connect to an existing database</option>
+                                    </select>
+                                </label>
+                                @if (draft.DatabaseMode != PostgresMode.External) {
+                                    <label>PostgreSQL port<input type="number" min="1" max="65535" @bind="draft.DatabasePort" /></label>
+                                }
+                            </FormRow>
                             @if (draft.DatabaseMode == PostgresMode.External) {
                                 <label>PostgreSQL connection string<input type="password" autocomplete="off" spellcheck="false" @bind="draft.ExternalConnectionString" /></label>
                                 <label class="wizard-check"><input type="checkbox" @bind="draft.AllowExternalSchemaChanges" /> Allow CanDoItAll to initialize or migrate this dedicated application database.</label>
-                            } else {
-                                <label>PostgreSQL port<input type="number" min="1" max="65535" @bind="draft.DatabasePort" /></label>
                             }
                             @if (draft.DatabaseMode == PostgresMode.Native) {
                                 <details>
@@ -141,7 +208,7 @@
                                     <p class="network-notice">Devices that can reach this port will use the API access policy restored from the archive.</p>
                                 }
                             } else {
-                                <label><input type="checkbox" @bind="draft.InstallLocalIpfs" /> Install CanDoItAll.IPFS with this instance</label>
+                                <label class="wizard-check"><input type="checkbox" @bind="draft.InstallLocalIpfs" /> Install CanDoItAll.IPFS with this instance</label>
                                 @if (draft.InstallLocalIpfs) {
                                     <label>Local IPFS API port<input type="number" min="1" max="65535" @bind="draft.IpfsApiPort" /></label>
                                     <label>IPFS NodeControl port<input type="number" min="1" max="65535" @bind="draft.IpfsControlPort" /></label>
@@ -156,6 +223,13 @@
                             <WorkspaceOptions Draft="draft" />
                         } else if (page == Page.Review) {
                             <dl class="wizard-review">
+                                @if (draft.Action == InstallerAction.Update) {
+                                    <dt>Instance</dt><dd>@(preview?.InstanceName ?? status?.InstanceName)</dd>
+                                    <dt>Installed version</dt><dd>@(preview?.InstalledVersion ?? status?.InstalledVersion)</dd>
+                                    <dt>Update to</dt><dd class="section-label">@found.BundledVersion</dd>
+                                } else if (draft.Action == InstallerAction.Install && found.BundledVersion is { } target) {
+                                    <dt>CanDoItAll version</dt><dd>@target</dd>
+                                }
                                 <dt>Instance folder</dt><dd>@draft.InstanceRoot</dd>
                                 @if (draft.Action is InstallerAction.Install or InstallerAction.Adopt) {
                                     <dt>Shortcuts</dt><dd>Desktop @(draft.DesktopShortcut ? "on" : "off") · Start menu @(draft.StartMenuShortcut ? "on" : "off")</dd>
@@ -200,34 +274,52 @@
                                     <dt>Existing installation</dt><dd>@draft.LegacyInstallRoot</dd>
                                 }
                             </dl>
-                            <p role="status">@preview?.Message</p>
                             @if (preview?.Outcome is InstallerOutcome.Refused or InstallerOutcome.RecoveryRequired) {
-                                <Button Text="Save installation log…" Click="@(() => ExportAsync(preview))" Disabled="@exporting" />
+                                <p role="alert" class="wizard-error">@preview.Message</p>
+                                <Button Text="Save installation log…" Class="wizard-primary" Click="@(() => ExportAsync(preview))" Disabled="@exporting" />
+                            } else {
+                                <p role="status">@preview?.Message</p>
                             }
                         } else {
-                            <OperationProgress Trace="@(result?.Trace ?? live?.Trace)" Active="@(result is null && busy)" Importing="@draft.ImportPortable"
-                                               Completed="@(result?.Outcome is InstallerOutcome.Ready or InstallerOutcome.Completed)" />
+                            var application = VerifiedApplicationUri(result);
+                            @if (NeedsAttention) {
+                                <Stack Class="wizard-error" role="alert" GapScale="LayoutGap.Small">
+                                    @if (result is not null) {
+                                        <strong>@result.Message</strong>
+                                    }
+                                    <p>Save the installation log for support. Go back to instances to check the status before retrying.</p>
+                                </Stack>
+                            } else if (result is not null) {
+                                <p role="status" class="wizard-success">@result.Message</p>
+                            }
                             @if (monitorMessage is not null) {
                                 <p role="status">@monitorMessage</p>
                             }
-                            @if (result is not null) {
-                                <p role="status">@result.Message</p>
-                                @if (result.CheckpointPath is not null) {
-                                    <label>@(draft.Action == InstallerAction.ExportPortable ? "Portable workspace ZIP" : "Checkpoint")<output>@result.CheckpointPath</output></label>
-                                }
-                                @if (draft.Action == InstallerAction.Install && !draft.ImportPortable && draft.ProviderKind is null && result.Outcome == InstallerOutcome.Ready) {
-                                    <p>You can add an AI provider later through Configure workspace and AI.</p>
+                            @if (result is null && busy) {
+                                <OperationProgress Trace="live?.Trace" Active="true" Importing="@draft.ImportPortable" />
+                            }
+                            <Stack Orientation="Orientation.Horizontal" AlignItems="AlignItems.Center" GapScale="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                @if (application is not null) {
+                                    <Button Text="Open CanDoItAll" Class="wizard-primary" Size="ButtonSize.Large" Click="@(() => OpenApplicationAsync(application))" Disabled="@busy" />
                                 }
                                 @if (VerifiedApplicationUri(result, ipfs: true) is { } controlUri) {
-                                    <Button Text="Open IPFS NodeControl" Click="@(() => OpenApplicationAsync(controlUri))" />
+                                    <Button Text="Open IPFS NodeControl" Click="@(() => OpenApplicationAsync(controlUri))" Disabled="@busy" />
                                 }
-                                @if (VerifiedApplicationUri(result) is { } appUri) {
-                                    <Button Text="Open CanDoItAll" Click="@(() => OpenApplicationAsync(appUri))" />
+                                @if (NeedsAttention) {
+                                    <Button Text="Save installation log…" Class="wizard-primary" Click="@(() => ExportAsync(result ?? live))" Disabled="@exporting" />
                                 }
+                                @if (result is not null || !busy) {
+                                    <Button Text="Back to instances" Class="@(Succeeded && application is null ? "wizard-primary" : null)" Click="ReturnAsync" Disabled="@(busy || exporting)" />
+                                }
+                                @if (!NeedsAttention) {
+                                    <Button Text="Save installation log…" Variant="Variant.Text" Size="ButtonSize.Small" Class="wizard-log" Click="@(() => ExportAsync(result ?? live))" Disabled="@exporting" />
+                                }
+                            </Stack>
+                            @if (result is not null || !busy) {
+                                <OperationProgress Trace="@(result?.Trace ?? live?.Trace)" Importing="@draft.ImportPortable" Completed="@Succeeded" />
                             }
-                            <Button Text="Save installation log…" Click="@(() => ExportAsync(result ?? live))" Disabled="@exporting" />
-                            @if (draft.Action is InstallerAction.Install or InstallerAction.Adopt) {
-                                <GettingStarted />
+                            @if (result?.CheckpointPath is not null) {
+                                <label>@(draft.Action == InstallerAction.ExportPortable ? "Portable workspace ZIP" : "Checkpoint")<output>@result.CheckpointPath</output></label>
                             }
                         }
                         @if (exportMessage is not null) {
@@ -236,18 +328,19 @@
                         @if (error is not null) {
                             <p role="alert" class="wizard-error">@error</p>
                         }
-                        <Stack Orientation="Orientation.Horizontal" GapScale="LayoutGap.Small" Class="wizard-actions">
-                            @if (page != Page.Instance && page != Page.Operation) {
+                        @if (page == Page.Operation && !NeedsAttention && draft.Action is InstallerAction.Install or InstallerAction.Adopt) {
+                            <GettingStarted />
+                        }
+                        @if (page is Page.Storage or Page.Workspace or Page.Review) {
+                            <Stack Orientation="Orientation.Horizontal" GapScale="LayoutGap.Small" Class="wizard-actions">
                                 <Button Text="Back" Click="Back" Disabled="@busy" />
-                            }
-                            @if (page == Page.Review) {
-                                <Button Text="@ActionLabel(draft.Action)" Click="ApplyAsync" Disabled="@(busy || preview?.Outcome != InstallerOutcome.Completed || string.IsNullOrWhiteSpace(preview.PlanToken))" />
-                            } else if (page == Page.Operation) {
-                                <Button Text="Return to instance" Click="ReturnAsync" Disabled="@busy" />
-                            } else {
-                                <Button Text="Continue" Click="NextAsync" Disabled="@(busy || discovering || page == Page.Instance && AvailableActions.Count == 0)" />
-                            }
-                        </Stack>
+                                @if (page == Page.Review) {
+                                    <Button Text="@ActionLabel(draft.Action)" Class="wizard-primary" Click="ApplyAsync" Disabled="@(busy || !CanApply)" />
+                                } else {
+                                    <Button Text="Continue" Class="wizard-primary" Click="NextAsync" Disabled="@busy" />
+                                }
+                            </Stack>
+                        }
                     </Stack>
                 </ChildContent>
             </PageScaffold>
