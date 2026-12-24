@@ -634,6 +634,7 @@ public sealed class RuntimeHostPlatformCapabilityTests
             "src/Installer/CanDoItAll.Installer.Cli/Program.cs",
             "src/Installer/CanDoItAll.Installer.Cli/WindowsHostProcess.cs",
             "src/Installer/CanDoItAll.Installer.Desktop/WindowsInstallerClient.cs",
+            "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
             "src/Installer/CanDoItAll.Installer.Windows/LegacyScriptSession.cs",
             "src/Installer/CanDoItAll.Installer.Windows/PostgresTools.cs",
             "src/MAF/Common/CanDoItAll.AgentFramework.Core/Workspace/Process/LocalWorkspaceProcessHost.cs",

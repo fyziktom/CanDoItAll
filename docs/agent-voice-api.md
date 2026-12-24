@@ -67,7 +67,10 @@ The [HTTP driver](../src/MAF/Common/CanDoItAll.AgentFramework.Providers/Drivers/
 owns destination restrictions, authentication, authorization checks, response
 limits and WAV validation. Protocols that require a different transport, a
 streaming session or their own SDK belong behind the existing provider driver
-interfaces with their own lifetime and approval checks.
+interfaces with their own lifetime and approval checks. The registry reads
+`SupportsRealtimeTranscription` and `SupportsRealtimeSynthesis` independently
+from the speech driver contracts. Both default to false. Opt in only for an
+implemented operation and validate its route against the selected profile.
 
 The browser may submit a final transcript to the selected agent when the composer
 started empty and remained unchanged. Existing text and attachments stay available

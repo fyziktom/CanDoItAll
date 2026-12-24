@@ -79,6 +79,7 @@ public sealed class SharedProviderArchitectureCharacterizationTests
             "ScenarioHarnessProviderAdministrationConnector",
             "ProcessMockProviderAdministrationConnector",
             "ComfyUiProviderAdministrationConnector",
+            "VoiceHttpProviderAdministrationConnector",
             "OllamaProviderAdministrationConnector",
             "OllamaRemoteProviderAdministrationConnector"
         ];

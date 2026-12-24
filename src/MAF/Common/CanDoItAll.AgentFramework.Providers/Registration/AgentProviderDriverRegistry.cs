@@ -140,20 +140,17 @@ public sealed class AgentProviderDriverRegistry : IAgentProviderFactory
     }
 
     private static ProviderCapabilityDescriptor CreateDescriptor(IAgentProviderDriver driver, AgentProviderCapabilityKind capability) {
-        if (driver is OpenAiProviderDriver && capability == AgentProviderCapabilityKind.SpeechToText) {
-            return new(capability, new HashSet<AgentProviderOperationKind> {
-                AgentProviderOperationKind.TranscribeSpeech, AgentProviderOperationKind.TranscribeRealtimeSpeech
-            });
+        var operations = ResolveOperations(capability);
+        if (capability == AgentProviderCapabilityKind.SpeechToText && driver is IProviderSpeechToTextDriver { SupportsRealtimeTranscription: true }) {
+            operations.Add(AgentProviderOperationKind.TranscribeRealtimeSpeech);
         }
-        if (driver is OpenAiProviderDriver && capability == AgentProviderCapabilityKind.TextToSpeech) {
-            return new(capability, new HashSet<AgentProviderOperationKind> {
-                AgentProviderOperationKind.SynthesizeSpeech, AgentProviderOperationKind.SynthesizeRealtimeSpeech
-            });
+        if (capability == AgentProviderCapabilityKind.TextToSpeech && driver is IProviderTextToSpeechDriver { SupportsRealtimeSynthesis: true }) {
+            operations.Add(AgentProviderOperationKind.SynthesizeRealtimeSpeech);
         }
-        return new ProviderCapabilityDescriptor(capability, ResolveOperations(capability));
+        return new(capability, operations);
     }
 
-    private static IReadOnlySet<AgentProviderOperationKind> ResolveOperations(AgentProviderCapabilityKind capability)
+    private static HashSet<AgentProviderOperationKind> ResolveOperations(AgentProviderCapabilityKind capability)
     {
         return capability switch
         {

@@ -6,6 +6,7 @@ using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.AgentFramework.Pages.Components;
 using CanDoItAll.Modules.AgentFramework.ProviderManagement;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
 
@@ -35,12 +36,15 @@ public sealed class AgentUiCompiledBoundaryTests {
     public void Provider_host_uses_ui_ports_and_adapters_depend_only_on_provider_management_ports() {
         var injections = typeof(AgentProviderProfilesPanel).GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
             .Where(property => property.IsDefined(typeof(InjectAttribute))).Select(property => property.PropertyType).ToArray();
-        Assert.Contains(typeof(IProviderEditorCommands), injections);
-        Assert.Contains(typeof(IProviderProfilesReads), injections);
-        Assert.All(injections, dependency => Assert.True(dependency == typeof(IProviderEditorCommands)
-            || dependency == typeof(IProviderProfilesReads) || dependency == typeof(ProviderEditorRecovery)
-            || dependency == typeof(ProviderEditingChanges)
-            || dependency == typeof(CanDoItAll.Components.BaseLib.NotificationService), dependency.FullName));
+        Type[] expected = [
+            typeof(IProviderEditorCommands), typeof(IProviderProfilesReads), typeof(IProviderModelNotices),
+            typeof(ProviderEditorRecovery), typeof(ProviderEditingChanges), typeof(CanDoItAll.Components.BaseLib.NotificationService)
+        ];
+        Assert.Equal(expected.OrderBy(type => type.FullName, StringComparer.Ordinal),
+            injections.OrderBy(type => type.FullName, StringComparer.Ordinal));
+        var notices = Assert.Single(new ServiceCollection().AddAgentFrameworkUi(), service => service.ServiceType == typeof(IProviderModelNotices));
+        Assert.Equal(ServiceLifetime.Scoped, notices.Lifetime);
+        Assert.Equal(typeof(ModelReviewReminders), notices.ImplementationType);
         foreach (var adapter in new[] { typeof(ProviderEditorCommands), typeof(ProviderProfilesReads) }) {
             var dependencies = adapter.GetConstructors().SelectMany(constructor => constructor.GetParameters()).Select(parameter => parameter.ParameterType);
             Assert.All(dependencies, dependency => {

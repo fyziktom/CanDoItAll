@@ -19,8 +19,7 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     [Inject] public IProviderProfilesReads Reads { get; set; } = default!;
     [Inject] public NotificationService NotificationService { get; set; } = default!;
     [Inject] public ProviderEditingChanges EditingChanges { get; set; } = default!;
-    [Inject] private IEnumerable<IProviderLifecycleCatalog> LifecycleCatalogs { get; set; } = [];
-    [Inject] private IEnumerable<ModelReviewReminders> Reminders { get; set; } = [];
+    [Inject] private IProviderModelNotices ModelNotices { get; set; } = default!;
     [Parameter] public Guid? ProviderId { get; set; }
     [Parameter] public ProviderEditorSection Section { get; set; } = ProviderEditorSection.Connection;
     [Parameter] public bool ConnectionsOpen { get; set; }
@@ -46,7 +45,7 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     private readonly CancellationTokenSource monitoring = new();
     private Task? watch;
     private ProviderLifecycleSnapshot? lifecycle;
-    private ProviderLifecycleSnapshot? Lifecycle => admitted ? lifecycle ??= LifecycleCatalogs.SingleOrDefault()?.Capture() : null;
+    private ProviderLifecycleSnapshot? Lifecycle => admitted ? lifecycle ??= ModelNotices.CaptureLifecycle() : null;
     private ModelReviewProfile[] ProfilesForReview => Providers.Select(item => new ModelReviewProfile(item.Id, item.Name)).ToArray();
     private bool admissionAttempted;
     private string? accessError;
@@ -106,8 +105,8 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
         if (admitted && IsRouteControlled) {
             await ApplyRouteAsync();
         }
-        if (admitted && opening is not null && !disposed && watch is null && Reminders.SingleOrDefault() is { } reminders) {
-            watch = reminders.ObserveAsync(opening, () => IsBusy || reviewModels, message => {
+        if (admitted && opening is not null && !disposed && watch is null) {
+            watch = ModelNotices.ObserveAsync(opening, () => IsBusy || reviewModels, message => {
                 if (admitted && !disposed) {
                     retirementReminder = message;
                     StateHasChanged();
@@ -118,13 +117,13 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
 
     private void DeferReminder() {
         if (admitted && opening is not null) {
-            Reminders.SingleOrDefault()?.Defer(opening);
+            ModelNotices.Defer(opening);
             retirementReminder = null;
         }
     }
 
     private void OpenReview() {
-        lifecycle = LifecycleCatalogs.SingleOrDefault()?.Capture();
+        lifecycle = ModelNotices.CaptureLifecycle();
         reviewModels = true;
     }
 

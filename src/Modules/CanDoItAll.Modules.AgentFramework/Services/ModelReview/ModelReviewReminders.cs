@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Editing;
 using CanDoItAll.Modules.AgentFramework.ProviderManagement;
 using Microsoft.Extensions.Configuration;
@@ -5,9 +6,17 @@ using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.Modules.AgentFramework;
 
-internal sealed class ModelReviewReminders(ModelReviewService service, IConfiguration configuration,
-    ILogger<ModelReviewReminders> logger, TimeProvider clock) {
+internal interface IProviderModelNotices {
+    ProviderLifecycleSnapshot CaptureLifecycle();
+    Task ObserveAsync(ProviderEditingOpening opening, Func<bool> busy, Action<string?> notify, CancellationToken token);
+    void Defer(ProviderEditingOpening opening);
+}
+
+internal sealed class ModelReviewReminders(ModelReviewService service, IProviderLifecycleCatalog lifecycle,
+    IConfiguration configuration, ILogger<ModelReviewReminders> logger, TimeProvider clock) : IProviderModelNotices {
     private readonly Dictionary<(EditingScope Scope, string User), DateTimeOffset> deferred = [];
+
+    public ProviderLifecycleSnapshot CaptureLifecycle() => lifecycle.Capture();
 
     public void Defer(ProviderEditingOpening opening) =>
         deferred[(opening.Scope, opening.PrincipalStamp)] = clock.GetUtcNow().AddDays(1);

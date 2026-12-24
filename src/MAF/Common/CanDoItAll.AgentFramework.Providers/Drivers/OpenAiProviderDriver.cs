@@ -41,6 +41,8 @@ public sealed class OpenAiProviderDriver(
 
     public ProviderKind ProviderKind => ProviderKind.OpenAi;
     public bool RevalidatesBeforeSend => true;
+    public bool SupportsRealtimeTranscription => true;
+    public bool SupportsRealtimeSynthesis => true;
 
     public Task<ProviderRemoteBatchReply> ExecuteBatchAsync(ProviderRemoteBatchRequest request, CancellationToken token) =>
         OpenAiBatchTransport.ExecuteAsync(decisionClient ?? httpClient, credentialResolver, request, token);

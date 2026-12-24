@@ -80,6 +80,24 @@ public sealed partial class AgentVoiceTests {
         Assert.Throws<ProviderProfileValidationException>(() => profiles.CreateProfile(draft.Model));
     }
 
+    [Fact]
+    public void Registry_only_advertises_realtime_operations_for_drivers_that_support_them() {
+        using var client = new HttpClient(new CapturingHandler(new(HttpStatusCode.OK)));
+        var registry = new AgentProviderDriverRegistryBuilder()
+            .AddDriver(new VoiceHttpProviderDriver(client, new NoVoiceCredentials()))
+            .AddDriver(new OpenAiProviderDriver(client, new NoVoiceCredentials()))
+            .Build();
+        foreach (var kind in new[] { ProviderKind.VoiceHttp, ProviderKind.OpenAi }) {
+            var capabilities = registry.ListCapabilities(kind);
+            var input = capabilities.Single(item => item.Capability == AgentProviderCapabilityKind.SpeechToText).Operations;
+            var output = capabilities.Single(item => item.Capability == AgentProviderCapabilityKind.TextToSpeech).Operations;
+            Assert.Contains(AgentProviderOperationKind.TranscribeSpeech, input);
+            Assert.Contains(AgentProviderOperationKind.SynthesizeSpeech, output);
+            Assert.Equal(kind == ProviderKind.OpenAi, input.Contains(AgentProviderOperationKind.TranscribeRealtimeSpeech));
+            Assert.Equal(kind == ProviderKind.OpenAi, output.Contains(AgentProviderOperationKind.SynthesizeRealtimeSpeech));
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -73,6 +73,8 @@ public interface IProviderImageGenerationDriver : IAgentProviderDriver
 
 public interface IProviderSpeechToTextDriver : IAgentProviderDriver
 {
+    bool SupportsRealtimeTranscription => false;
+
     Task<ProviderSpeechToTextResult> TranscribeSpeechAsync(
         ProviderSpeechToTextRequest request,
         CancellationToken cancellationToken = default);
@@ -80,6 +82,8 @@ public interface IProviderSpeechToTextDriver : IAgentProviderDriver
 
 public interface IProviderTextToSpeechDriver : IAgentProviderDriver
 {
+    bool SupportsRealtimeSynthesis => false;
+
     Task<ProviderTextToSpeechResult> SynthesizeSpeechAsync(
         ProviderTextToSpeechRequest request,
         CancellationToken cancellationToken = default);
