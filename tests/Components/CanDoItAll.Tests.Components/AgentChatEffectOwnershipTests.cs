@@ -256,9 +256,11 @@ public sealed class AgentChatEffectOwnershipTests {
             return Task.FromResult(second);
         };
         using var context = Context(service, out _);
+        context.Services.AddSingleton(DispatchProxy.Create<IAgentVoiceService, EffectsProxy>());
         var cut = Render(context, agent, first);
         await cut.InvokeAsync(() => Workspace(cut).DraftPromptChanged.InvokeAsync("Old composer"));
         await cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        Assert.True(Workspace(cut).IsVoiceRecording);
         var generation = Workspace(cut).SelectionGeneration;
         Task OpenThreadAsync() => cut.InvokeAsync(() => Workspace(cut).NavigationIntent.InvokeAsync(new(generation,
             CanDoItAll.AgentFramework.UI.Chat.AgentChatNavigationAction.NewThread)));
@@ -628,6 +630,7 @@ public sealed class AgentChatEffectOwnershipTests {
     }
 
     public class EffectsProxy : DispatchProxy {
+        private readonly BrowserMicrophoneFixture microphone = new();
         private readonly AgentExecutionActivityStreamId activityPartition = CreateActivityStreamId();
         public Queue<TaskCompletionSource<AgentChatRunResult>> Sends { get; } = [];
         public TaskCompletionSource<AgentChatRunResult> Approval { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -654,7 +657,9 @@ public sealed class AgentChatEffectOwnershipTests {
                     Requests.Add((AgentChatSendRequest)args![0]!);
                     return new AgentChatOperationHandle(CreateOperationStream(), Sends.Dequeue().Task);
                 case nameof(IAgentVoiceService.GetSettingsAsync):
-                    return Task.FromResult(AgentVoiceSettings.Default);
+                    return Task.FromResult(microphone.Settings);
+                case nameof(IAgentVoiceService.PrepareMicrophoneAsync):
+                    return microphone.PrepareAsync((AgentVoiceAccessSettings?)args![0], (CancellationToken)args[2]!);
                 case nameof(IAgentVoiceService.TranscribeAsync):
                     CheckAccess = ((AgentVoiceTranscriptionRequest)args![0]!).RevalidateAsync;
                     return ReadTranscription?.Invoke(args!.OfType<CancellationToken>().Single()) ?? Transcription.Task;

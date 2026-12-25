@@ -9121,7 +9121,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/InferenceCatalogFilterBar.razor",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/InferenceCatalogFilterBar.razor",
-      "sha256_lf": "c32850fa4fafd4ee3533f33505bd1e8d7221f1f630728d7f77b07dd6358c2e93",
+      "sha256_lf": "0a9fe2192a85959c5da968c29873c7f9ef9331cd96c874407e9420596c3a406c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Components.InferenceCatalogFilterBar",

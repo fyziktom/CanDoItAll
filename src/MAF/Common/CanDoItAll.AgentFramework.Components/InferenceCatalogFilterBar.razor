@@ -1,7 +1,7 @@
 @implements IDisposable
 @inject IEnumerable<IInferenceCatalog> Catalogs
 
-@if (RendererInfo.IsInteractive && catalog is not null) {
+@if (catalog is not null && RendererInfo.IsInteractive) {
     <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" data-testid="inference-catalog">
         <Stack GapScale="LayoutGap.Tiny">
             <FormField Text="Inference availability">

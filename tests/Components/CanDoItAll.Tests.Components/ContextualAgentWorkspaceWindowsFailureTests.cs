@@ -94,7 +94,35 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         await cut.InvokeAsync(() => Chat().DraftPromptChanged.InvokeAsync("edited"));
         voice.Pending.SetResult(new("spoken", "fixture"));
         await pending;
+        Assert.Equal(voice.Microphone.Key, voice.Request?.PreviewProviderKey);
+        Assert.Equal(voice.Microphone.Key.ProviderProfileId, voice.Request?.PreviewSettings?.SpeechToText.ProviderProfileId);
         Assert.Equal("edited spoken", Chat().DraftPrompt);
+        Assert.Null(harness.Workspace.LastRequest);
+    }
+
+    [Fact]
+    public async Task Microphone_keeps_the_transcript_for_review_if_chat_trust_changes_while_waiting() {
+        var harness = CreateHarness();
+        var agent = harness.Agent with { ConfigurationJson = AgentVoiceAccessMetadata.Write(harness.Agent.ConfigurationJson,
+            new AgentVoiceAccessSettings { CanUseVoiceMode = true }) };
+        harness.ReferenceData.Agents.Clear();
+        harness.ReferenceData.Agents.Add(agent);
+        using var context = harness.Context;
+        var service = DispatchProxy.Create<IAgentVoiceService, DelayedVoiceProxy>();
+        var voice = (DelayedVoiceProxy)(object)service;
+        context.Services.AddSingleton(service);
+        context.JSInterop.Setup<BrowserVoiceRecording>("CanDoItAll.agentFramework.voice.stopRecordingForOwner", _ => true)
+            .SetResult(new() { Base64 = "AA==" });
+        var cut = Render(context, harness, []);
+        await OpenChatAsync(cut, agent);
+        ChatWorkspacePanel Chat() => cut.FindComponent<ChatWorkspacePanel>().Instance;
+        await cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
+        var pending = cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
+        cut.WaitForAssertion(() => Assert.True(voice.Started));
+        voice.Microphone.RequiresReview = true;
+        voice.Pending.SetResult(new("private recording", "fixture"));
+        await pending;
+        Assert.Equal("private recording", Chat().DraftPrompt);
         Assert.Null(harness.Workspace.LastRequest);
     }
 
@@ -151,8 +179,8 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         using var context = harness.Context;
         var service = DispatchProxy.Create<IAgentVoiceService, DelayedVoiceProxy>();
         var voice = (DelayedVoiceProxy)(object)service;
-        voice.Settings.MicrophoneMode = AgentVoiceMicrophoneMode.Live;
-        voice.Settings.LiveSpeechToText.IsEnabled = true;
+        voice.Microphone.Settings.MicrophoneMode = AgentVoiceMicrophoneMode.Live;
+        voice.Microphone.Settings.LiveSpeechToText.IsEnabled = true;
         var live = new PausedLiveTranscription();
         context.Services.AddSingleton(service);
         context.Services.AddSingleton<IAgentLiveTranscriptionService>(live);
@@ -163,6 +191,8 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         await cut.InvokeAsync(() => Chat().DraftPromptChanged.InvokeAsync("keep"));
         await cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
         var start = Assert.Single(context.JSInterop.Invocations["CanDoItAll.agentFramework.voice.startLiveForOwner"]);
+        Assert.Equal(voice.Microphone.Key, live.ProviderKey);
+        Assert.Equal(voice.Microphone.Key.ProviderProfileId, live.Settings?.LiveSpeechToText.ProviderProfileId);
         var sink = Assert.IsType<DotNetObjectReference<BrowserVoiceCapture.LiveAudioSource>>(start.Arguments[1]);
         Assert.True(sink.Value.Append(0, [1, 2]));
         var stopping = cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
@@ -195,12 +225,16 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         public TaskCompletionSource<AgentVoiceTranscriptionResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public CancellationToken Token { get; private set; }
         public Func<CancellationToken, ValueTask>? Verify { get; private set; }
+        public ProviderRuntimeKey? ProviderKey { get; private set; }
+        public AgentVoiceSettings? Settings { get; private set; }
 
         public async Task<AgentVoiceTranscriptionResult> TranscribeAsync(IAsyncEnumerable<byte[]> frames,
             Func<CancellationToken, ValueTask> verify, HistoryCaller? caller, AgentVoiceSettings? previewSettings,
             CancellationToken token, ProviderRuntimeKey? previewKey = null, Action<string>? partial = null) {
             Token = token;
             Verify = verify;
+            ProviderKey = previewKey;
+            Settings = previewSettings;
             await verify(token);
             await foreach (var frame in frames.WithCancellation(token)) {
                 Assert.Equal(new byte[] { 1, 2 }, frame);
@@ -211,15 +245,20 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
     }
 
     public class DelayedVoiceProxy : DispatchProxy {
-        public AgentVoiceSettings Settings { get; } = AgentVoiceSettings.Default;
+        internal BrowserMicrophoneFixture Microphone { get; } = new();
+        public AgentVoiceTranscriptionRequest? Request { get; private set; }
         public bool Started { get; private set; }
         public CancellationToken Token { get; private set; }
         public TaskCompletionSource<CanDoItAll.AgentFramework.Voice.AgentVoiceTranscriptionResult> Pending { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) {
-            if (targetMethod?.Name == nameof(CanDoItAll.AgentFramework.Voice.IAgentVoiceService.GetSettingsAsync)) {
-                return Task.FromResult(Settings);
+            if (targetMethod?.Name == nameof(IAgentVoiceService.GetSettingsAsync)) {
+                return Task.FromResult(Microphone.Settings);
             }
-            Assert.Equal(nameof(CanDoItAll.AgentFramework.Voice.IAgentVoiceService.TranscribeAsync), targetMethod?.Name);
+            if (targetMethod?.Name == nameof(IAgentVoiceService.PrepareMicrophoneAsync)) {
+                return Microphone.PrepareAsync((AgentVoiceAccessSettings?)args![0], (CancellationToken)args[2]!);
+            }
+            Assert.Equal(nameof(IAgentVoiceService.TranscribeAsync), targetMethod?.Name);
+            Request = (AgentVoiceTranscriptionRequest)args![0]!;
             Started = true;
             Token = args!.OfType<CancellationToken>().SingleOrDefault();
             return Pending.Task;

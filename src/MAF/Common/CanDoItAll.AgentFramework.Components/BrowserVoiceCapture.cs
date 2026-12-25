@@ -37,7 +37,7 @@ public sealed class BrowserVoiceCapture : IDisposable {
         if (active is not null) {
             throw new InvalidOperationException("The microphone is already active.");
         }
-        var capture = new Capture(owner, lifetime);
+        var capture = new Capture(owner, lifetime, access, chatProviderId);
         active = capture;
         try {
             var token = capture.Token;
@@ -96,12 +96,24 @@ public sealed class BrowserVoiceCapture : IDisposable {
                 if (capture.IsPreview != (preview is not null) || capture.IsPreview && previewKey != target.Key) {
                     throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "The selected voice preview changed.");
                 }
+                async Task<AgentVoiceTranscriptionResult> ReviewAsync(AgentVoiceTranscriptionResult result) {
+                    var review = target.RequiresReview || result.RequiresReview;
+                    token.ThrowIfCancellationRequested();
+                    if (!capture.IsPreview) {
+                        var current = await voice.PrepareMicrophoneAsync(capture.Access, capture.ChatProviderId, token);
+                        if (current.Key != target.Key || current.Settings.UpdatedAtUtc != capture.Revision) {
+                            throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice configuration changed during recording.");
+                        }
+                        review |= current.RequiresReview;
+                    }
+                    await verify(token);
+                    return result with { RequiresReview = review };
+                }
                 if (capture.Transcription is { } live) {
                     await js.InvokeVoidAsync(VoiceJs + "stopLiveForOwner", token, owner);
                     capture.Source!.Value.Complete();
                     var final = await live.WaitAsync(token);
-                    await verify(token);
-                    return final with { RequiresReview = target.RequiresReview };
+                    return await ReviewAsync(final);
                 }
                 var recording = await js.InvokeAsync<BrowserVoiceRecording>(VoiceJs + "stopRecordingForOwner", token, owner);
                 await verify(token);
@@ -116,8 +128,7 @@ public sealed class BrowserVoiceCapture : IDisposable {
                 }
                 var result = await recording.TranscribeAsync(voice, VerifyRecordingAsync, token, caller,
                     target.Key is null ? preview : target.Settings, target.Key);
-                await VerifyRecordingAsync(token);
-                return result with { RequiresReview = target.RequiresReview };
+                return await ReviewAsync(result);
             }
         } catch (JSDisconnectedException error) {
             throw new OperationCanceledException("The microphone disconnected.", error, token);
@@ -136,7 +147,9 @@ public sealed class BrowserVoiceCapture : IDisposable {
         capture?.Dispose();
     }
 
-    private sealed class Capture(string owner, CancellationToken lifetime) : IDisposable {
+    private sealed class Capture(string owner, CancellationToken lifetime, AgentVoiceAccessSettings? access, Guid? chatProviderId) : IDisposable {
+        public AgentVoiceAccessSettings? Access { get; } = access;
+        public Guid? ChatProviderId { get; } = chatProviderId;
         private readonly CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         public string Owner { get; } = owner;
         public DateTimeOffset? Revision { get; set; }
