@@ -2,6 +2,8 @@
 
 **[Implementované funkce a výsledky místního ověření](07-overeni.md)** zahrnují nastavení obou hlasových režimů, řízenou opravu modelů a omezení před vydáním. Kapitoly 1 až 6 zachycují původní analýzu a plán z 24. 12. 2026 nad revizí `2ff384ffad13`. Nastavení na druhém počítači zůstává neověřené.
 
+[Navazující návrh sjednocení inferenčních služeb](../inference-providers/README.md) čeká na schválení. Popisuje důvěru nastavenou uživatelem, nezávislý výběr hlasu, chatu i obrázků, změny API a sdílení mezi instancemi.
+
 ## Rozhodnutí pro další vývoj
 
 **Obě větve jsou součástí plánu a mohou postupovat současně.** Podpora klasického HTTP zůstane plnohodnotná pro přepis i syntézu. Realtime bude výslovně zvolená možnost. Firma musí být schopná provozovat celý hlasový řetězec na vlastní infrastruktuře bez účtu OpenAI, bez otevřeného WebSocketu k dodavateli a bez kontaktu s veřejným katalogem.
