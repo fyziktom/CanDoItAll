@@ -158,13 +158,15 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         return (true, null);
     }
 
-    internal sealed record WindowAccess(bool CanUseVoice, AgentWorkspaceToolAccessSettings Documents, IReadOnlyList<SharedProjectSummary> Projects);
+    internal sealed record WindowAccess(bool CanUseVoice, bool CanUseMicrophone, bool CanUseSpeech,
+        AgentWorkspaceToolAccessSettings Documents, IReadOnlyList<SharedProjectSummary> Projects);
 
     internal async Task<WindowAccess> ReadWindowAccessAsync(Guid agentId, CancellationToken token) {
         var agent = await RequireAgentAsync(agentId, token);
         var settings = AgentProjectStructureAccessMetadata.Read(agent.ConfigurationJson);
         var visible = (await projects.ListAsync(token)).Where(project => Permits(agent, settings, project.Id, project.LifetimeId, resources.ProfileId)).ToArray();
-        return new(AgentVoiceAccessMetadata.Read(agent.ConfigurationJson).CanUseVoiceMode,
+        var voice = AgentVoiceAccessMetadata.Read(agent.ConfigurationJson);
+        return new(voice.CanUseVoiceMode, voice.Routing?.Microphone?.IsEnabled != false, voice.Routing?.Speech?.IsEnabled != false,
             AgentWorkspaceToolAccessMetadata.Read(agent.ConfigurationJson), visible);
     }
 
@@ -628,10 +630,10 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
             context, question, thread, RevalidateAsync, token, new(review, definition, run, null))).Answer;
     }
 
-    internal async Task<(AgentVoiceAccessSettings Settings, HistoryCaller Caller)> VoiceAccessAsync(Guid agentId, CancellationToken token) {
+    internal async Task<(AgentVoiceAccessSettings Settings, HistoryCaller Caller, Guid? ChatProviderId, DateTimeOffset Revision)> VoiceAccessAsync(Guid agentId, CancellationToken token) {
         var access = await resources.RequireAgentExecutionAsync(agentId, token);
         var agent = await ReadActiveAgentAsync(agentId, token);
-        return (AgentVoiceAccessMetadata.Read(agent.ConfigurationJson), access.Caller);
+        return (AgentVoiceAccessMetadata.Read(agent.ConfigurationJson), access.Caller, agent.ProviderProfileId, agent.UpdatedAtUtc);
     }
 
     internal async Task<AgentDefinition> RequireAgentAsync(Guid id, CancellationToken token) {

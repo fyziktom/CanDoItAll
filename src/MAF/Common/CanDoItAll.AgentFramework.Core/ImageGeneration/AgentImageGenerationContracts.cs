@@ -26,6 +26,8 @@ public sealed record AgentImageGenerationRequest(
 {
     public int? OutputCompression { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
+    public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
     public CanDoItAll.AgentFramework.ProviderHistory.HistoryInvocationContext History { get; init; } =
         CanDoItAll.AgentFramework.ProviderHistory.HistoryInvocationContext.Create(currentTurn: new(Prompt, 0));
 }

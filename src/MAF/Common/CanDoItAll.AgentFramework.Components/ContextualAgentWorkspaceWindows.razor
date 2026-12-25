@@ -224,6 +224,8 @@
                                 PendingUserCreatedAtUtc="@pendingUserCreatedAtUtc"
                                 @bind-DraftAttachmentPaths="draftAttachmentPaths"
                                 CanUseVoiceMode="@CanUseSelectedAgentVoiceMode"
+                                CanUseMicrophone="@(SelectedAgentVoiceAccess.Routing?.Microphone?.IsEnabled != false)"
+                                CanUseSpeech="@(SelectedAgentVoiceAccess.Routing?.Speech?.IsEnabled != false)"
                                 IsVoiceModeEnabled="@isVoiceModeEnabled"
                                 IsVoiceRecording="@isVoiceRecording"
                                 IsVoiceTranscribing="@isVoiceTranscribing"
@@ -785,7 +787,7 @@
                 refreshNotified
                     ? "The contextual thread was updated."
                     : "The prompt completed and the contextual thread was loaded, but the owning workspace could not be refreshed.");
-            if (isVoiceModeEnabled && !string.IsNullOrWhiteSpace(result.ResponseText))
+            if (isVoiceModeEnabled && SelectedAgentVoiceAccess.Routing?.Speech?.IsEnabled != false && !string.IsNullOrWhiteSpace(result.ResponseText))
             {
                 await SpeakTextAsync(result.ResponseText);
             }
@@ -1679,11 +1681,12 @@ Use these workspace artifacts as input:
         try {
             voiceDraft = VoiceDraft.Capture(draftPrompt, draftAttachmentPaths.Count, draftRevision);
             var live = await microphone.StartAsync(JsRuntime, voiceOwner, VoiceService, LiveTranscription.SingleOrDefault(),
-                token => VerifyVoiceAsync(voiceOwner, token), voiceLifetime.Token);
+                token => VerifyVoiceAsync(voiceOwner, token), voiceLifetime.Token,
+                access: SelectedAgentVoiceAccess, chatProviderId: selectedAgent?.ProviderProfileId);
             if (!IsCurrentVoiceOwner(voiceOwner)) {
                 return;
             }
-            isVoiceModeEnabled = true;
+            isVoiceModeEnabled = SelectedAgentVoiceAccess.Routing?.Speech?.IsEnabled != false;
             isVoiceRecording = true;
             SetVoiceStatus(live ? "Streaming to OpenAI" : "Recording", "danger");
         } catch (Exception) when (!IsCurrentVoiceOwner(voiceOwner)) {
@@ -1713,8 +1716,8 @@ Use these workspace artifacts as input:
             draftPrompt = merged.Text;
             draftRevision++;
             composerKey++;
-            if (!merged.Send) {
-                SetVoiceStatus("Review draft", "info");
+            if (!merged.Send || transcription.RequiresReview) {
+                SetVoiceStatus("Review draft", "info", transcription.RequiresReview ? "Private transcription. Review the chat destination before sending." : null);
                 return;
             }
             SetVoiceStatus("Sending", "info");

@@ -42,6 +42,9 @@
     </Header>
 
     <ChildContent>
+    @if (!Presentation.IsWorkspace && Presentation.ActiveTab is WorkflowTab.Dashboard or WorkflowTab.Catalog) {
+        @CatalogFilter
+    }
     @if (Presentation.Recovery is { } recovery) {
         <SurfaceCard Soft="true" data-testid="workflows-draft-recovery">
             <Stack Gap="LayoutGap.Small">
@@ -157,6 +160,7 @@
     [Parameter] public EventCallback<WorkflowIntent> Intent { get; set; }
     [Parameter] public RenderFragment? CuratorAction { get; set; }
     [Parameter] public RenderFragment? SharingActions { get; set; }
+    [Parameter] public RenderFragment? CatalogFilter { get; set; }
     [Parameter] public RenderFragment? Dashboard { get; set; }
     [Parameter] public RenderFragment? Editor { get; set; }
     [Parameter] public RenderFragment? HistoryContent { get; set; }

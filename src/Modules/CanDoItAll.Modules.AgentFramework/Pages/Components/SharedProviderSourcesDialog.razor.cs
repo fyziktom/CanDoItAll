@@ -124,6 +124,7 @@ public partial class SharedProviderSourcesDialog : ISharedProviderSourcesView, I
         }
         sourceChangeSequence++;
         catalogChanged = true;
+        mediaDialog = null;
         if (catalog is { } selection && (batch.RequiresResync || batch.Changes.Any(change =>
             change.OriginEditorId != viewId && change.Resource.ResourceId == selection.Origin.SourceId))) {
             selection.ReadbackConflict = true;
@@ -143,6 +144,7 @@ public partial class SharedProviderSourcesDialog : ISharedProviderSourcesView, I
         sources = [];
         sourceDialogOpen = false;
         catalog = null;
+        mediaDialog = null;
         confirmation = null;
         readFailed = true;
         loadError = "The original source workspace no longer has access. Reopen it with current access; retained attempts are not replayed.";
@@ -375,6 +377,8 @@ public partial class SharedProviderSourcesDialog : ISharedProviderSourcesView, I
                 return TestSourceAsync(source.Source.Id);
             case SharedProviderSourceAction.Discover when source.Source.IsEnabled:
                 return DiscoverSourceAsync(source);
+            case SharedProviderSourceAction.DiscoverMedia when source.Source is { IsEnabled: true, Status: SharedProviderSourceStatus.Available }:
+                return DiscoverMediaAsync(intent.Origin, source.Source.Name);
             case SharedProviderSourceAction.Synchronize when source.Source.IsEnabled && source.Imports.Count > 0:
                 return SynchronizeExistingAsync(source);
             case SharedProviderSourceAction.ToggleEnabled:
@@ -577,7 +581,7 @@ public partial class SharedProviderSourcesDialog : ISharedProviderSourcesView, I
             return;
         }
         catalog = new(Origin(accepted), accepted.Source.Name, result.Catalog.Providers,
-            accepted.Imports.Where(import => import.SelectionState == SharedProviderSelectionState.Selected)
+            accepted.Imports.Where(import => !import.MediaOnly && import.SelectionState == SharedProviderSelectionState.Selected)
                 .Select(import => import.RemotePublicationId));
     }
 
@@ -642,7 +646,7 @@ public partial class SharedProviderSourcesDialog : ISharedProviderSourcesView, I
         await LoadAsync();
         if (!disposed && admitted && !readFailed && sequence == sourceChangeSequence && catalog is { } dialog && dialog.Id == dialogId &&
             sources.SingleOrDefault(item => item.Source.Id == dialog.Origin.SourceId) is { } current) {
-            dialog.Compare(Origin(current), current.Imports.Where(import => import.SelectionState == SharedProviderSelectionState.Selected)
+            dialog.Compare(Origin(current), current.Imports.Where(import => !import.MediaOnly && import.SelectionState == SharedProviderSelectionState.Selected)
                 .Select(import => import.RemotePublicationId));
         }
     }

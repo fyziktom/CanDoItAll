@@ -48,6 +48,19 @@ internal sealed partial class AgentFrameworkWorkspaceCatalogService
             ? await providerRegistry.GetProviderAsync(providerProfileId, cancellationToken)
             : null;
         ProviderProfile? decisionProvider = null;
+        var voiceProviders = new Dictionary<Guid, ProviderProfile>();
+        if (model.VoiceAccess.Routing is { } routing) {
+            foreach (var (route, _) in routing.Selections()) {
+                if (route.ProviderProfileId is { } profileId && !voiceProviders.ContainsKey(profileId)) {
+                    var profile = profileId == selectedProvider?.Id
+                        ? selectedProvider
+                        : await providerRegistry.GetProviderAsync(profileId, cancellationToken);
+                    if (profile is not null) {
+                        voiceProviders.Add(profileId, profile);
+                    }
+                }
+            }
+        }
         if (model.DecisionToolAccess.Target is { } target && selectedProvider?.Id != target.ProviderProfileId) {
             decisionProvider = await providerRegistry.GetProviderAsync(target.ProviderProfileId, cancellationToken)
                 ?? throw new AgentEditorValidationException("The decision provider is unavailable. Review the Decisions tab.");
@@ -85,7 +98,8 @@ internal sealed partial class AgentFrameworkWorkspaceCatalogService
                     now,
                     providerProfileService,
                     "Agent save",
-                    decisionProvider);
+                    decisionProvider,
+                    voiceProviders);
                 if (model.OriginalModelForReplacement is not null && existingAgent is not null) {
                     definition = existingAgent with {
                         Model = definition.Model,

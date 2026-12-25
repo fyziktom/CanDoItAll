@@ -18,7 +18,7 @@ internal static class ModelReviewPolicy {
         var model = reference.Stored.Trim();
         var inherited = reference.AllowDefault && model.Length == 0;
         if (inherited) {
-            model = provider?.DefaultModel ?? string.Empty;
+            model = provider is null ? string.Empty : InferenceServices.DefaultModel(provider, reference.Operation);
         }
         var (check, detail) = Classify(reference, provider, model, inventory);
         var remote = inventory?.Models.FirstOrDefault(item => item.Id == model);
@@ -56,9 +56,9 @@ internal static class ModelReviewPolicy {
             return (ModelCheck.Restricted, "The provider is disabled.");
         }
         try {
-            ProviderModelSelectionPolicy.EnsureAllowed(provider, model);
+            InferenceServices.EnsureAllowed(provider, reference.Operation, model);
         } catch (ProviderModelSelectionException) {
-            return (ModelCheck.Restricted, "The shared provider does not allow this selection.");
+            return (ModelCheck.Restricted, "This model is not allowed for the selected service.");
         }
         if (reference.Decision is { } protocol && !DecisionModelPolicy.Supports(provider, new(provider.Id, model, protocol))) {
             return (ModelCheck.Restricted, "The exact decision model and protocol are not approved.");
@@ -68,10 +68,10 @@ internal static class ModelReviewPolicy {
             return (ModelCheck.Restricted, "The firewall requires an approved local decision target.");
         }
         if (reference.Operation is Operation.CompleteChat or Operation.AnalyzeImage &&
-            (provider.Purpose != ProviderProfilePurpose.Chat || !DecisionModelPolicy.SupportsChat(provider, model))) {
+            (!InferenceServices.Supports(provider, reference.Operation) || !DecisionModelPolicy.SupportsChat(DecisionModelPolicy.Read(provider.ConfigurationJson), model))) {
             return (ModelCheck.Restricted, "This selection cannot be used for chat.");
         }
-        if (reference.Operation is Operation.GenerateImage or Operation.EditImage && provider.Purpose != ProviderProfilePurpose.ImageGeneration) {
+        if (reference.Operation is Operation.GenerateImage or Operation.EditImage && !InferenceServices.Supports(provider, reference.Operation)) {
             return (ModelCheck.Restricted, "The selected profile is not configured for images.");
         }
         if (reference.VoiceDriver is { } driver && (!ProviderAudioCapabilityPolicy.IsAvailable(provider, reference.Operation) ||
@@ -100,7 +100,7 @@ internal static class ModelReviewPolicy {
 
     private static IReadOnlyList<ModelOption> Choices(ProviderProfile provider, string current,
         ProviderInventory inventory, ProviderLifecycleSnapshot rules) {
-        if (provider.IsSourceManaged || provider.Purpose != ProviderProfilePurpose.Chat ||
+        if (provider.IsSourceManaged || !InferenceServices.Supports(provider, Operation.CompleteChat) ||
             !(ProviderLifecycleRules.IsPublicOpenAi(provider) || provider.Kind == ProviderKind.Ollama)) {
             return [];
         }

@@ -16,13 +16,34 @@ internal sealed class SharedProviderProfileMapper
         var provider = materialization.Profile
             ?? throw new InvalidOperationException(
                 "A shared-provider runtime profile cannot be projected from an invalid source graph.");
-        var configurationJson = JsonSerializer.Serialize(new
-        {
-            timeoutSeconds = settings?.ImportedInferenceTimeoutSeconds ?? Math.Max(5, provider.TimeoutSeconds)
-        });
-        var allowedModels = provider.Models
-            .Select(model => model.Id.Value)
-            .ToArray();
+        var timeoutSeconds = settings?.ImportedInferenceTimeoutSeconds ?? Math.Max(5, provider.TimeoutSeconds);
+        var configurationJson = provider.Media is { } approval
+            ? JsonSerializer.Serialize(new { timeoutSeconds, sharedMediaRevision = approval.Publication.Revision })
+            : JsonSerializer.Serialize(new { timeoutSeconds });
+        var models = provider.Media is { } media && !provider.MediaOnly
+            ? provider.Models.Concat(media.Models()).ToArray() : provider.Models;
+        var allowedModels = models.Select(model => model.Id.Value).ToArray();
+        var legacyModels = provider.Models.Select(model => model.Id.Value).ToArray();
+        var visionModels = provider.Models.Where(model => model.Capabilities.Contains(SharedProviderCapability.VisionInput))
+            .Select(model => model.Id.Value).ToArray();
+        if (provider.Media is not null || visionModels.Length > 0) {
+            var defaultModel = provider.DefaultModelId.Value;
+            var services = provider.Media?.Enabled.Select(service => new InferenceService(
+                service.Operation.ToOperation(), service.Models, service.DefaultModel,
+                InferenceServices.IsSpeech(service.Operation.ToOperation()) ? service.Voices : null)).ToList() ?? [];
+            if (!provider.MediaOnly && provider.Purpose == ProviderProfilePurpose.Chat) {
+                services.Add(new(AgentProviderOperationKind.CompleteChat, legacyModels, defaultModel));
+                if (visionModels.Length > 0) {
+                    var visionDefault = visionModels.Contains(defaultModel, StringComparer.Ordinal) ? defaultModel : visionModels[0];
+                    services.Add(new(AgentProviderOperationKind.AnalyzeImage, visionModels, visionDefault));
+                }
+            }
+            if (!provider.MediaOnly && provider.Purpose == ProviderProfilePurpose.ImageGeneration &&
+                services.All(service => service.Operation != AgentProviderOperationKind.GenerateImage)) {
+                services.Add(new(AgentProviderOperationKind.GenerateImage, legacyModels, defaultModel));
+            }
+            configurationJson = InferenceServices.Write(configurationJson, new(InferenceServices.Version, [.. services]));
+        }
         return new AgentFrameworkProviderProfile(
             provider.ProviderProfileId,
             provider.Name,
@@ -45,6 +66,12 @@ internal sealed class SharedProviderProfileMapper
             provider.Purpose)
         {
             ConnectorPluginKey = provider.ConnectorPluginKey,
+            SharedMedia = provider.Media is { } binding ? new(binding.Publication.Revision,
+                binding.Enabled.SelectMany(service => service.Models).ToArray(),
+                !provider.MediaOnly && provider.Purpose == ProviderProfilePurpose.ImageGeneration) {
+                    DecisionProtocol = binding.Enabled.Any(service => service.Operation == SharedMediaOperation.Decide)
+                        ? binding.Publication.DecisionProtocol : null
+                } : null,
             CredentialBinding = new ProviderCredentialBinding(
                 provider.SourceTokenSecretReferenceId,
                 ProviderCredentialPurpose.SourceAccessToken,
@@ -73,7 +100,7 @@ internal sealed class SharedProviderProfileMapper
             ModelThinkingEffortCapabilities = Array.AsReadOnly(provider.Models
                 .Where(model => model.Thinking is not null)
                 .Select(model => SharedProviderThinkingCapabilityMapper.ToRuntime(model.Id.Value, model.Thinking!)).ToArray()),
-            ModelCatalog = Array.AsReadOnly(provider.Models
+            ModelCatalog = Array.AsReadOnly(models
                 .Select(model => new ProviderModelDisplayMetadata(model.Id.Value, model.DisplayName)).ToArray()),
             ModelPrices = Array.AsReadOnly(provider.Models
                 .Where(model => model.Price is not null)

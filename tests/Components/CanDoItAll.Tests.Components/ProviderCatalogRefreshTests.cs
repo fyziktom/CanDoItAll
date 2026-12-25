@@ -10,7 +10,7 @@ namespace CanDoItAll.Tests.Components.AgentFramework;
 
 public sealed class ProviderCatalogRefreshTests {
     [Fact]
-    public async Task Kind_change_clears_old_state_and_draft_discovery_saves_the_full_unpriced_catalog() {
+    public async Task Kind_change_clears_old_state_and_discovery_requires_explicit_selection() {
         var http = new CatalogHttpClientFactory(HttpStatusCode.OK,
             """{"models":[{"name":"gpt-oss:20b"},{"name":"gemma3:4b"}]}""");
         await using var harness = await ComponentTestHarness.CreateAsync(
@@ -37,11 +37,19 @@ public sealed class ProviderCatalogRefreshTests {
         Assert.Empty(cut.FindComponent<ProviderModelPricingEditor>().Instance.Model.ModelPrices);
 
         await OpenTabAsync(cut, "Connection");
+        Assert.Empty(Input(cut, "providers-model-input"));
         cut.Find("[data-testid='providers-model-input']").Input("gpt-oss:20b");
+        await OpenTabAsync(cut, "Models & decisions");
+        await cut.WaitForElement("[data-testid='provider-services-start']").ClickAsync(new());
+        cut.Find("[data-testid='provider-service-model']").Change("gemma3:4b");
+        await cut.Find("[data-testid='provider-service-add']").ClickAsync(new());
+        await OpenTabAsync(cut, "Connection");
         await cut.Find("form").SubmitAsync();
         var runtime = harness.Context.Services.GetRequiredService<IProviderRuntimeAdministrationService>();
         var saved = Assert.Single(await runtime.ListProvidersAsync(), provider => provider.Name == "Real inventory test");
         Assert.Equal(new[] { "gpt-oss:20b", "gemma3:4b" }.Order(), saved.SuggestedModels.Order());
+        Assert.Equal("gpt-oss:20b", InferenceServices.DefaultModel(saved, AgentProviderOperationKind.CompleteChat));
+        Assert.False(InferenceServices.Supports(saved, AgentProviderOperationKind.AnalyzeImage));
         Assert.Empty(saved.ModelPrices);
         Assert.True(saved.IsPrivateProvider);
         Assert.Empty(saved.ApiKeyEnvironmentVariable);

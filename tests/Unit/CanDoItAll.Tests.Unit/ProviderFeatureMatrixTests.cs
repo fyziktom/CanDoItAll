@@ -440,13 +440,14 @@ public sealed class ProviderFeatureMatrixTests
         Assert.Contains("AgentFrameworkProviderKind.ComfyUi => ComfyUiProviderAdministrationConnector.PluginKey", metadataSource, StringComparison.Ordinal);
         Assert.Contains("No workspace connector plugin mapping exists for provider kind", metadataSource, StringComparison.Ordinal);
 
+        Assert.Contains("ComponentLibrary.ListImageProviderOptionsAsync", workflowRendererSource, StringComparison.Ordinal);
         Assert.Contains("option.Purpose == ProviderProfilePurpose.ImageGeneration", workflowRendererSource, StringComparison.Ordinal);
         Assert.Contains("WorkflowImageGenerationSettingsSurface", workflowRendererSource, StringComparison.Ordinal);
         Assert.Contains("disabled=\"@(!provider.IsEnabled)\"", workflowSettingsSource, StringComparison.Ordinal);
         Assert.Contains("not an available image-generation provider", workflowSettingsSource, StringComparison.Ordinal);
         Assert.DoesNotContain("ProviderProfilePurpose.Chat", workflowRendererSource, StringComparison.Ordinal);
         Assert.Contains("ProviderKind.ComfyUi => \"image\"", treeNodeBuilderSource, StringComparison.Ordinal);
-        Assert.Contains("ProviderAudioCapabilityPolicy.IsAvailable(provider)", voiceSettingsSource, StringComparison.Ordinal);
+        Assert.Contains("InferenceServices.Supports(provider, service.Operation)", voiceSettingsSource, StringComparison.Ordinal);
         Assert.Contains("ProviderAudioCapabilityPolicy.EnsureAvailable", openAiDriverSource, StringComparison.Ordinal);
     }
 

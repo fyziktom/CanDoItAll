@@ -174,7 +174,7 @@ public sealed class ModelReviewPolicyTests {
         Assert.Null(ProviderLifecycleRules.Find(Profile, Operation.GenerateImage, "gpt-4o"));
         Assert.Null(ProviderLifecycleRules.Find(Profile, Operation.SynthesizeRealtimeSpeech, "gpt-4o-mini-tts"));
         Assert.Null(ProviderLifecycleRules.Find(Profile with { Kind = ProviderKind.Ollama }, Operation.CompleteChat, "gpt-4o"));
-        Assert.Null(ProviderLifecycleRules.Find(Profile with { IsPrivateProvider = true }, Operation.CompleteChat, "gpt-4o"));
+        Assert.NotNull(ProviderLifecycleRules.Find(Profile with { IsPrivateProvider = true }, Operation.CompleteChat, "gpt-4o"));
         Assert.Null(ProviderLifecycleRules.Find(Profile with { ConnectorPluginKey = "custom" }, Operation.CompleteChat, "gpt-4o"));
     }
 

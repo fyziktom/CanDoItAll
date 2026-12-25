@@ -77,7 +77,7 @@ public sealed class ImageGenerationWorkflowExecutor(
         var providers = await providerSource.ListProvidersAsync(cancellationToken).ConfigureAwait(false);
         var provider = providerProfileId.HasValue
             ? providers.FirstOrDefault(item => item.Id == providerProfileId.Value)
-            : providers.FirstOrDefault(item => item.IsEnabled && item.Purpose == ProviderProfilePurpose.ImageGeneration);
+            : providers.FirstOrDefault(item => InferenceServices.Supports(item, AgentProviderOperationKind.GenerateImage));
         if (provider is null)
         {
             var message = providerProfileId.HasValue
@@ -92,7 +92,7 @@ public sealed class ImageGenerationWorkflowExecutor(
             throw new InvalidOperationException($"Image-generation provider '{provider.Name}' is disabled.");
         }
 
-        if (provider.Purpose != ProviderProfilePurpose.ImageGeneration)
+        if (!InferenceServices.Supports(provider, AgentProviderOperationKind.GenerateImage))
         {
             throw new InvalidOperationException($"Provider '{provider.Name}' is not an image-generation provider profile.");
         }
@@ -125,11 +125,11 @@ public sealed class ImageGenerationWorkflowExecutor(
         string requestedModel)
     {
         var model = string.IsNullOrWhiteSpace(requestedModel)
-            ? provider.DefaultModel
+            ? InferenceServices.DefaultModel(provider, AgentProviderOperationKind.GenerateImage)
             : requestedModel.Trim();
         if (string.IsNullOrWhiteSpace(model))
         {
-            model = provider.SuggestedModels.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item))?.Trim()
+            model = InferenceServices.Models(provider, AgentProviderOperationKind.GenerateImage).FirstOrDefault(item => !string.IsNullOrWhiteSpace(item))?.Trim()
                 ?? string.Empty;
         }
 
@@ -138,6 +138,7 @@ public sealed class ImageGenerationWorkflowExecutor(
             throw new InvalidOperationException($"Image-generation provider '{provider.Name}' does not define a default model.");
         }
 
+        InferenceServices.EnsureAllowed(provider, AgentProviderOperationKind.GenerateImage, model);
         return model;
     }
 

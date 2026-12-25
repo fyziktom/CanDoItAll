@@ -11,6 +11,7 @@ using AgentFrameworkProviderKind = CanDoItAll.AgentFramework.Models.ProviderKind
 public sealed record ProviderModelPricingDiscoveryResult(
     IReadOnlyList<ProviderDiscoveredModelPrice> Models,
     string Message) {
+    public IReadOnlyList<string> AllModels { get; init; } = [];
     public IReadOnlyList<string> DecisionModels { get; init; } = [];
 }
 
@@ -206,9 +207,10 @@ internal sealed class OpenAiProviderAdministrationConnector(IHttpClientFactory h
     private static ProviderModelPricingDiscoveryResult ReadOpenAiModelPricing(string payload, bool managedChat)
     {
         using var document = JsonDocument.Parse(payload);
-        var discoveredModels = EnumerateOpenAiModelElements(document.RootElement)
+        var inventory = EnumerateOpenAiModelElements(document.RootElement)
             .Select(ReadOpenAiModelPricing)
-            .Where(model => !string.IsNullOrWhiteSpace(model.Model) && (!managedChat || IsChatCatalogModel(model.Model)))
+            .Where(model => DecisionModelPolicy.ValidModel(model.Model)).ToArray();
+        var discoveredModels = inventory.Where(model => !managedChat || IsChatCatalogModel(model.Model))
             .OrderBy(model => model.Model, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var explicitPriceCount = discoveredModels.Count(model => model.HasExplicitPrices);
@@ -216,7 +218,9 @@ internal sealed class OpenAiProviderAdministrationConnector(IHttpClientFactory h
             ? $"Loaded exact pricing for {explicitPriceCount} model(s) from provider API."
             : $"Loaded {discoveredModels.Count} model name(s); provider API did not return exact price metadata.";
 
-        return new ProviderModelPricingDiscoveryResult(discoveredModels, message);
+        return new ProviderModelPricingDiscoveryResult(discoveredModels, message) {
+            AllModels = inventory.Select(item => item.Model).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
+        };
     }
 
     private static bool IsChatCatalogModel(string name) =>

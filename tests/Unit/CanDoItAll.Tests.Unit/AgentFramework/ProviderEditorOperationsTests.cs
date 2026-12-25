@@ -592,7 +592,7 @@ public sealed class ProviderEditorOperationsTests {
     }
 
     [Fact]
-    public async Task Discovery_replaces_deleted_models_keeps_latest_alias_and_marks_detected_models_without_approval() {
+    public async Task Discovery_preserves_configured_models_and_marks_detected_models_without_approval() {
         var reads = new Reads();
         using var session = await NewSession(reads);
         session.Draft.Kind = RuntimeKind.Ollama;
@@ -606,10 +606,11 @@ public sealed class ProviderEditorOperationsTests {
         };
         var operations = new ProviderEditorOperations(session, commands);
         Assert.Equal(ProviderFeedbackKind.Success, (await operations.DiscoverModelsAsync())!.Kind);
-        Assert.Equal("chat:latest", session.Draft.DefaultModel);
-        Assert.Equal(["chat:latest", "judge"], session.Draft.SuggestedModels);
+        Assert.Equal("chat", session.Draft.DefaultModel);
+        Assert.Equal(["chat", "gone"], session.Draft.SuggestedModels);
+        Assert.Equal(["chat:latest", "judge"], session.Editor.DiscoveredModels);
         Assert.True(session.Editor.IsNativeDecisionCandidate("judge"));
-        Assert.True(ProviderMetadata.HasUserModelCatalog(session.Draft.ConfigurationJson));
+        Assert.Equal("""{"local":true}""", session.Draft.ConfigurationJson);
         Assert.Empty(DecisionModelPolicy.Read(session.Draft.ConfigurationJson));
     }
 

@@ -477,6 +477,33 @@ public sealed class SharedProviderSourceSyncIntegrationTests
     }
 
     [Fact]
+    public async Task Rate_limit_preserves_imports_and_does_not_reactivate_a_revoked_source() {
+        await using var harness = await SourceSyncHarness.CreateAsync("sp-sync-rate-limit");
+        var source = await harness.CreateSourceAsync();
+        var selection = PublicationSet(PrimaryPublicationId);
+        harness.Http.EnqueueCatalog(CreateCatalog());
+        await harness.SynchronizeAsync(source.Id, selection);
+        var baseline = await harness.LoadStateAsync(source.Id);
+        harness.Observer.Clear();
+        harness.Http.EnqueueStatus(HttpStatusCode.TooManyRequests, "temporary failure");
+        var result = await harness.SynchronizeAsync(source.Id, selection);
+        var after = await harness.LoadStateAsync(source.Id);
+        Assert.Equal(SharedProviderFailureCategory.RateLimited, result.Failure?.Category);
+        Assert.Equal((int)HttpStatusCode.TooManyRequests, after.Source.LastStatusCode);
+        Assert.Equal(baseline.Source.Status, after.Source.Status);
+        Assert.Equal(baseline.Source.LastSyncAtUtc, after.Source.LastSyncAtUtc);
+        Assert.Equal(baseline.Imports, after.Imports);
+        Assert.Empty(harness.Observer.SavedProviderIds);
+        harness.Http.EnqueueStatus(HttpStatusCode.Forbidden, "scope revoked");
+        await harness.SynchronizeAsync(source.Id, selection);
+        harness.Http.EnqueueStatus(HttpStatusCode.TooManyRequests, "temporary failure");
+        await harness.SynchronizeAsync(source.Id, selection);
+        var revoked = await harness.LoadStateAsync(source.Id);
+        Assert.Equal(SharedProviderSourceStatus.AuthorizationFailed, revoked.Source.Status);
+        Assert.Equal(SharedProviderAvailabilityState.AuthorizationFailed, Assert.Single(revoked.Imports).AvailabilityState);
+    }
+
+    [Fact]
     public async Task Transport_authorization_and_schema_failures_are_non_destructive()
     {
         await using var harness = await SourceSyncHarness.CreateAsync("sp-sync-failures");

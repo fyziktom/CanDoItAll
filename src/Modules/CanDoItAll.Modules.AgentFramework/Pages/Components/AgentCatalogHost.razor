@@ -24,6 +24,7 @@
         <Button Text="Reload catalog" Click="RetryTeamReadbackAsync" data-testid="agents-team-retry-read" />
     </Alert>
 }
+<InferenceCatalogFilterBar Changed="RefreshCatalogAsync" Loading="@(isLoading || isRefreshingCatalog)" />
 <AgentCatalogPanel Snapshot="@snapshot"
                    Selection="@(new AgentCatalogSelection(selectedAgentId, selectedTeamId))"
                    IsLoading="@isLoading"

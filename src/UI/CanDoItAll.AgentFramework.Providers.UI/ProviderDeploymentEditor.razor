@@ -1,0 +1,126 @@
+@using System.Text.Json
+
+@if (deployment is null) {
+    <Alert AlertStyle="AlertStyle.Warning">Correct the deployment settings in the provider configuration.</Alert>
+} else if (InferencePlacement.RequiresInternet(Model.Kind, Model.BaseUrl, string.Empty)) {
+    <TextBlock TextStyle="TextStyle.Muted">This service requires an internet connection.</TextBlock>
+} else if (!Uri.TryCreate(Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https") ||
+    endpoint.Query.Length > 0 || endpoint.UserInfo.Length > 0 || endpoint.Fragment.Length > 0) {
+    <TextBlock TextStyle="TextStyle.Muted">Enter a valid service endpoint to set its location.</TextBlock>
+} else {
+    <FormSection Title="Where inference runs" Description="Choose where the model runs, including any service behind a proxy. This setting is independent of trust.">
+        <FormField Text="Execution location">
+            <SelectInput TValue="InferenceLocation" @bind-Value:get="Location" @bind-Value:set="ChangeLocation" data-testid="provider-location">
+                <option value="@InferenceLocation.Unknown">Unknown</option>
+                <option value="@InferenceLocation.Host">This CanDoItAll host</option>
+                <option value="@InferenceLocation.Lan">Local network</option>
+                <option value="@InferenceLocation.Remote">Remote service</option>
+            </SelectInput>
+        </FormField>
+        @if (Location != deployment.Location) {
+            <Alert AlertStyle="AlertStyle.Warning">The endpoint changed. Choose the location again and recheck offline support.</Alert>
+        }
+        @if (Location is InferenceLocation.Host or InferenceLocation.Lan) {
+            <TextBlock TextStyle="TextStyle.Muted">Confirm each operation only after running the exact model without internet. Availability checks read service metadata and never run a prompt.</TextBlock>
+            @foreach (var item in deployment.Verified) {
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    <TextBlock Value="@($"{item.Operation} · {item.Model} {item.Variant} · confirmed {item.VerifiedAtUtc:u}")" />
+                    <Button Text="Remove" Tone="ButtonTone.Default" Click="@(() => Save(deployment with { Verified = deployment.Verified.Except([item]).ToArray() }))" />
+                </Cluster>
+            }
+            @if (candidates.Count > 0) {
+                <FormField Text="Operation and model tested without internet">
+                    <SelectInput TValue="int" @bind-Value="selected" data-testid="provider-offline-target">
+                        @for (var i = 0; i < candidates.Count; i++) {
+                            var candidate = candidates[i];
+                            <option value="@i">@candidate.Operation · @candidate.Model @candidate.Variant</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                <Button Text="Confirm offline test" Tone="ButtonTone.Default" Click="@Confirm" data-testid="provider-offline-confirm" />
+            } else {
+                <TextBlock TextStyle="TextStyle.Muted">Only enabled models without a confirmation can be added.</TextBlock>
+            }
+        }
+    </FormSection>
+}
+
+@code {
+    [Parameter, EditorRequired] public ProviderProfileEditorModel Model { get; set; } = default!;
+    [CascadingParameter] private EditContext? Context { get; set; }
+    private InferenceDeployment? deployment;
+    private readonly List<(AgentProviderOperationKind Operation, string Model, string? Variant)> candidates = [];
+    private int selected;
+    private string Endpoint => Model.BaseUrl.Trim().TrimEnd('/');
+    private InferenceLocation Location => deployment?.Endpoint?.TrimEnd('/') == Endpoint ? deployment.Location : InferenceLocation.Unknown;
+
+    protected override void OnParametersSet() => ReadDraft();
+
+    private void ReadDraft() {
+        candidates.Clear();
+        try {
+            deployment = InferenceDeployment.Read(Model.ConfigurationJson);
+            var configured = InferenceServices.Read(Model.ConfigurationJson);
+            if (Model.Kind == ProviderKind.VoiceHttp) {
+                var voice = VoiceHttpConfiguration.ReadDraft(Model.ConfigurationJson);
+                if (voice.TranscriptionModel is { } transcription) {
+                    Add(AgentProviderOperationKind.TranscribeSpeech, transcription);
+                }
+                if (voice.SpeechModel is { } speech) {
+                    if (voice.Voices.Length == 0) {
+                        Add(AgentProviderOperationKind.SynthesizeSpeech, speech);
+                    }
+                    foreach (var id in voice.Voices) {
+                        Add(AgentProviderOperationKind.SynthesizeSpeech, speech, id);
+                    }
+                }
+            } else if (configured is null) {
+                var operation = Model.Purpose == ProviderProfilePurpose.ImageGeneration ? AgentProviderOperationKind.GenerateImage : AgentProviderOperationKind.CompleteChat;
+                foreach (var name in Model.SuggestedModels.Prepend(Model.DefaultModel).Distinct(StringComparer.Ordinal)) {
+                    Add(operation, name);
+                }
+            } else {
+                foreach (var service in configured.Services) {
+                    foreach (var name in service.Models) {
+                        if (InferenceServices.IsSpeech(service.Operation) && service.Voices is { Length: > 0 }) {
+                            foreach (var variant in service.Voices) {
+                                Add(service.Operation, name, variant);
+                            }
+                        } else {
+                            Add(service.Operation, name);
+                        }
+                    }
+                }
+            }
+            foreach (var item in DecisionModelPolicy.Read(Model.ConfigurationJson)) {
+                Add(AgentProviderOperationKind.Decide, item.Model);
+            }
+            if (selected >= candidates.Count) {
+                selected = 0;
+            }
+        } catch (Exception error) when (error is InvalidOperationException or JsonException) {
+            deployment = null;
+        }
+    }
+
+    private void Add(AgentProviderOperationKind operation, string model, string? variant = null) {
+        if (DecisionModelPolicy.ValidModel(model) && !InferencePlacement.RequiresInternet(Model.Kind, Endpoint, model) &&
+            !deployment!.Verified.Any(item => item.Operation == operation && item.Model == model && item.Variant == variant) &&
+            !candidates.Contains((operation, model, variant))) {
+            candidates.Add((operation, model, variant));
+        }
+    }
+
+    private void ChangeLocation(InferenceLocation location) => Save(new(location, [], Endpoint));
+
+    private void Confirm() {
+        var (operation, model, variant) = candidates[selected];
+        Save(deployment! with { Verified = [.. deployment.Verified, new(operation, model, DateTimeOffset.UtcNow, variant)] });
+    }
+
+    private void Save(InferenceDeployment value) {
+        Model.ConfigurationJson = InferenceDeployment.Write(Model.ConfigurationJson, value);
+        Context?.NotifyFieldChanged(new(Model, nameof(Model.ConfigurationJson)));
+        ReadDraft();
+    }
+}

@@ -140,19 +140,29 @@ public sealed class SharedProviderPublicationEligibilityPolicy(
         }
 
         IReadOnlyList<DecisionModelBinding> bindings;
+        InferenceServiceConfiguration? services;
         try {
             bindings = purpose == SharedProviderPurpose.Chat ? DecisionModelPolicy.Read(profile.ExtraSettingsJson) : [];
+            services = InferenceServices.Read(profile.ExtraSettingsJson);
         } catch (JsonException) {
             return Failure(
                 SharedProviderPublicationEligibilityCode.MetadataInvalid,
-                "The provider profile has invalid decision model restrictions.");
+                "The provider profile has invalid inference or decision model restrictions.");
         }
 
+        var operation = purpose == SharedProviderPurpose.Chat
+            ? AgentProviderOperationKind.CompleteChat
+            : AgentProviderOperationKind.GenerateImage;
+        var allowed = services?.Services.SingleOrDefault(item => item.Operation == operation);
+        var vision = services?.Services.SingleOrDefault(item => item.Operation == AgentProviderOperationKind.AnalyzeImage);
         var models = metadata.Models
             .Where(model => DecisionModelPolicy.SupportsChat(bindings, model))
+            .Where(model => services is null || allowed?.Models.Contains(model, StringComparer.Ordinal) == true)
             .Select(model => new SharedProviderEligibleModel(
                 model,
-                Array.AsReadOnly(capabilities.ToArray())))
+                Array.AsReadOnly(capabilities.Where(capability =>
+                    capability != SharedProviderCapability.VisionInput || services is null ||
+                    vision?.Models.Contains(model, StringComparer.Ordinal) == true).ToArray())))
             .ToArray();
         if (models.Length == 0) {
             return Failure(

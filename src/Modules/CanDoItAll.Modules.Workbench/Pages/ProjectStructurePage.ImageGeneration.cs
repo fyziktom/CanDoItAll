@@ -55,7 +55,7 @@ public partial class ProjectStructurePage {
             await access.StartAsync(_ => Task.CompletedTask, () => Task.CompletedTask);
             await AuthorizeActionAsync(context, access, write: false, deferredCompletionCts.Token);
             var providers = (await ProviderRuntimeProfileSource.ListProvidersAsync(deferredCompletionCts.Token))
-                .Where(provider => provider.IsEnabled && provider.Purpose == ProviderProfilePurpose.ImageGeneration).ToArray();
+                .Where(provider => InferenceServices.Supports(provider, AgentProviderOperationKind.GenerateImage)).ToArray();
             await AuthorizeActionAsync(context, access, write: false, deferredCompletionCts.Token);
             if (IsCurrentImage(opening)) {
                 opening.Providers = providers;
@@ -78,9 +78,9 @@ public partial class ProjectStructurePage {
     private static ContentImageProvider ProjectImageProvider(ProviderProfile provider) {
         var models = provider.IsSourceManaged
             ? provider.ModelCatalog.Select(model => new ContentImageModel(model.Id, model.DisplayName)).ToArray()
-            : provider.SuggestedModels.Append(provider.DefaultModel).Where(model => !string.IsNullOrWhiteSpace(model))
+            : InferenceServices.Models(provider, AgentProviderOperationKind.GenerateImage).Where(model => !string.IsNullOrWhiteSpace(model))
                 .Distinct(StringComparer.Ordinal).Select(model => new ContentImageModel(model, provider.GetModelDisplayName(model))).ToArray();
-        return new(provider.Id, provider.Name, provider.GetModelDisplayName(provider.DefaultModel), models, !provider.IsSourceManaged);
+        return new(provider.Id, provider.Name, provider.GetModelDisplayName(InferenceServices.DefaultModel(provider, AgentProviderOperationKind.GenerateImage)), models, !provider.IsSourceManaged);
     }
 
     private bool IsCurrentImage(ImageOpening opening)
@@ -126,7 +126,7 @@ public partial class ProjectStructurePage {
             opening.Authority.AuthorizeWrite = token => AuthorizeActionAsync(context, access, write: true, token);
             var provider = opening.Providers.FirstOrDefault(provider => provider.Id == draft.ProviderId)
                 ?? throw new ArgumentException("Select an available image provider.");
-            var model = string.IsNullOrWhiteSpace(draft.Model) ? provider.DefaultModel.Trim() : draft.Model.Trim();
+            var model = string.IsNullOrWhiteSpace(draft.Model) ? InferenceServices.DefaultModel(provider, AgentProviderOperationKind.GenerateImage).Trim() : draft.Model.Trim();
             if (string.IsNullOrWhiteSpace(draft.Prompt) || string.IsNullOrWhiteSpace(model) ||
                 provider.IsSourceManaged && !provider.ModelCatalog.Any(item => item.Id == model) ||
                 !Enum.IsDefined(draft.Size) || !Enum.IsDefined(draft.Quality) || !Enum.IsDefined(draft.Format)) {

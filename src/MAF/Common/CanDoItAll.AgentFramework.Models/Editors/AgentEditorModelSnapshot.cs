@@ -96,7 +96,8 @@ public static class AgentEditorModelSnapshot {
         },
         VoiceAccess = new() {
             CanUseVoiceMode = source.VoiceAccess.CanUseVoiceMode,
-            PreferredVoiceId = source.VoiceAccess.PreferredVoiceId
+            PreferredVoiceId = source.VoiceAccess.PreferredVoiceId,
+            Routing = source.VoiceAccess.Routing
         },
         MemoryAccess = new() {
             InvocationMode = source.MemoryAccess.InvocationMode,

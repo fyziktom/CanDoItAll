@@ -31,15 +31,18 @@ public sealed record VoiceSettingsProvider(Guid Id, string Name, string DefaultM
     public bool SupportsRealtime { get; init; }
     public string Recipient { get; init; } = "";
     public VoiceHttpConfiguration? Audio { get; init; }
+    public bool IsShared { get; init; }
+    public IReadOnlyList<InferenceService>? Services { get; init; }
+    public InferenceService? Service(AgentProviderOperationKind operation) => Services?.FirstOrDefault(service => service.Operation == operation);
     public bool CanTranscribe(AgentVoiceDriverKind driver) => driver switch {
-        AgentVoiceDriverKind.OpenAi => Audio is null,
+        AgentVoiceDriverKind.OpenAi => Audio is null && (Services is null || Service(AgentProviderOperationKind.TranscribeSpeech) is not null),
         AgentVoiceDriverKind.OpenAiRealtime => SupportsRealtime,
         AgentVoiceDriverKind.VoiceHttp => Audio?.TranscriptionModel is not null,
         _ => false
     };
     public bool CanSpeak(AgentVoiceDriverKind driver) => driver switch {
-        AgentVoiceDriverKind.OpenAi => Audio is null,
-        AgentVoiceDriverKind.OpenAiRealtime => SupportsRealtime,
+        AgentVoiceDriverKind.OpenAi => Audio is null && (Services is null || Service(AgentProviderOperationKind.SynthesizeSpeech) is not null),
+        AgentVoiceDriverKind.OpenAiRealtime => Services is null ? SupportsRealtime : Service(AgentProviderOperationKind.SynthesizeRealtimeSpeech) is not null,
         AgentVoiceDriverKind.VoiceHttp => Audio?.SpeechModel is not null,
         _ => false
     };

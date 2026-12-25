@@ -101,7 +101,7 @@ public sealed class AgentAvatarGenerationService(
             throw new AgentAvatarGenerationRejectedException($"Image-generation provider '{provider.Name}' is disabled.");
         }
 
-        if (provider.Purpose != ProviderProfilePurpose.ImageGeneration)
+        if (!InferenceServices.Supports(provider, AgentProviderOperationKind.GenerateImage))
         {
             throw new AgentAvatarGenerationRejectedException($"Provider '{provider.Name}' is not an image-generation provider.");
         }

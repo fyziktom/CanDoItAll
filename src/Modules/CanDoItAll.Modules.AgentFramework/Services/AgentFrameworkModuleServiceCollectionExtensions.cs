@@ -317,6 +317,7 @@ public static class AgentFrameworkModuleServiceCollectionExtensions
             IAgentExecutionProfileGenerationSource,
             DatabaseRuntimeAgentExecutionProfileGenerationSource>();
         services.TryAddSingleton(TimeProvider.System);
+        services.AddInferenceAvailability(configuration);
         services.TryAddSingleton<
             PartitionedSequencedStream<AgentExecutionActivityStreamId, AgentExecutionActivity>>(
             serviceProvider => new PartitionedSequencedStream<

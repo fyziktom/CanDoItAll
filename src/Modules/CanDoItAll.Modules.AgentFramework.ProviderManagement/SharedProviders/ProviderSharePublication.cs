@@ -13,6 +13,8 @@ public sealed class ProviderSharePublication : IHasConcurrencyToken
 
     public bool IsPublished { get; set; }
 
+    public string? V2ConfigurationJson { get; set; }
+
     public DateTimeOffset CreatedAtUtc { get; set; }
 
     public DateTimeOffset UpdatedAtUtc { get; set; }

@@ -2,7 +2,31 @@
 
 [Rozhodnutí](README.md) · [UX](02-ovladani.md) · [Architektura](03-architektura.md) · [API](05-api.md) · [Sdílení](06-sdileni.md) · [Testování](07-testovani.md)
 
-**Návrh k revizi.** Doporučuji v UI použít štítek **Local**. Jeho význam je „výpočet probíhá na hardwaru tohoto hostitele aplikace“. Prostřednictvím jediného přepínače u poskytovatele se to spolehlivě určit nedá. Jediná Ollama může mít místní model i model volaný v cloudu. V jedné instalaci ComfyUI mohou dvě obrazové šablony potřebovat odlišné zdroje.
+## Co je k dispozici v první verzi
+
+V **Providers → Connection** označuje **Private provider** důvěru uživatele. Platí i pro vzdálená firemní připojení. **Execution location** popisuje provoz na hostiteli aplikace, v jeho místní síti nebo u vzdálené služby. Neznámé umístění ponechte jako **Unknown**. Veřejná služba OpenAI a známé cloudové varianty modelů Ollama vyžadují internet i při nastavené důvěře.
+
+1. Ověřte zvolený model a konkrétní operaci bez přístupu k internetu, včetně všech jejich závislostí. U syntézy řeči ověřte i zvolený hlas.
+2. U přímo spravovaného připojení zvolte umístění, operaci a model. Tlačítkem **Confirm offline test** zaznamenáte vlastní potvrzení. Uložte připojení. Neproběhne další inference. Změní-li se váhy, šablona nebo jiná závislost mimo aplikaci, odstraňte potvrzení a test zopakujte.
+3. V katalogu agentů, chatu nebo workflow zvolte **This host only** nebo **Without internet** a stiskněte **Check availability**. Kontrola pracuje s potvrzenými cíli z oprávněných katalogů. U Ollamy čte `/api/tags` a `/api/show`, u vložené šablony ComfyUI kontroluje uzly a váhy v `/object_info`. Bezpečné čtení metadat neposílá klíče, nepoužívá přesměrování ani proxy a je omezené na loopback, `localhost` a adresy privátních sítí zadané přímo jako IP. U serverů s přihlášením, jinými DNS jmény či chybějícím protokolem pro metadata může stav zůstat neověřený. Samotné přidání připojení ani zobrazení seznamu žádnou kontrolu nevyvolá.
+4. Bez výchozí trasy hostitele se volba **Automatic** omezí na ověřené a aktuálně dostupné cíle. Má-li počítač stále výchozí trasu přes směrovač bez internetu, zvolte **Without internet** ručně. Detekce používá informace systému o síťových adaptérech a jejich změnách. Nekontaktuje veřejné kontrolní servery. Pro izolované spuštění lze na hostiteli nastavit `Inference__OfflineMode=true`.
+
+**Vynucený režim hostitele** (`Inference__OfflineMode=true`) navíc kontroluje požadavky při vstupu do fronty inference i po čekání. Platí také pro uložené volby, konkrétní ID a streamovaný chat. Povoluje jen přímo spravované služby na loopbacku, `localhost` nebo privátní IP s potvrzením pro danou adresu, operaci, model a případný hlas. První volání po restartu může využít uložené potvrzení. Čerstvé zjištění, že Ollama tento model přeposílá, má přednost. Dokud nelze doložit celou cestu, importované služby se v tomto režimu nepoužijí. Samotná detekce chybějící brány i volby v nabídce upravují zobrazení. Úplnou síťovou izolaci včetně proxy, dalších nástrojů a provozu samotného serveru zajišťujte na úrovni infrastruktury.
+
+Kontrola rozlišuje konkrétní model, operaci, případnou variantu, revizi připojení, databázi, síť a uživatelskou relaci. Výsledek úspěšného ověření platí 60 sekund. Neúspěšné ověření platí 15 sekund nebo déle podle `Retry-After`. Po vypršení je třeba dostupnost obnovit. U hlasových služeb lze použít také krátkodobé pozorování skutečně dokončené operace. Samotný úspěch nepřiděluje označení **Private** ani nepotvrzuje provoz bez internetu. Místní výpočet na sdílejícím serveru se u příjemce nepovažuje za výpočet na jeho hostiteli.
+
+Filtr vyžaduje dostupný základní chat agenta a všechny členy zobrazovaného týmu. U Simple Chatů respektuje oprávnění a uložený model. U aktivních workflow s backendem `InProcess` ověřuje známé inferenční uzly. Workflow s neověřitelnou závislostí, např. HTTP požadavkem, dalším workflow nebo neznámým executorem, ze zúžené nabídky vyřazuje. Uložené vazby zůstávají beze změny. Volba nabídky nezajišťuje síťovou izolaci při provádění dalších nástrojů a nemění oprávnění. Podrobnější cílové chování a další rozšíření popisuje návrh níže.
+
+### Opakování ověření
+
+- Běžné testy `InferenceAvailabilityTests` ověřují příslušnost k hostiteli, vazbu na nastavení, vypršení pozorování a reakci na omezení frekvence bez skutečné inference.
+- Pro živé testy nastavte `CANDOITALL_RUN_LIVE_PROVIDER_TESTS=1` a `CANDOITALL_LIVE_OFFLINE_OLLAMA_MODEL` na přesné jméno nainstalovaného modelu s podporou chatu. Test `LiveInferenceAvailabilityTests.OfflineHostConfirmsInstalledModelAndCompletesRealLoopbackChat` používá loopback na portu 11434 nebo adresu z `CANDOITALL_TEST_OLLAMA_ROOT`. Po kontrole metadat odešle krátkou syntetickou zprávu.
+- Na izolovaném hostiteli bez výchozí trasy nastavte navíc `CANDOITALL_TEST_OFFLINE_LAN_OLLAMA_ROOT` na dostupnou privátní IPv4 adresu Ollamy včetně schématu a portu. Spusťte jen `LiveInferenceAvailabilityTests.HostWithoutDefaultRouteCanUseVerifiedLanModel`. Tento případ nepoužívá přepis detekce. Ověřuje dostupnost přes LAN, vyloučení soukromě označeného cloudu a skrytí LAN při volbě **This host only**. Pro zkoušku s `qwen3:4b` běžel klient v kontejneru Docker se sítí `--internal` a jedinou trasou do lokální podsítě. Pevně cílený relay zprostředkoval lokální Ollamu na počítači. Izolace zde platila pro klienta, síť hostitelského počítače se nezměnila.
+- Test `OfflineInferenceBrowserTests` používá vlastní webový host s vynuceným offline režimem, Chromium a samostatnou databázi na [izolovaném testovacím serveru](../../testing.md). Scénář porovnává místní a cloudové vazby ve správě agentů, definicích Simple Chat a workflow.
+
+## Návrh cílového chování
+
+Štítek **Local** znamená „výpočet probíhá na hardwaru tohoto hostitele aplikace“. Prostřednictvím jediného přepínače u poskytovatele se to spolehlivě určit nedá. Jediná Ollama může mít místní model i model volaný v cloudu. V jedné instalaci ComfyUI mohou dvě obrazové šablony potřebovat odlišné zdroje.
 
 ## Čtyři různé otázky
 

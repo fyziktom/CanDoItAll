@@ -37,6 +37,7 @@ internal static class ApiAccessEndpoints {
         }
         var management = api.MapGroup("/access").RequireAuthorization(ApiAuthorizationPolicies.ManageAccess)
             .AddEndpointFilter<ApiAccessExceptionFilter>();
+        management.MapSharedMediaAdministration();
         management.MapGet("/scopes", () => ApiScopeCatalog.All).WithName("GetApiScopeCatalog")
                 .DescribeApi("Read assignable API capabilities", "Read the server-owned catalog, including credential-kind selection limits and sensitive capability markers. Requires the configured administrator session and HTTP management enabled.", "Current server capability catalog.").Produces<IReadOnlyList<ApiScopeDefinition>>().ProducesApiErrors(401, 403);
         management.MapGet("/users", ([Description("Optional account-name or credential-label search text.")] string? search, [Description("Zero-based result offset; defaults to zero.")] int? offset, [Description("Maximum entries to return, from 1 through 100; defaults to 25.")] int? pageSize, ApiUserAdministrationService service, CancellationToken cancellationToken) =>

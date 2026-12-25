@@ -1,3 +1,7 @@
 @using CanDoItAll.AgentFramework.SharedProviders.UI
 
 <SharedProviderSourcesSurface View="this" RegistryHref="@RegistryHref" />
+@if (admitted && mediaDialog is { } media) {
+    <SharedMediaSelectionDialog SourceName="@media.Name" Offers="@media.Offers" Busy="@(isBusy || isLoading)"
+                                Apply="@(choice => ApproveMediaAsync(media, choice))" Close="@(() => CloseMedia(media))" />
+}

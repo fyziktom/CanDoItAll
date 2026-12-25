@@ -20,7 +20,7 @@ public readonly record struct ProviderDispatchSnapshot(int Resources, int Waitin
     long Admitted, long Refused, long CancelledWhileWaiting, long Released);
 
 public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFactory,
-    IProviderDispatchReservations? reservations = null) : IProviderDispatchLaneGate {
+    IProviderDispatchReservations? reservations = null, IInferenceExecutionPolicy? executionPolicy = null) : IProviderDispatchLaneGate {
     internal const int MaximumPending = 64;
     private const int MaximumPendingPerEndpoint = 16;
     private const int RemoteParallelism = 4;
@@ -45,6 +45,7 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
         string? subdriverKind = null, CancellationToken cancellationToken = default) {
         ArgumentNullException.ThrowIfNull(query);
         cancellationToken.ThrowIfCancellationRequested();
+        EnsureAllowed(query, null);
         var shared = reservations?.Resolve(query.Provider.Id);
         if (shared is null) {
             return EnterLocal(query, subdriverKind, null, null, cancellationToken);
@@ -60,16 +61,24 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
 
     public ValueTask<IAsyncDisposable> EnterRuntimeAsync<T>(ProviderRuntimeDispatchContext<T> context, CancellationToken cancellationToken) {
         cancellationToken.ThrowIfCancellationRequested();
+        var variant = context.Payload is ProviderTextToSpeechRequest speech ? speech.VoiceId : null;
+        EnsureAllowed(context.Query, variant);
         var shared = reservations?.Resolve(context.Query.Provider.Id);
         if (shared is null) {
-            return EnterLocal(context.Query, null, null, null, cancellationToken);
+            return EnterLocal(context.Query, null, null, null, cancellationToken, variant);
         }
         var lease = ProviderSharedDispatchLease.Prepare(reservations!, shared, context);
-        return lease.AcquireAsync(EnterLocal(context.Query, null, shared, lease.AccountId, cancellationToken), cancellationToken);
+        return lease.AcquireAsync(EnterLocal(context.Query, null, shared, lease.AccountId, cancellationToken, variant), cancellationToken);
+    }
+
+    private void EnsureAllowed(ProviderDispatchQuery query, string? variant) {
+        if (executionPolicy?.Allows(query.Provider, query.Operation, query.Model, variant) == false) {
+            throw new InvalidOperationException($"Offline mode requires a verified local or LAN target for {query.Operation} on provider {query.Provider.Id:D}.");
+        }
     }
 
     private ValueTask<IAsyncDisposable> EnterLocal(ProviderDispatchQuery query, string? subdriverKind,
-        ProviderSharedResource? shared, Guid? account, CancellationToken cancellationToken) {
+        ProviderSharedResource? shared, Guid? account, CancellationToken cancellationToken, string? variant = null) {
         var limits = providerFactory.GetDispatchLimits(query);
         var endpoint = shared is null ? Endpoint.For(query.Provider) : new Endpoint(shared.Id.ToString("N"), 0, false);
         var key = ProviderDispatchKey.FromQuery(query, subdriverKind ?? query.Capability.ToString());
@@ -97,13 +106,20 @@ public sealed class ProviderDispatchLaneGate(IAgentProviderFactory providerFacto
             Schedule(resource);
             return ticket.Granted.Task.IsCompletedSuccessfully
                 ? ValueTask.FromResult<IAsyncDisposable>(ticket)
-                : AwaitGrantAsync(ticket, cancellationToken);
+                : AwaitGrantAsync(ticket, query, variant, cancellationToken);
         }
     }
 
-    private static async ValueTask<IAsyncDisposable> AwaitGrantAsync(Ticket ticket, CancellationToken token) {
+    private async ValueTask<IAsyncDisposable> AwaitGrantAsync(Ticket ticket, ProviderDispatchQuery query, string? variant, CancellationToken token) {
         using var registration = token.UnsafeRegister(static (state, ct) => ((Ticket)state!).Cancel(ct), ticket);
-        return await ticket.Granted.Task.ConfigureAwait(false);
+        var lease = await ticket.Granted.Task.ConfigureAwait(false);
+        try {
+            EnsureAllowed(query, variant);
+            return lease;
+        } catch {
+            await lease.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     private void Release(Ticket ticket, CancellationToken? cancellation = null) {

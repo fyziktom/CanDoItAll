@@ -25,6 +25,8 @@ public sealed class SharedProviderImport : IHasConcurrencyToken
 
     public string RemoteCatalogSnapshotJson { get; set; } = string.Empty;
 
+    public string? V2ConfigurationJson { get; set; }
+
     public SharedProviderSelectionState SelectionState { get; set; }
 
     public SharedProviderAvailabilityState AvailabilityState { get; set; }

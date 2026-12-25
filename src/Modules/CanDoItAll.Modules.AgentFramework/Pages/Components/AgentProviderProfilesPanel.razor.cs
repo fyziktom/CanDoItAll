@@ -64,7 +64,7 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     public ProviderProfilesLoadState CatalogLoadState => session.CatalogLoadState;
     public bool CanEdit => admitted && session.CanEdit;
     public bool SourceManaged => session.IsSourceManaged;
-    public bool IsBusy => operations.IsBusy;
+    public bool IsBusy => readingImpact || operations.IsBusy;
     public bool WritesBlocked => operations.WritesBlocked;
     public bool HasPendingReconciliation => operations.HasPendingReconciliation;
     public bool IsWriteUnconfirmed => operations.IsWriteUnconfirmed;
@@ -145,6 +145,7 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     }
 
     private void RetireAccess() {
+        CloseImpact();
         if (disposed) {
             return;
         }
@@ -231,7 +232,9 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
         await RenderCurrentAsync();
     }
 
-    public async Task ExecuteAsync(ProviderEditorIntent intent) {
+    public Task ExecuteAsync(ProviderEditorIntent intent) => ExecuteCoreAsync(intent, null);
+
+    private async Task ExecuteCoreAsync(ProviderEditorIntent intent, ProviderEditorSubmission? reviewed) {
         if (!admitted || opening is null || !IsCurrent(intent.Target) || intent.Target.ProviderId != State.ProviderId) {
             return;
         }
@@ -261,10 +264,19 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
             await RenderCurrentAsync();
             return;
         }
+        if (readingImpact || intent.Action == ProviderEditorAction.Save && reviewed is null && await ReviewBeforeSaveAsync(intent)) {
+            await RenderCurrentAsync();
+            return;
+        }
+        if (opening is null || !IsCurrent(intent.Target)) {
+            return;
+        }
         ProviderEditorFeedback? feedback;
         try {
             var approvedOpening = opening;
             feedback = await approvedOpening.WriteAsync(() => intent.Action switch {
+                ProviderEditorAction.Save when reviewed?.HasLaterEdits(session.Draft) == true =>
+                    Task.FromResult<ProviderEditorFeedback?>(new(ProviderFeedbackKind.Warning, "Review expired", "The draft changed. Check it again before saving.")),
                 ProviderEditorAction.Save => operations.SaveAsync(),
                 ProviderEditorAction.Delete => operations.DeleteAsync(),
                 ProviderEditorAction.Health => operations.CheckHealthAsync(),
@@ -346,6 +358,7 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
         if (watch is not null) {
             await watch;
         }
+        CloseImpact();
         monitoring.Dispose();
         session?.Dispose();
         if (opening is not null) {

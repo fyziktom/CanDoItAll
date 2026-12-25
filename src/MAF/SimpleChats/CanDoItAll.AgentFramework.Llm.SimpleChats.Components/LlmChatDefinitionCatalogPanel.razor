@@ -6,6 +6,9 @@
 @inject ILogger<LlmChatDefinitionCatalogSession> Logger
 @implements IAsyncDisposable
 
+@if (session.Presentation.CanRead) {
+    <InferenceCatalogFilterBar Changed="session.ReloadAsync" Loading="@session.Presentation.IsBusy" />
+}
 <LlmChatDefinitionCatalogSurface Presentation="session.Presentation" Limits="LlmChatDefinitionCatalogSession.Limits"
                                  SelectedDefinitionId="selectedDefinitionId" OnIntent="DispatchAsync"
                                  ImportAction="@(ImportDefinitions?.Invoke(new(OpenImportedAsync, session.ReloadAsync)))">

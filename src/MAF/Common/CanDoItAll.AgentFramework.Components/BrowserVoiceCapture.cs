@@ -25,7 +25,7 @@ public sealed class BrowserVoiceCapture : IDisposable {
         token.ThrowIfCancellationRequested();
         if (!owns() || !expected.CanUseVoiceMode || current is null || current.UpdatedAtUtc != selected.UpdatedAtUtc ||
             AgentVoiceAccessMetadata.Read(current.ConfigurationJson) is not { CanUseVoiceMode: true } access ||
-            access.PreferredVoiceId != expected.PreferredVoiceId) {
+            !access.Matches(expected)) {
             throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice access changed.");
         }
     }
@@ -33,7 +33,7 @@ public sealed class BrowserVoiceCapture : IDisposable {
     public async Task<bool> StartAsync(IJSRuntime js, string owner, IAgentVoiceService voice,
         IAgentLiveTranscriptionService? live, Func<CancellationToken, ValueTask> verify,
         CancellationToken lifetime, HistoryCaller? caller = null, AgentVoiceSettings? preview = null, ProviderRuntimeKey? previewKey = null,
-        Action<string>? partial = null) {
+        Action<string>? partial = null, AgentVoiceAccessSettings? access = null, Guid? chatProviderId = null) {
         if (active is not null) {
             throw new InvalidOperationException("The microphone is already active.");
         }
@@ -42,7 +42,13 @@ public sealed class BrowserVoiceCapture : IDisposable {
         try {
             var token = capture.Token;
             await verify(token);
-            var settings = preview ?? await voice.GetSettingsAsync(token);
+            var target = preview is null
+                ? await voice.PrepareMicrophoneAsync(access, chatProviderId, token)
+                : new AgentMicrophoneTarget(preview, previewKey, string.Empty);
+            var settings = target.Settings;
+            capture.Target = target;
+            capture.IsPreview = preview is not null;
+            await verify(token);
             token.ThrowIfCancellationRequested();
             capture.Revision = settings.UpdatedAtUtc;
             if (settings.MicrophoneMode != AgentVoiceMicrophoneMode.Live) {
@@ -53,13 +59,14 @@ public sealed class BrowserVoiceCapture : IDisposable {
                 throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, "Live transcription is unavailable.");
             }
             if (preview is null && !await js.InvokeAsync<bool>("confirm", token,
-                "Stream microphone audio now to OpenAI (api.openai.com) for live transcription? The final transcript may be sent to the selected agent. Provider charges may apply.")) {
+                $"Stream microphone audio now to OpenAI (api.openai.com) for live transcription via {target.ProviderName} · {settings.LiveSpeechToText.Model}? The final transcript may be sent to the selected agent. Provider charges may apply.")) {
                 throw new OperationCanceledException("Live microphone declined.");
             }
             await verify(token);
             var source = new LiveAudioSource();
             capture.Source = DotNetObjectReference.Create(source);
-            var transcription = live.TranscribeAsync(source.ReadAsync(token), verify, caller, preview, token, previewKey, partial);
+            var transcription = live.TranscribeAsync(source.ReadAsync(token), verify, caller,
+                target.Key is null ? preview : target.Settings, token, target.Key, partial);
             capture.Transcription = transcription;
             var started = await Task.WhenAny(source.Ready, transcription).WaitAsync(token);
             if (started == transcription) {
@@ -85,21 +92,32 @@ public sealed class BrowserVoiceCapture : IDisposable {
         active = null;
         try {
             using (capture) {
+                var target = capture.Target ?? throw new InvalidOperationException("No microphone target was selected.");
+                if (capture.IsPreview != (preview is not null) || capture.IsPreview && previewKey != target.Key) {
+                    throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "The selected voice preview changed.");
+                }
                 if (capture.Transcription is { } live) {
                     await js.InvokeVoidAsync(VoiceJs + "stopLiveForOwner", token, owner);
                     capture.Source!.Value.Complete();
                     var final = await live.WaitAsync(token);
                     await verify(token);
-                    return final;
+                    return final with { RequiresReview = target.RequiresReview };
                 }
                 var recording = await js.InvokeAsync<BrowserVoiceRecording>(VoiceJs + "stopRecordingForOwner", token, owner);
                 await verify(token);
                 if (preview is null && capture.Revision != (await voice.GetSettingsAsync(token)).UpdatedAtUtc) {
                     throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice configuration changed during recording.");
                 }
-                var result = await recording.TranscribeAsync(voice, verify, token, caller, preview, previewKey);
-                await verify(token);
-                return result;
+                async ValueTask VerifyRecordingAsync(CancellationToken ct) {
+                    await verify(ct);
+                    if (!capture.IsPreview && capture.Revision != (await voice.GetSettingsAsync(ct)).UpdatedAtUtc) {
+                        throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice configuration changed during recording.");
+                    }
+                }
+                var result = await recording.TranscribeAsync(voice, VerifyRecordingAsync, token, caller,
+                    target.Key is null ? preview : target.Settings, target.Key);
+                await VerifyRecordingAsync(token);
+                return result with { RequiresReview = target.RequiresReview };
             }
         } catch (JSDisconnectedException error) {
             throw new OperationCanceledException("The microphone disconnected.", error, token);
@@ -122,6 +140,8 @@ public sealed class BrowserVoiceCapture : IDisposable {
         private readonly CancellationTokenSource cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
         public string Owner { get; } = owner;
         public DateTimeOffset? Revision { get; set; }
+        public AgentMicrophoneTarget? Target { get; set; }
+        public bool IsPreview { get; set; }
         public CancellationToken Token => cancellation.Token;
         public DotNetObjectReference<LiveAudioSource>? Source { get; set; }
         public Task<AgentVoiceTranscriptionResult>? Transcription { get; set; }

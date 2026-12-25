@@ -12,7 +12,7 @@ relax the publication protocol.
 
 ## Shared workspace hosting
 
-On a host running in Shared mode, set `WebHost__Collaboration__EnableSharedProviderApi=true` and restart to serve the five routes below. Keep API authorization enabled. Use HTTPS and bearer credentials with the explicit scopes in the table. Browser sign-in and a generic API token alone do not suffice. Disabling this option on restart closes the routes while preserving publications and recorded usage. The option has no effect on Personal mode. To reconcile local usage during a reviewed transfer, use the destination workspace as the publisher.
+On a host running in Shared mode, set `WebHost__Collaboration__EnableSharedProviderApi=true` and restart to serve the catalog and invocation routes below. Keep API authorization enabled. Use HTTPS and bearer credentials with the explicit scopes in the tables. Browser sign-in and a generic API token alone do not suffice. Disabling this option on restart closes the routes while preserving publications and recorded usage. The option has no effect on Personal mode. To reconcile local usage during a reviewed transfer, use the destination workspace as the publisher.
 
 ## Configure and operate
 
@@ -30,7 +30,75 @@ model from a provider already imported from the same connection and publisher. T
 import dialog also offers compatible local substitutes and lets users confirm choices
 for a batch. See [importing shared definitions](architecture/remote-instance-connections.md#operator-steps).
 
-## HTTP surface
+## Version two media and decision assignments
+
+Version two adds HTTP transcription, speech synthesis, image generation, image editing and text decisions. Chat and vision use the version one relay. Realtime transcription and synthesis have separate grants from file transcription and ordinary speech synthesis. A version two grant never enables version one publication. If you already published a provider through version one, unpublish that route separately before relying on per-machine isolation.
+
+1. On the publisher, enable the intended models and voices on a local provider. A dedicated Voice HTTP profile can provide just one direction. Do not publish imported providers.
+2. Issue a managed machine credential with `api.shared-providers.catalog.read` and `api.shared-providers.v2.invoke`. Keep its registry ID for assignment. The secret itself belongs in the consumer's secret store. A read-only credential can see only its assigned offers and cannot run inference.
+3. In an authenticated administrator session with HTTP access management enabled, read `GET /api/access/shared-providers/{providerId}/media`. Replace the complete selection with `PUT` to the same address using the returned provider and publication revisions. Review existing assignments before adding or removing a machine. `acceptLegacySharing` must be true if the provider still has an independent version one publication. An empty `grants` array removes all media assignments.
+4. On the consumer, add the publisher connection in **Settings → Remote instances**, test the connection, then open **Shared services** for that source. Check the service models and voices and apply the selection. When selecting several services, pick the primary service. Reopen this dialog to review a changed revision. New services require explicit approval.
+5. In the imported profile, choose whether to follow the publisher's trust classification or override it locally. An override is bound to the exact source, credential and remote identity. Private means trusted for your data. It does not establish local execution or offline availability.
+
+An example assignment for a connection that only needs transcription follows. Substitute the current IDs, revisions and exact enabled model.
+
+```json
+{
+  "providerRevision": "aa29036e-7723-408e-8b90-3c31477b4cdd",
+  "publicationRevision": null,
+  "acceptLegacySharing": false,
+  "grants": [{
+    "credentialId": "d5d369f7-bcc9-41ee-bf81-28f906bcc9ac",
+    "services": [{
+      "operation": "TranscribeSpeech",
+      "models": ["Systran/faster-whisper-small"],
+      "defaultModel": "Systran/faster-whisper-small",
+      "voices": []
+    }]
+  }]
+}
+```
+
+The other operation names are `SynthesizeSpeech`, `TranscribeRealtimeSpeech`, `SynthesizeRealtimeSpeech`, `GenerateImage`, `EditImage` and `Decide`. Include an explicit list of permitted voices for synthesis. For programmatic import, a consumer administrator can read `GET /api/access/shared-sources/{sourceId}/media` and `PUT` the reviewed subset to the same route. Send `sourceRevision`, `importRevision` (null on creation), `publicationId`, `revision`, `defaultModel` and `enabled`. Use opaque catalog IDs for both the defaults and model lists on this side. Empty `enabled` revokes the local approval. Existing agent and workflow choices retain their provider IDs.
+
+| Method | Path | Required exact machine scope |
+| --- | --- | --- |
+| GET | `/api/shared-providers/v2/catalog` | `api.shared-providers.catalog.read` |
+| HEAD, POST | `/api/shared-providers/v2/audio/transcriptions` | `api.shared-providers.v2.invoke` |
+| HEAD, POST | `/api/shared-providers/v2/audio/speech` | `api.shared-providers.v2.invoke` |
+| HEAD, POST | `/api/shared-providers/v2/audio/realtime-speech` | `api.shared-providers.v2.invoke` |
+| HEAD | `/api/shared-providers/v2/audio/realtime-transcriptions` | `api.shared-providers.v2.invoke` |
+| POST | `/api/shared-providers/v2/audio/realtime-transcriptions/sessions` | `api.shared-providers.v2.invoke` |
+| POST | `/api/shared-providers/v2/audio/realtime-transcriptions/sessions/{sessionId}/audio` | `api.shared-providers.v2.invoke` |
+| HEAD, POST | `/api/shared-providers/v2/images/generations` | `api.shared-providers.v2.invoke` |
+| HEAD, POST | `/api/shared-providers/v2/images/edits` | `api.shared-providers.v2.invoke` |
+| HEAD, POST | `/api/shared-providers/v2/decisions` | `api.shared-providers.v2.invoke` |
+
+Send `CanDoItAll-Shared-Model` and `CanDoItAll-Shared-Revision` from the assigned catalog. First check for HTTP 204 using HEAD without any payload. For file transcription, speech and images, POST the compatible media payload with the same opaque `model`. The publisher checks the assignment again. Review HTTP 409 before any further action. Never automatically repeat a paid request after an uncertain result. HTTP 429 during catalog synchronization retains the previous import state and records the rate limit.
+
+Live transcription uses a bounded upload. Reserve a session with an empty POST to `/sessions`. Within 30 seconds, post `application/octet-stream` to `/sessions/{sessionId}/audio` on the same publisher, carrying the same machine credential, public model and revision headers. Supply 100 ms to 120 seconds of raw 24 kHz mono signed 16-bit little-endian PCM. The optional `CanDoItAll-Voice-Language` header identifies the language. A session accepts one upload attempt and returns a final transcript. Only the publisher opens the upstream Realtime connection. Interrupted sessions can incur provider charges.
+
+### Text decisions
+
+The publisher must enable exactly one native decision protocol for each assigned model. Use an empty `voices` array for `Decide`. The consumer approves the opaque model and its `decisionProtocol`. This grant enables text decisions only. It cannot authorize chat, structured chat, attachments or republication. Even a trusted publisher on the LAN requires consent to send the input externally.
+
+On the consumer, call `POST /api/decisions` with the imported provider ID, model and protocol, set `allowExternal` to true and grant both `api.llm-chats.execute` and `api.providers.invoke` to the caller. The consumer uses its own machine credential for the publisher. The caller never receives this credential.
+
+For a direct machine integration with the publisher, perform HEAD as above and POST JSON to `/api/shared-providers/v2/decisions` with both shared headers. Replace the model with the opaque catalog value and use the published protocol (0 for Ollama, 1 for OpenAI).
+
+```json
+{
+  "requestId": "1bef1616-7d48-469c-b9de-59d06b36bbb4",
+  "model": "<opaque model from the assigned catalog>",
+  "protocol": 0,
+  "input": "The package arrived yesterday.",
+  "questions": [{ "id": "received", "text": "Has the package arrived?" }]
+}
+```
+
+Generate a fresh UUID for each intent. Reusing the same UUID with the same credential returns HTTP 409 without running inference again. The request limit is 1 MiB, with up to 32,768 input characters, 64 questions and 4,096 optional instruction characters in `instructions`. The entire inspected text must fit in 65,536 characters. The response includes the request ID, opaque model, answers in question order and token usage. Both relay and decision policies apply at the publisher. If the assignment changes, review and approve the offer again.
+
+## Version one HTTP surface
 
 | Method | Path | Required scope |
 | --- | --- | --- |
@@ -40,13 +108,15 @@ for a batch. See [importing shared definitions](architecture/remote-instance-con
 | POST | `/api/shared-providers/openai/v1/responses` | `api.shared-providers.invoke` |
 | POST | `/api/shared-providers/openai/v1/images/generations` | `api.shared-providers.invoke` |
 
-Use `/api/shared-providers/openai/v1` as an OpenAI-compatible client endpoint. The catalog and model listing do not grant invocation authority. Source/import/publication administration and request-history services do not add remote administration or history HTTP routes.
+Use `/api/shared-providers/openai/v1` as an OpenAI-compatible client endpoint. The catalog and model listing do not grant invocation authority.
 
 The native catalog includes versioned publication identities, revisions, availability, supported operations, model thinking capabilities and public pricing. ETags permit conditional retrieval. Internal profile IDs, upstream credentials, private endpoint addresses and raw diagnostics are not public catalog fields.
 
 The OpenAI compatibility surface is a bounded subset. Chat accepts supported messages, function tools, structured output, sampling/token controls, `reasoning_effort`, and `stream_options.include_usage`. Responses is stateless: use `store:false` and `background:false`; supported input items, function tools and reasoning controls are validated against the publication. Stored-response continuation and arbitrary provider-specific fields are not supported. Image generation returns bounded base64 data, not remote image URLs. Consult the target host's [OpenAPI document](api-control-plane.md), since advertised capabilities and per-provider limits can be narrower.
 
 ## Prompt firewall on a shared inference endpoint
+
+For version two, `ProviderRelay` covers the publisher and `ProviderTest` covers direct inference requests on the consumer. Audio recordings and image uploads count as attachments. The guard checks transcription text before returning it. Synthesis also applies the existing `SpeechSynthesis` policy.
 
 On the **publisher**, open **Settings → Prompt firewall** and publish an enabled
 rule for `ProviderRelay`. Use `Observe` to measure results or `Enforce` to stop

@@ -29,16 +29,18 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
         var phase = Phase.Preparation;
         var delivery = DecisionDelivery.NotSent;
         try {
-            var provider = await RequiredProfileAsync(request, token).ConfigureAwait(false);
+            var provider = await RequiredProfileAsync(request, delivery, token).ConfigureAwait(false);
             var history = (request.History ?? HistoryInvocationContext.Create(request.Workload, request.Caller,
                 correlationId: request.OperationId.ToString("N"))) with { CurrentTurn = null };
             async ValueTask ValidateAsync(CancellationToken ct, bool probe) {
                 phase = Phase.Revalidation;
                 await VerifyAsync(probe ? request.AuthorizeProbeAsync ?? request.RevalidateAsync : request.RevalidateAsync, ct);
-                var current = await RequiredProfileAsync(request, ct).ConfigureAwait(false);
+                var current = await RequiredProfileAsync(request, delivery, ct).ConfigureAwait(false);
                 if (current.Kind != provider.Kind || current.BaseUrl != provider.BaseUrl || current.Transport != provider.Transport ||
-                    current.ConfigurationJson != provider.ConfigurationJson || current.ApiKeyEnvironmentVariable != provider.ApiKeyEnvironmentVariable) {
-                    throw new DecisionInvocationException(DecisionFailureKind.Unsupported, DecisionDelivery.NotSent);
+                    current.ConfigurationJson != provider.ConfigurationJson || current.ApiKeyEnvironmentVariable != provider.ApiKeyEnvironmentVariable ||
+                    current.SharedMedia?.Revision != provider.SharedMedia?.Revision ||
+                    current.CredentialBinding != provider.CredentialBinding || current.NetworkAccessPolicy != provider.NetworkAccessPolicy) {
+                    throw new DecisionInvocationException(DecisionFailureKind.Unsupported, delivery);
                 }
                 await VerifyAsync(request.ConfirmPolicyAsync, ct);
                 ct.ThrowIfCancellationRequested();
@@ -96,12 +98,12 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
         }
     }
 
-    private async Task<ProviderProfile> RequiredProfileAsync(DecisionRequest request, CancellationToken token) {
+    private async Task<ProviderProfile> RequiredProfileAsync(DecisionRequest request, DecisionDelivery delivery, CancellationToken token) {
         var profile = await source.GetProviderAsync(request.Target.ProviderProfileId, token).ConfigureAwait(false);
         if (profile is null || DecisionModelPolicy.Resolve(profile, request.Target) is not { } binding ||
             request.ExpectedBinding is not null && request.ExpectedBinding != binding ||
             request.RequireLocal && !binding.LocalOnly || request.Attachments is { Count: > 0 } && !binding.SupportsImages) {
-            throw new DecisionInvocationException(DecisionFailureKind.Unsupported, DecisionDelivery.NotSent);
+            throw new DecisionInvocationException(DecisionFailureKind.Unsupported, delivery);
         }
         return profile;
     }
@@ -126,7 +128,7 @@ public sealed class ProviderBackedDecisionInvocationAdapter(IProviderRuntimeProf
             var payload = new ProviderDecisionRequest(provider, target, request.Input, request.Questions, request.Instructions,
                 (request.Attachments ?? []).Select(a => new ProviderChatAttachment(a.Name, a.ContentType, a.Bytes.ToArray())).ToArray(),
                 history, request.RevalidateAsync) {
-                AuthorizeProbeAsync = request.AuthorizeProbeAsync, ResponseReceived = responseReceived
+                OperationId = request.OperationId, AuthorizeProbeAsync = request.AuthorizeProbeAsync, ResponseReceived = responseReceived
             };
             result = await handle.DispatchAsync(new ProviderRuntimeDispatchRequest<ProviderDecisionRequest>(query, payload, request.OperationId),
                 (context, ct) => {

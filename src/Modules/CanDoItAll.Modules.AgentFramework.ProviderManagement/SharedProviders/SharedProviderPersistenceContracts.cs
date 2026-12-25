@@ -45,6 +45,7 @@ public sealed record SharedProviderPublicationWriteResult(
     Guid ConcurrencyToken) {
     public SharedProviderChange? Change { get; init; }
     public SharedProviderPublicationAcceptance? Acceptance { get; init; }
+    public bool HasMediaGrants { get; init; }
 }
 
 public sealed record SharedProviderPublicationAcceptance(Guid ProviderConcurrencyToken, SharedProviderPublicationEligibility Eligibility);
@@ -54,13 +55,16 @@ public enum SharedProviderSourceFailureKind
     Connectivity,
     Authorization,
     IncompatibleContract,
-    IdentityMismatch
+    IdentityMismatch,
+    RateLimited
 }
 
 public sealed record SharedProviderSourceFailure(
     SharedProviderSourceFailureKind Kind,
     int? StatusCode,
-    string SanitizedMessage);
+    string SanitizedMessage) {
+    public TimeSpan? RetryAfter { get; init; }
+}
 
 public enum SharedProviderSelectionMode
 {

@@ -143,6 +143,7 @@ public sealed class SharedProviderPublicationApplicationService(
             publication.PublicId,
             publication.IsPublished,
             publication.ConcurrencyToken) {
-                Acceptance = new(profile.ConcurrencyToken, eligibility)
+                Acceptance = new(profile.ConcurrencyToken, eligibility),
+                HasMediaGrants = publication.V2ConfigurationJson != null
             };
 }

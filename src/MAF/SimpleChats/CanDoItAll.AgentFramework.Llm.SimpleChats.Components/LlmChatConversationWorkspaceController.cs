@@ -88,6 +88,16 @@ internal sealed class LlmChatConversationWorkspaceController(
     public Task<bool> RefreshConversationsAsync(CancellationToken cancellationToken)
         => LoadConversationsAsync(false, cancellationToken);
 
+    public async Task RefreshAvailabilityAsync() {
+        if (disposed || !Authorization.CanRead) {
+            return;
+        }
+        if (Authorization.CanManage) {
+            await LoadDefinitionsAsync(false, CancellationToken.None);
+        }
+        await RefreshConversationsAsync(CancellationToken.None);
+    }
+
     public bool CanCancel =>
         Authorization.CanExecute &&
         ActiveOperation?.CanCancel == true;

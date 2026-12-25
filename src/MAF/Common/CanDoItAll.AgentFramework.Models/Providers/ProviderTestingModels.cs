@@ -48,6 +48,9 @@ public sealed record ProviderTestChatRequest(
     public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
 
     [JsonIgnore]
+    public ProviderConfigurationFingerprint? AuthorizedConfiguration { get; init; }
+
+    [JsonIgnore]
     public string EffectiveSystemPrompt => string.IsNullOrWhiteSpace(SystemPrompt)
         ? "You are validating a provider profile. Reply clearly and directly to the user's request."
         : SystemPrompt.Trim();

@@ -49,6 +49,10 @@ public sealed record ProviderChatCompletionRequest(
     [JsonIgnore] internal ProviderSharedDispatchLease? SharedLease { get; init; }
     [JsonIgnore] internal Action<HistoryUsage>? ConfirmUsage { get; init; }
     [JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
+    internal void EnsureOperationAllowed() =>
+        InferenceServices.EnsureAllowed(Provider, Attachments is { Count: > 0 }
+            ? AgentProviderOperationKind.AnalyzeImage : AgentProviderOperationKind.CompleteChat, Model);
+
     [JsonIgnore] public bool RequireCompleteResponse { get; init; }
     [JsonIgnore] public int? MaxOutputTokens { get; init; }
 }

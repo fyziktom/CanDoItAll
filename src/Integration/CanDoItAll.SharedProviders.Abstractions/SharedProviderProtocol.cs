@@ -17,6 +17,7 @@ public static class SharedProviderHeaders
 public static class SharedProviderRoutes
 {
     public const string Catalog = "/api/shared-providers/v1/catalog";
+    public const string ServicesCatalog = "/api/shared-providers/v2/catalog";
     public const string OpenAiBase = "/api/shared-providers/openai/v1";
     public const string Models = $"{OpenAiBase}/models";
     public const string Responses = $"{OpenAiBase}/responses";

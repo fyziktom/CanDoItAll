@@ -96,6 +96,8 @@ public static class ProviderManagementServiceCollectionExtensions
         services.TryAddSingleton<SharedProviderCatalogCache>();
         services.TryAddScoped<SharedProviderProfileOwnershipQuery>();
         services.TryAddScoped<SharedProviderCatalogQueryService>();
+        services.TryAddScoped<SharedMediaPublisher>();
+        services.TryAddScoped<SharedMediaConsumer>();
         services.TryAddScoped<ISharedProviderCatalogQueryService>(serviceProvider =>
             serviceProvider.GetRequiredService<SharedProviderCatalogQueryService>());
         services.TryAddScoped<ISharedProviderRoutingResolver>(serviceProvider =>

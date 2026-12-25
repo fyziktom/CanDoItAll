@@ -43,6 +43,8 @@ public sealed record ChatWorkspacePresentation {
     public bool HasPromptFilePicker { get; init; }
     public bool CanAttachRunArtifacts { get; init; }
     public bool CanUseVoiceMode { get; init; }
+    public bool CanUseMicrophone { get; init; } = true;
+    public bool CanUseSpeech { get; init; } = true;
     public bool IsVoiceModeEnabled { get; init; }
     public bool IsVoiceRecording { get; init; }
     public bool IsVoiceTranscribing { get; init; }

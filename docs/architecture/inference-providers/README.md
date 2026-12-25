@@ -1,8 +1,8 @@
 # Jedno připojení pro více druhů inference
 
-**Třetí revize k rozhodnutí · 24. 12. 2026 · větev `feature/unified-inference-providers` z `development` na `8da0b798c`**
+**[Nastavení služeb, postup aktualizace a ověření](10-implementace.md)**
 
-Zatím jde o návrh. [Dnešní hlas a průvodce aktualizací](../provider-model-lifecycle/07-overeni.md) zůstávají beze změny. Český přepis a přehrání prošly i ruční zkouškou. Zkouška jednoho agenta ale neprověřila souběh dvou různých poskytovatelů ani sdílení hlasu mezi instancemi.
+Následující kapitoly zachycují návrh z 24. 12. 2026 nad revizí `8da0b798c` a jeho cílový rozsah. Skutečné chování, omezení a postup pro stávající instalace shrnuje [kapitola 10](10-implementace.md). Navazuje na [původní hlasové funkce a průvodce aktualizací](../provider-model-lifecycle/07-overeni.md).
 
 ## Rozhodnutí v kostce
 
@@ -77,7 +77,7 @@ Diagram ukazuje postup výběru. U importu drží skutečný klíč zdrojová in
 | Přidat více příznaků k dosavadnímu účelu profilu | Chybí rozlišení schopností jednotlivých modelů, omezení publikace a konkrétního přidělení. |
 | **Připojení s povolenými službami a výběrem podle operace** | Jeden vlastník klíče a důvěry, přesná oprávnění po službách a stejný výběr v UI i API. Vyžaduje postupný převod dnešních vazeb a verzování sdílení. |
 
-## Rozhodnutí před implementací
+## Původní rozhodnutí o rozsahu
 
 | Otázka | Doporučení |
 |---|---|
@@ -90,4 +90,4 @@ Diagram ukazuje postup výběru. U importu drží skutečný klíč zdrojová in
 | Co udělat se současnými účty? | Zachovat identity, klíče, omezení a platné vazby. Neslučovat podle URL ani automaticky nezapínat omezený režim. |
 | Kdy je hotovo? | Po sjednocení přímých i sdílených služeb, API a stávajících spotřebitelů včetně skutečných zkoušek. Dva fungující hlasoví agenti jsou průběžný milník. |
 
-**Rozsah pro schválení.** Počítám s přepisem a syntézou přes HTTP i Realtime, chatem, rozhodováním, analýzou, tvorbou a úpravou obrázků včetně oprávněného sdílení. Nové kroky pro zpracování zvukových souborů ve workflow navrhuji jako samostatnou část. Video je výslovně mimo současnou implementaci. Při návrhu smluv počítat s dlouhotrvajícími úlohami, jejich zrušením a vyzvednutím artefaktů. Realizace čeká na revizi tohoto návrhu.
+**Rozsah návrhu.** Počítám s přepisem a syntézou přes HTTP i Realtime, chatem, rozhodováním, analýzou, tvorbou a úpravou obrázků včetně oprávněného sdílení. Nové kroky pro zpracování zvukových souborů ve workflow navrhuji jako samostatnou část. Video je výslovně mimo současnou implementaci. Při návrhu smluv počítat s dlouhotrvajícími úlohami, jejich zrušením a vyzvednutím artefaktů.

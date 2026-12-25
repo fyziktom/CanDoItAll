@@ -1,4 +1,5 @@
 using CanDoItAll.Modules.AgentFramework.ProviderManagement;
+using CanDoItAll.SharedProviders.Abstractions;
 
 namespace CanDoItAll.Modules.AgentFramework;
 
@@ -7,7 +8,8 @@ public enum SharedProviderTargetVerificationDisposition { CurrentMatchesIntent, 
 
 public abstract record SharedProviderTargetPostcondition {
     public sealed record Publication(bool IsPublished) : SharedProviderTargetPostcondition;
-    public sealed record ImportedSettings(Guid ImportId, Guid ProviderId, string LocalAlias, bool IsEnabled) : SharedProviderTargetPostcondition;
+    public sealed record ImportedSettings(Guid ImportId, Guid ProviderId, string LocalAlias, bool IsEnabled,
+        SharedProviderTrust Trust = SharedProviderTrust.Inherit) : SharedProviderTargetPostcondition;
     public sealed record Retirement(Guid ImportId, Guid ProviderId) : SharedProviderTargetPostcondition;
 }
 
@@ -25,7 +27,7 @@ public static class SharedProviderTargetVerification {
         SharedProviderTargetMutationKind.ImportedSettings when request is not null &&
             before.Import?.ImportId == request.ImportId && before.ProviderProfileId == request.ProviderProfileId =>
             new SharedProviderTargetPostcondition.ImportedSettings(request.ImportId, request.ProviderProfileId,
-                SharedProviderLocalAliasPolicy.Normalize(request.LocalAlias), request.IsEnabled),
+                SharedProviderLocalAliasPolicy.Normalize(request.LocalAlias), request.IsEnabled, request.Trust ?? before.Import.Trust),
         SharedProviderTargetMutationKind.Retirement when before.Import is { } import =>
             new SharedProviderTargetPostcondition.Retirement(import.ImportId, import.ProviderProfileId),
         _ => throw new ArgumentException("The sharing attempt requires the exact current target and intended settings.", nameof(request))
@@ -63,11 +65,13 @@ public static class SharedProviderTargetVerification {
         var sameBefore = importState.ImportConcurrencyToken == oldImport.ImportConcurrencyToken &&
             importState.ProviderConcurrencyToken == oldImport.ProviderConcurrencyToken &&
             importState.LocalAlias == oldImport.LocalAlias && importState.IsEnabled == oldImport.IsEnabled &&
+            importState.Trust == oldImport.Trust && importState.TrustNeedsReview == oldImport.TrustNeedsReview &&
             importState.SelectionState == oldImport.SelectionState;
         var desired = attempt.Intended switch {
             SharedProviderTargetPostcondition.ImportedSettings settings =>
                 settings.ImportId == importState.ImportId && settings.ProviderId == importState.ProviderProfileId &&
                 settings.LocalAlias == importState.LocalAlias && settings.IsEnabled == importState.IsEnabled &&
+                settings.Trust == importState.Trust && !importState.TrustNeedsReview &&
                 importState.SelectionState == oldImport.SelectionState,
             SharedProviderTargetPostcondition.Retirement retirement =>
                 retirement.ImportId == importState.ImportId && retirement.ProviderId == importState.ProviderProfileId &&

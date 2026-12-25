@@ -83,6 +83,8 @@ public sealed class AgentEditorCoreRoundTripTests : AgentMemorySettingsPanelTest
         cut.Find("[data-testid='agents-catalog-image-generation-project-assets']").Change(true);
         await Tab(AgentEditorSection.Voice);
         cut.Find("[data-testid='agents-catalog-voice-enabled']").Change(true);
+        cut.Find("[data-testid='agents-catalog-voice-microphone']").Change("1");
+        cut.Find("[data-testid='agents-catalog-voice-files']").Change("1");
         cut.Find("[data-testid='agents-catalog-voice-override']").Change("alloy");
         Assert.Same(form, cut.FindComponent<EditForm>().Instance.EditContext);
         await cut.Find("form").SubmitAsync();
@@ -96,6 +98,7 @@ public sealed class AgentEditorCoreRoundTripTests : AgentMemorySettingsPanelTest
         Assert.Equal(AgentChatHistoryMode.FrameworkManaged, saved.ChatHistoryMode);
         Assert.True(saved.ImageGenerationAccess.CanStoreImagesAsProjectAssets);
         Assert.True(saved.VoiceAccess.CanUseVoiceMode);
+        Assert.True(saved.VoiceAccess.Routing is { Microphone.IsEnabled: false, Files.IsEnabled: false, Speech: null });
         Assert.Equal("alloy", saved.VoiceAccess.PreferredVoiceId);
         Assert.True(string.Equals(Deferred(before), Deferred(saved), StringComparison.Ordinal),
             "Core-only save changed a deferred field, hidden setting, binding, tag or extension. Opaque bindings are omitted from diagnostics.");

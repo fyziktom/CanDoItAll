@@ -23,7 +23,7 @@ internal sealed class ProviderRuntimeImageAnalysisService(
                     request.Model,
                     string.Empty,
                     [],
-                    request.Prompt),
+                    request.Prompt) { History = request.History, RevalidateAsync = request.RevalidateAsync },
                 request.Model,
                 request.Sources
                     .Select(source => new ProviderChatAttachment(

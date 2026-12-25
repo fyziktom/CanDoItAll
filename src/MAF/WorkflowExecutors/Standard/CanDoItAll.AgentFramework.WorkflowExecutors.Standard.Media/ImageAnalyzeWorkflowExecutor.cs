@@ -156,7 +156,7 @@ public sealed class ImageAnalyzeWorkflowExecutor(
         foreach (var candidate in providers)
         {
             var provider = ProviderFeatureService.NormalizeImportedProfile(candidate);
-            if (!provider.IsEnabled || provider.Purpose != ProviderProfilePurpose.Chat)
+            if (!provider.IsEnabled || !InferenceServices.Supports(provider, AgentProviderOperationKind.AnalyzeImage))
             {
                 continue;
             }
@@ -177,7 +177,7 @@ public sealed class ImageAnalyzeWorkflowExecutor(
             throw new InvalidOperationException($"Image-analysis provider '{provider.Name}' is disabled.");
         }
 
-        if (provider.Purpose != ProviderProfilePurpose.Chat)
+        if (!InferenceServices.Supports(provider, AgentProviderOperationKind.AnalyzeImage))
         {
             throw new InvalidOperationException($"Provider '{provider.Name}' is not a Chat provider profile.");
         }
@@ -189,15 +189,15 @@ public sealed class ImageAnalyzeWorkflowExecutor(
         out string model)
     {
         var candidates = string.IsNullOrWhiteSpace(requestedModel)
-            ? new[] { provider.DefaultModel }
-                .Concat(provider.SuggestedModels)
+            ? InferenceServices.Models(provider, AgentProviderOperationKind.AnalyzeImage)
                 .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
                 .Select(candidate => candidate.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
             : [requestedModel.Trim()];
         foreach (var candidate in candidates)
         {
-            if (ProviderFeatureService.ResolveFeatureMatrixForModel(provider, candidate).SupportsVision)
+            if (InferenceServices.Allows(provider, AgentProviderOperationKind.AnalyzeImage, candidate) &&
+                ProviderFeatureService.ResolveFeatureMatrixForModel(provider, candidate).SupportsVision)
             {
                 model = candidate;
                 return true;

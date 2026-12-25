@@ -13,6 +13,7 @@ public enum AgentProviderCapabilityKind
     RemoteBatch
 }
 
+[System.ComponentModel.Description("Operation. 0 ListModels, 1 CompleteChat, 2 AnalyzeImage, 3 GenerateImage, 4 EditImage, 5 TranscribeSpeech, 6 SynthesizeSpeech, 7 TestHealth, 8 CreateOrUpdateModel, 9 Decide, 10 RemoteBatch, 11 TranscribeRealtimeSpeech, 12 SynthesizeRealtimeSpeech. Only inference operations are selectable.")]
 public enum AgentProviderOperationKind
 {
     ListModels,
@@ -39,8 +40,11 @@ public sealed record ProviderDispatchQuery
         string model)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        ProviderModelSelectionPolicy.EnsureAllowed(provider, model);
-        if (capability == AgentProviderCapabilityKind.ChatCompletion && !DecisionModelPolicy.SupportsChat(provider, model)) {
+        InferenceServices.EnsureAllowed(provider, operation, model);
+        if (capability == AgentProviderCapabilityKind.ChatCompletion &&
+            (operation == AgentProviderOperationKind.AnalyzeImage
+                ? !DecisionModelPolicy.SupportsChat(DecisionModelPolicy.Read(provider.ConfigurationJson), model)
+                : !DecisionModelPolicy.SupportsChat(provider, model))) {
             throw new ProviderModelSelectionException(provider.Id, model);
         }
         Provider = provider;

@@ -52,6 +52,7 @@ public static class ApiServiceCollectionExtensions
             CanDoItAll.Infrastructure.ControlPlane.FileUserUiPreferencesStore>();
         services.TryAddScoped<UserUiPreferencesService>();
         services.TryAddSingleton<ApiLoginThrottle>();
+        services.TryAddSingleton<VoiceRealtimeSessions>();
         services.TryAddScoped<ApiUserAdministrationService>();
         services.Replace(ServiceDescriptor.Scoped<IApiTokenAdministrationAccess, WebApiTokenAdministrationAccess>());
         services.TryAddScoped<ApiTokenAdministrationService>();

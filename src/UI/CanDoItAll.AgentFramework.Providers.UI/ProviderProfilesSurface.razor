@@ -2,6 +2,7 @@
     var editor = View.Editor;
     var providerModel = editor.Model;
     var isVoice = providerModel.Kind == ProviderKind.VoiceHttp;
+    var explicitServices = editor.HasExplicitServices;
     var audio = editor.VoiceHttp;
     var protocol = audio is null ? null : VoiceHttpProtocols.Get(audio.Protocol);
     var target = new ProviderEditorTarget(View.State.ProviderId, View.Activation, View.Editor.Context);
@@ -177,14 +178,14 @@
                                     </FormField>
                                     @if (!isVoice) {
                                     <FormField Text="Default model">
-                                        <TextInput Immediate="true" Value="@ProviderDefaultModelText" ValueChanged="@(value => SetField(target, editor, nameof(providerModel.DefaultModel), value, accepted => providerModel.DefaultModel = accepted ?? string.Empty))"
+                                        <TextInput Immediate="true" Disabled="@explicitServices" Value="@ProviderDefaultModelText" ValueChanged="@(value => SetField(target, editor, nameof(providerModel.DefaultModel), value, accepted => providerModel.DefaultModel = accepted ?? string.Empty))"
                                                    class="form-input ui-input ui-input--outlined"
                                                    data-testid="providers-model-input" />
                                         @if (!View.SourceManaged && SelectedProvider is { } saved && saved.Kind == providerModel.Kind) {
                                             <TextBlock TextStyle="TextStyle.Caption" data-testid="providers-stored-default">Saved default: @saved.DefaultModel</TextBlock>
                                         }
                                         @if (!View.SourceManaged && providerModel.Kind is ProviderKind.Ollama or ProviderKind.OpenAi) {
-                                            <Button Text="Manage models & decisions" Tone="ButtonTone.Default" data-testid="providers-go-models"
+                                            <Button Text="Manage services & models" Tone="ButtonTone.Default" data-testid="providers-go-models"
                                                     Click="@(() => SelectSection(target, ProviderEditorSections.IndexOf(ProviderEditorSection.Runtime)))" />
                                         }
                                     </FormField>
@@ -221,7 +222,7 @@
                                                 <option value="@VoiceHttpAuthentication.Bearer">Bearer token · private HTTPS</option>
                                             </SelectInput>
                                         </FormField>
-                                    } else if (!isVoice) {
+                                    } else if (!isVoice && !explicitServices) {
                                     <FormField Text="Purpose">
                                         <SelectInput @bind-Value:get="providerModel.Purpose" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.Purpose), value, accepted => providerModel.Purpose = accepted))"
                                                      class="form-input ui-input ui-input--outlined"
@@ -244,6 +245,15 @@
                                     @foreach (var blocked in VoiceHttpProtocols.All.Where(candidate => !ProviderEditorDraft.SupportsVoiceSettings(candidate, audio))) {
                                         <TextBlock TextStyle="TextStyle.Muted">To switch to @blocked.Name, clear @(blocked.Speech ? "the transcription model" : "the speech model and voice IDs").</TextBlock>
                                     }
+                                }
+                                @if (!View.SourceManaged) {
+                                    <label class="ui-checkbox-option">
+                                        <InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value="providerModel.IsPrivateProvider"
+                                                       data-testid="provider-private-input" />
+                                        Private provider
+                                    </label>
+                                    <TextBlock TextStyle="TextStyle.Muted">Trusted for private data. This can include a remote service and does not imply offline access.</TextBlock>
+                                    <ProviderDeploymentEditor @key="providerModel" Model="providerModel" />
                                 }
                                 <FormField Text="@(isVoice ? "Audio API root URL" : "Base URL")">
                                     <TextInput Immediate="true" @bind-Value:get="providerModel.BaseUrl" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.BaseUrl), value, accepted => providerModel.BaseUrl = accepted))"
@@ -332,7 +342,7 @@
                                     <TextBlock TextStyle="TextStyle.Muted">Voice HTTP does not publish prices. Usage costs are unknown.</TextBlock>
                                 } else {
                                 <ProviderModelPricingEditor @key="providerModel" Model="providerModel"
-                                                            ModelNames="@providerModel.SuggestedModels"
+                                                            ModelNames="@(editor.DiscoveredModels.Count == 0 ? providerModel.SuggestedModels : editor.DiscoveredModels)"
                                                             SourceManaged="@SelectedProviderIsSourceManaged"
                                                             Provider="@SelectedProvider"
                                                             PricingKind="@providerModel.Kind"
@@ -355,18 +365,21 @@
                                       class="agent-provider-readonly-fields">
                             <div class="agent-provider-runtime-tab">
                                 @if (!View.SourceManaged && providerModel.Kind is ProviderKind.Ollama or ProviderKind.OpenAi) {
-                                    <FormSection Title="Model catalog" Description="Load the current provider list into this draft. Review changes and save to update the available models.">
+                                    <FormSection Title="Model catalog" Description="Check the available models and refresh draft prices. Enable each service below.">
                                         <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                                             <Button Text="Load available models" Icon="refresh" Tone="ButtonTone.Primary"
                                                     Disabled="@(isBusy || View.WritesBlocked)" data-testid="providers-load-models"
                                                     Click="@(() => View.ExecuteAsync(new(target, ProviderEditorAction.DiscoverModels)))" />
-                                            <TextBlock Value="@(editor.DiscoverySummary ?? $"{providerModel.SuggestedModels.Count} configured models")"
+                                            <TextBlock Value="@(editor.DiscoverySummary ?? editor.ServiceSummary)"
                                                        TextStyle="TextStyle.Caption" role="status" data-testid="providers-catalog-summary" />
                                         </Cluster>
                                         @if (View.State.Section == ProviderEditorSection.Runtime) {
                                             @DefaultReview(target)
                                         }
                                     </FormSection>
+                                }
+                                @if (!View.SourceManaged && providerModel.Kind is ProviderKind.OpenAi or ProviderKind.AzureOpenAi or ProviderKind.Ollama) {
+                                    <ProviderInferenceServicesEditor @key="providerModel" Editor="editor" Changed="StateHasChanged" />
                                 }
                                 @if (isVoice) {
                                     <TextBlock TextStyle="TextStyle.Muted">Configure models and credentials on the Connection tab. Only the selected voice operations are available.</TextBlock>
@@ -384,7 +397,7 @@
                                             </SelectInput>
                                         </FormField>
                                         <FormField Text="Suggested models">
-                                            <TextAreaInput Immediate="true" Value="@suggestedModelsText" ValueChanged="@(value => ChangeSuggestedModels(target, value))"
+                                            <TextAreaInput Immediate="true" Disabled="@explicitServices" Value="@suggestedModelsText" ValueChanged="@(value => ChangeSuggestedModels(target, value))"
                                                       class="form-input ui-input ui-input--outlined min-h-[7rem]"
                                                       data-testid="providers-suggested-models"></TextAreaInput>
                                         </FormField>
@@ -445,9 +458,17 @@
                                         break;
                                     case ProviderEditorSection.Sharing:
 
-                            @if (isVoice) {
-                                <TextBlock TextStyle="TextStyle.Muted">Voice HTTP profiles belong to this workspace and cannot be shared.</TextBlock>
-                            } else if (View.State.SharingActivated || View.State.Section == ProviderEditorSection.Sharing) {
+                            @if (!View.SourceManaged && (isVoice || explicitServices)) {
+                                <Alert AlertStyle="AlertStyle.Info">
+                                    <TextBlock>Administrators can assign individual services to a connected instance through the access management API. Each assignment limits the models and voices available to that instance.</TextBlock>
+                                    @if (providerModel.Id is { } savedId) {
+                                        <TextBlock TextStyle="TextStyle.Caption" Value="@($"/api/access/shared-providers/{savedId:D}/media")" />
+                                    } else {
+                                        <TextBlock TextStyle="TextStyle.Caption">Save this provider before assigning services.</TextBlock>
+                                    }
+                                </Alert>
+                            }
+                            @if (!isVoice && (View.State.SharingActivated || View.State.Section == ProviderEditorSection.Sharing)) {
                                 @SharingSlot?.Invoke(slot)
                             }
 

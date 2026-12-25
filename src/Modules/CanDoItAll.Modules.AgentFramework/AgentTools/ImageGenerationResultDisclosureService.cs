@@ -65,7 +65,7 @@ public sealed class ImageGenerationResultDisclosureService(
             throw Denied();
         }
         var provider = await providers.GetProviderAsync(evidence.ProviderProfileId, cancellationToken);
-        if (provider is not { IsEnabled: true, Purpose: ProviderProfilePurpose.ImageGeneration }) {
+        if (provider is null || !InferenceServices.Supports(provider, AgentProviderOperationKind.GenerateImage)) {
             throw Denied();
         }
         await RequireSessionAsync(context, cancellationToken);

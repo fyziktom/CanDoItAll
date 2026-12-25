@@ -5,7 +5,21 @@ using CanDoItAll.SharedProviders.Abstractions;
 namespace CanDoItAll.AgentFramework.SharedProviders.UI;
 
 public enum SharedProviderSourceAvailability { NeverSynchronized, Available, SourceOffline, AuthorizationFailed, SourceIdentityMismatch, IncompatibleContract }
-public enum SharedProviderSourceAction { Edit, Test, Discover, Synchronize, ToggleEnabled, Delete }
+public enum SharedProviderSourceAction { Edit, Test, Discover, Synchronize, ToggleEnabled, Delete, DiscoverMedia }
+public sealed record SharedMediaChoice(string Title, string Details, string DefaultModelId) {
+    public bool Selected { get; set; }
+}
+public sealed record SharedMediaOffer(Guid PublicationId, string Name, bool IsPrivate, bool HasApproval,
+    bool HasChanged, SharedMediaChoice[] Services) {
+    public string Primary { get; set; } = string.Empty;
+    public string? SelectedDefault {
+        get {
+            var selected = Services.Where(service => service.Selected).ToArray();
+            return selected.Length == 1 ? selected[0].DefaultModelId :
+                selected.FirstOrDefault(service => service.DefaultModelId == Primary)?.DefaultModelId;
+        }
+    }
+}
 public sealed record SharedProviderSourceOrigin(Guid ViewId, Guid SnapshotId, Guid SourceId, Guid ConcurrencyToken) {
     public SharedProviderSourceObservation? Observation { get; init; }
 }

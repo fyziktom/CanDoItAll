@@ -9,6 +9,15 @@ internal sealed class WorkflowProviderCompatibilityService(
     IProviderRuntimeProfileSource? providerSource,
     IProviderProfileService? providerProfileService)
 {
+    internal async Task<IReadOnlyList<WorkflowProviderOption>> ListImageProviderOptionsAsync(CancellationToken cancellationToken = default) {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (providerRegistry is null) {
+            return [];
+        }
+        var profiles = await providerRegistry.ListProvidersAsync(cancellationToken);
+        return WorkflowProviderOption.ImageOptions(profiles.Select(NormalizeProvider)).ToArray();
+    }
+
     internal async Task<IReadOnlyList<WorkflowProviderOption>> ListProviderOptionsAsync(
         CancellationToken cancellationToken)
     {
@@ -21,7 +30,10 @@ internal sealed class WorkflowProviderCompatibilityService(
         var providers = await providerRegistry.ListProvidersAsync(cancellationToken);
         return providers
             .Select(NormalizeProvider)
-            .Where(provider => provider.Purpose == ProviderProfilePurpose.Chat)
+            .Where(provider => provider.Purpose == ProviderProfilePurpose.Chat &&
+                (InferenceServices.Read(provider.ConfigurationJson) is null ||
+                 InferenceServices.Supports(provider, AgentProviderOperationKind.CompleteChat) ||
+                 InferenceServices.Supports(provider, AgentProviderOperationKind.Decide)))
             .OrderByDescending(provider => provider.IsEnabled)
             .ThenBy(provider => provider.Name, StringComparer.OrdinalIgnoreCase)
             .Select(CreateProviderOption)

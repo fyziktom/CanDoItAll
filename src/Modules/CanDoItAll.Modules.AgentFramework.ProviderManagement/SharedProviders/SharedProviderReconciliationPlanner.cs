@@ -99,6 +99,9 @@ internal static class SharedProviderReconciliationPlanner
                 continue;
             }
 
+            if (SharedMediaImportBinding.IsMediaOnly(import)) {
+                continue;
+            }
             if (RequiresRefresh(import, publication))
             {
                 decisions.Add(CreateDecision(
@@ -117,7 +120,7 @@ internal static class SharedProviderReconciliationPlanner
 
         var authoritativePublicationIds = publicationsById.Keys.ToHashSet();
         foreach (var import in existingImports.Where(import =>
-                     !authoritativePublicationIds.Contains(import.RemotePublicationId)))
+                     !authoritativePublicationIds.Contains(import.RemotePublicationId) && !SharedMediaImportBinding.IsMediaOnly(import)))
         {
             if (import.SelectionState == SharedProviderSelectionState.Selected &&
                 import.AvailabilityState != SharedProviderAvailabilityState.Missing)

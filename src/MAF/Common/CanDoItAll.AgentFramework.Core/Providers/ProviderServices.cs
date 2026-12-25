@@ -47,6 +47,11 @@ public sealed class ProviderProfileService : IProviderProfileService
         try {
             ProviderModelThinkingConfiguration.ValidateForProvider(normalizedConfigurationJson, model.Kind, model.Transport, model.Purpose);
             DecisionModelPolicy.Read(normalizedConfigurationJson);
+            InferenceDeployment.Validate(normalizedConfigurationJson);
+            if (current is not null && InferenceServices.Read(current.ConfigurationJson) is not null &&
+                InferenceServices.Read(normalizedConfigurationJson) is null && current.Kind == model.Kind) {
+                throw new InvalidOperationException("The existing service permissions are missing. Reload this provider before saving.");
+            }
             if (current is not null && current.Kind != model.Kind && ProviderModelThinkingConfiguration.Read(normalizedConfigurationJson).Count > 0) {
                 throw new InvalidOperationException("Clear model thinking overrides before changing provider kind.");
             }
@@ -118,6 +123,11 @@ public sealed class ProviderProfileService : IProviderProfileService
             }
         }
 
+        try {
+            InferenceServices.Validate(profile);
+        } catch (Exception exception) when (exception is JsonException or InvalidOperationException) {
+            throw new ProviderProfileValidationException(exception.Message);
+        }
         return NormalizeImportedProfileCore(
             profile,
             allowLegacyKindMigration: false);
@@ -305,6 +315,12 @@ public sealed class ProviderProfileService : IProviderProfileService
                                            normalizedProvider.Transport is ProviderTransportKind.Responses or ProviderTransportKind.ChatCompletions;
         var supportsVision = supportsOpenAiFamily ||
             normalizedProvider.Kind != ProviderKind.VoiceHttp && SupportsConfiguredVision(normalizedProvider, requireSelectedModelMatch);
+        var explicitServices = InferenceServices.Read(normalizedProvider.ConfigurationJson) is not null;
+        if (explicitServices) {
+            supportsVision = requireSelectedModelMatch
+                ? InferenceServices.Allows(normalizedProvider, AgentProviderOperationKind.AnalyzeImage, normalizedProvider.DefaultModel)
+                : InferenceServices.Supports(normalizedProvider, AgentProviderOperationKind.AnalyzeImage);
+        }
         var supportsHostedMcpServer = supportsResponsesNativeTools;
         var supportsCompaction = supportsOpenAiFamily;
         if (normalizedProvider.FeatureConstraints is { } constraints)
@@ -312,7 +328,10 @@ public sealed class ProviderProfileService : IProviderProfileService
             supportsResponseFormatJsonSchema &=
                 constraints.AllowsStructuredOutput;
             supportsStructuredOutput &= constraints.AllowsStructuredOutput;
-            supportsVision &= constraints.AllowsVision;
+            // Shared constraints describe the intersection across models. The selected model has its own catalog grant.
+            if (!normalizedProvider.IsSourceManaged || !explicitServices || !requireSelectedModelMatch) {
+                supportsVision &= constraints.AllowsVision;
+            }
             supportsResponsesNativeTools &= constraints.AllowsNativeTools;
             supportsHostedMcpServer = supportsResponsesNativeTools &&
                 constraints.AllowsHostedMcp;
@@ -350,7 +369,7 @@ public sealed class ProviderProfileService : IProviderProfileService
             SupportsHostedTools: supportsResponsesNativeTools,
             SupportsHostedMcp: supportsHostedMcpServer,
             SupportsLocalMcp: normalizedProvider.SupportsTools,
-            SupportsImageGeneration: normalizedProvider.Purpose == ProviderProfilePurpose.ImageGeneration,
+            SupportsImageGeneration: InferenceServices.Supports(normalizedProvider, AgentProviderOperationKind.GenerateImage),
             SupportsParallelFunctionTools: supportsParallelFunctionTools);
     }
 
@@ -831,6 +850,11 @@ public sealed class EnvironmentVariableAgentProviderCredentialResolver : IAgentP
                 $"environment variable '{normalizedVariableName}'",
                 string.Empty);
     }
+}
+
+public static class AgentProviderHostCapabilities {
+    [UnsupportedOSPlatformGuard("browser")]
+    public static bool SupportsNetworkMetadata => !OperatingSystem.IsBrowser();
 }
 
 public static class AgentProviderEnvironmentCredential

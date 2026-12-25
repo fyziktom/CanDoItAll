@@ -15,7 +15,7 @@ public static class ProviderLifecycleRules {
     public static string Revision => ProviderLifecyclePackage.Bundled.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public static bool IsPublicOpenAi(ProviderProfile provider) =>
-        !provider.IsSourceManaged && provider is { Kind: ProviderKind.OpenAi, IsPrivateProvider: false,
+        !provider.IsSourceManaged && provider is { Kind: ProviderKind.OpenAi,
             ConnectorPluginKey: "" or ProviderProfile.OpenAiConnectorKey } && IsPublicEndpoint(provider.BaseUrl);
 
     public static bool IsPublicEndpoint(string? address) {

@@ -224,6 +224,29 @@ public sealed partial class AgentVoiceApiIntegrationTests {
     }
 
     [Fact]
+    public async Task Agent_file_route_inherits_then_explicitly_blocks_transcription_without_disabling_speech() {
+        var voice = new VoiceHarness();
+        await using var host = await CreateHostAsync(voice);
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var workspace = scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>();
+        var id = await workspace.SaveAgentAsync(new AgentEditorModel {
+            Name = "Recording permission test", Instructions = "Do not execute.",
+            VoiceAccess = new() { CanUseVoiceMode = true }
+        });
+        var path = $"/api/agents/{id}/voice/transcriptions";
+        using var file = CreateAudioForm([1, 2]);
+        using var accepted = await host.Client.PostAsync(path, file);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        var form = await workspace.GetAgentEditorAsync(id);
+        form.VoiceAccess.Routing = new() { Files = new() };
+        await workspace.SaveAgentAsync(form);
+        using var blocked = CreateAudioForm([1, 2]);
+        using var denied = await host.Client.PostAsync(path, blocked);
+        Assert.Equal(HttpStatusCode.Conflict, denied.StatusCode);
+        Assert.Equal(1, voice.CallCount);
+    }
+
+    [Fact]
     public async Task Speech_resolves_agent_preference_enforces_permission_and_does_not_execute_agent() {
         var voice = new VoiceHarness();
         await using var host = await CreateHostAsync(voice);
@@ -371,9 +394,28 @@ public sealed partial class AgentVoiceApiIntegrationTests {
             new AgentVoiceService(voice, voice, voice, new AgentVoiceSpeechTextPreprocessor(),
                 provider.GetRequiredService<IPromptFirewall>())), useInMemoryDatabase: true);
 
-    private static void SetScope(ApiTestHost host, string scope) {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Workspace_calls_on_explicit_services_require_both_execution_and_provider_invocation(bool transcribe) {
+        var voice = new VoiceHarness(explicitServices: true);
+        await using var host = await CreateHostAsync(voice, jwtEnabled: true);
+        SetScope(host, ApiAccessScopeNames.ExecuteAgents);
+        using var agentOnly = await SendVoiceAsync(host.Client, transcribe);
+        Assert.Equal(HttpStatusCode.Forbidden, agentOnly.StatusCode);
+        SetScope(host, ApiAccessScopeNames.InvokeProviders);
+        using var providerOnly = await SendVoiceAsync(host.Client, transcribe);
+        Assert.Equal(HttpStatusCode.Forbidden, providerOnly.StatusCode);
+        Assert.Equal(0, voice.CallCount);
+        SetScope(host, ApiAccessScopeNames.ExecuteAgents, ApiAccessScopeNames.InvokeProviders);
+        using var allowed = await SendVoiceAsync(host.Client, transcribe);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.Equal(1, voice.CallCount);
+    }
+
+    private static void SetScope(ApiTestHost host, params string[] scopes) {
         var issued = host.App.Services.GetRequiredService<IApiTokenService>().IssueToken(new ApiTokenIssueRequest {
-            Subject = "synthetic-voice-http-test", Scopes = [scope]
+            Subject = "synthetic-voice-http-test", Scopes = [.. scopes]
         });
         host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(issued.TokenType, issued.Token);
     }

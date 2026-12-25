@@ -11,6 +11,8 @@ public sealed record AgentVoiceTranscriptionRequest(
     string ContentType)
 {
     public IReadOnlyList<AgentVoiceAudioChunk> AudioChunks { get; init; } = [];
+    [JsonIgnore] public AgentVoiceAccessSettings? AgentVoiceAccess { get; init; }
+    [JsonIgnore] public Func<ProviderProfile, CancellationToken, ValueTask>? AuthorizeProviderAsync { get; init; }
     [JsonIgnore] public AgentVoiceSettings? PreviewSettings { get; init; }
     [JsonIgnore] public ProviderRuntimeKey? PreviewProviderKey { get; init; }
     [JsonIgnore] public HistoryCaller? Caller { get; init; }
@@ -69,13 +71,16 @@ public sealed class BrowserVoiceRecordingChunk
 
 public sealed record AgentVoiceTranscriptionResult(
     string Text,
-    string Model);
+    string Model) {
+    [JsonIgnore] public bool RequiresReview { get; init; }
+}
 
 public sealed record AgentVoiceSynthesisRequest(
     string Text,
     AgentVoiceAccessSettings? AgentVoiceAccess = null,
     string? VoiceIdOverride = null,
     bool SuppressIdentifierOmissionNotice = false) {
+    [JsonIgnore] public Func<ProviderProfile, CancellationToken, ValueTask>? AuthorizeProviderAsync { get; init; }
     [JsonIgnore] public AgentVoiceSettings? PreviewSettings { get; init; }
     [JsonIgnore] public ProviderRuntimeKey? PreviewProviderKey { get; init; }
     [JsonIgnore] public HistoryCaller? Caller { get; init; }
@@ -155,9 +160,20 @@ public interface IAgentVoiceSpeechTextPreprocessor
         bool suppressIdentifierOmissionNotice);
 }
 
+public sealed record AgentMicrophoneTarget(AgentVoiceSettings Settings, ProviderRuntimeKey? Key, string ProviderName,
+    bool RequiresReview = false);
+
 public interface IAgentVoiceService
 {
     Task<AgentVoiceSettings> GetSettingsAsync(CancellationToken cancellationToken = default);
+
+    async Task<AgentMicrophoneTarget> PrepareMicrophoneAsync(AgentVoiceAccessSettings? access,
+        Guid? chatProviderId, CancellationToken token) {
+        if (access is { CanUseVoiceMode: false } || access?.Routing?.Microphone is not null) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, "The selected microphone route is unavailable.");
+        }
+        return new(await GetSettingsAsync(token), null, string.Empty);
+    }
 
     Task<AgentVoiceSettings> SaveSettingsAsync(
         AgentVoiceSettings settings,

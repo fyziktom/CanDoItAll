@@ -1,5 +1,8 @@
 using System.Reflection;
 using Bunit;
+using CanDoItAll.AgentFramework.Providers.UI;
+using CanDoItAll.Editing;
+using ProviderEditingOpening = CanDoItAll.Modules.AgentFramework.ProviderManagement.ProviderEditingOpening;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.AgentFramework.Pages.Components;
@@ -69,6 +72,50 @@ public sealed class ProviderMutationRegressionTests {
         var draft = (ProviderProfileEditorModel)context.Model;
         Assert.Equal(reads.Id, draft.Id);
         Assert.Equal("Later edit", draft.Name);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Changing_trust_requires_a_current_review_even_when_some_uses_are_hidden(bool editAfterReview) {
+        var reads = new Reads();
+        var runtime = DispatchProxy.Create<RuntimeAdministration, RuntimeProxy>();
+        var proxy = (RuntimeProxy)(object)runtime;
+        proxy.Save = _ => Task.FromResult(reads.Id);
+        var notices = new LimitedReview();
+        await using var harness = await ComponentTestHarness.CreateAsync(services => {
+            services.AddSingleton<IProviderProfilesReads>(reads);
+            services.AddSingleton<IProviderModelNotices>(notices);
+            services.AddSingleton(runtime);
+        });
+        var cut = harness.Context.Render<AgentProviderProfilesPanel>();
+        cut.WaitForElement("[data-testid='provider-private-input']").Change(true);
+        await cut.FindComponent<ProviderProfileEditorForm>().Find("form").SubmitAsync();
+        var confirm = cut.WaitForElement("[data-testid='provider-impact-confirm']");
+        Assert.Equal(0, proxy.WriteCount);
+        Assert.Equal(reads.Id, notices.ProviderId);
+        if (editAfterReview) {
+            cut.Find("[data-testid='providers-name-input']").Input("Later edit");
+        }
+        await confirm.ClickAsync();
+        Assert.Equal(editAfterReview ? 0 : 1, proxy.WriteCount);
+        Assert.True(notices.Grant?.IsDisposed);
+    }
+
+    private sealed class LimitedReview : IProviderModelNotices {
+        public Guid ProviderId { get; private set; }
+        public EditingUiGrant? Grant { get; private set; }
+        public ProviderLifecycleSnapshot CaptureLifecycle() => new("test", (_, _, _) => null);
+        public void Defer(ProviderEditingOpening opening) { }
+        public Task ObserveAsync(ProviderEditingOpening opening, Func<bool> busy, Action<string?> notify, CancellationToken token) =>
+            Task.CompletedTask;
+
+        public Task<ModelReviewSnapshot> ReadImpactAsync(ProviderEditingOpening opening, Guid providerId, CancellationToken token) {
+            ProviderId = providerId;
+            Grant = new(new(opening.Scope, EditingOwner.ProviderModelReview), opening.PrincipalStamp, "Reviewer");
+            return Task.FromResult(new ModelReviewSnapshot(new("test", DateTimeOffset.UtcNow, [], ["Restricted"]), Grant,
+                new Dictionary<ModelUseKey, ModelRepairSource>()));
+        }
     }
 
     public class RuntimeProxy : DispatchProxy {

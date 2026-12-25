@@ -181,7 +181,7 @@
                     <Button Icon="@(IsVoiceRecording ? "stop" : "mic")"
                             Tone="@(IsVoiceModeEnabled ? ButtonTone.Primary : ButtonTone.Default)"
                             Size="ButtonSize.Small"
-                            Disabled="@(!CanUseVoiceMode || IsBusy || IsVoiceTranscribing || HasPendingApprovals)"
+                            Disabled="@(!CanUseVoiceMode || !Presentation.CanUseMicrophone || IsBusy || IsVoiceTranscribing || HasPendingApprovals)"
                             IsBusy="@IsVoiceTranscribing"
                             Class="chat-composer__icon-button"
                             Click="ToggleVoiceRecordingAsync"
@@ -191,21 +191,21 @@
                     <Button Icon="volume_up"
                             Tone="ButtonTone.Default"
                             Size="ButtonSize.Small"
-                            Disabled="@(!CanUseVoiceMode || IsBusy || IsVoiceSpeaking)"
+                            Disabled="@(!CanUseVoiceMode || !Presentation.CanUseSpeech || IsBusy || IsVoiceSpeaking)"
                             IsBusy="@IsVoiceSpeaking"
                             Class="chat-composer__icon-button"
                             Click="@(async () => await EmitAsync(ChatWorkspaceAction.SpeakLatest))"
                             aria-label="Speak latest assistant message"
-                            title="Speak latest assistant message"
+                            title="@(Presentation.CanUseSpeech ? "Speak latest assistant message" : "Speech is off for this agent")"
                             data-testid="chat-voice-speak-button" />
                     <Button Icon="hearing"
                             Tone="@(IsVoiceModeEnabled ? ButtonTone.Primary : ButtonTone.Default)"
                             Size="ButtonSize.Small"
-                            Disabled="@(!CanUseVoiceMode || IsBusy)"
+                            Disabled="@(!CanUseVoiceMode || !Presentation.CanUseSpeech || IsBusy)"
                             Class="chat-composer__icon-button"
                             Click="ToggleVoiceModeAsync"
                             aria-label="Toggle audio mode"
-                            title="Toggle audio mode"
+                            title="@(Presentation.CanUseSpeech ? "Toggle audio mode" : "Speech is off for this agent")"
                             data-testid="chat-voice-mode-button" />
             </TrailingActions>
             <Footer>
@@ -370,7 +370,8 @@
     private bool IsAutoApprovalActive() => Presentation.AutoApproval;
     private string ResolveComposerGuidance() => Presentation.ComposerGuidance;
     private bool ShouldRenderComposerStatusRow() => HasPendingApprovals || !string.IsNullOrWhiteSpace(VoiceStatusText);
-    private string ResolveVoiceRecordingLabel() => IsVoiceRecording ? "Stop voice recording" : "Start voice recording";
+    private string ResolveVoiceRecordingLabel() => !Presentation.CanUseMicrophone ? "Microphone is off for this agent"
+        : IsVoiceRecording ? "Stop voice recording" : "Start voice recording";
     private Task ToggleVoiceModeAsync() => EmitAsync(ChatWorkspaceAction.VoiceModeChanged, enabled: !IsVoiceModeEnabled);
     private Task ToggleVoiceRecordingAsync() => EmitAsync(ChatWorkspaceAction.ToggleRecording);
 }

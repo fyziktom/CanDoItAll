@@ -2,7 +2,7 @@
 
 [Rozhodnutí](README.md) · [Architektura](03-architektura.md) · [API](05-api.md) · [Sdílení](06-sdileni.md) · [Testování](07-testovani.md) · [Spotřebitelé](08-spotrebitele.md)
 
-**Stav k revizi.** Větev `feature/unified-inference-providers` obsahuje návrh. Implementace, provozní změny, merge do `development` a CI teprve čekají na další fáze. Každá etapa musí prokázat i odmítnutí neoprávněného použití. Funkce v editoru zpřístupnit až s funkční cestou od uložení po provedení.
+**Původní plán.** Aktuální rozsah a omezení uvádí [návod k implementaci](10-implementace.md). Každá etapa musí prokázat i odmítnutí neoprávněného použití. Funkce v editoru zpřístupnit až s funkční cestou od uložení po provedení.
 
 ## Pořadí a podmínky dokončení
 

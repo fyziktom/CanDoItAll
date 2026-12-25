@@ -43,7 +43,7 @@ internal sealed class LocalReviewBrowserFact : FactAttribute {
 
 [Trait("Category", "Playwright")]
 [Trait("Category", "LiveProcess")]
-public sealed class LiveVoiceBrowserTests {
+public sealed partial class LiveVoiceBrowserTests {
     private const string Speech = "speaches-ai/piper-cs_CZ-jirka-medium";
     private const string Transcription = "Systran/faster-whisper-small";
 
@@ -52,6 +52,9 @@ public sealed class LiveVoiceBrowserTests {
 
     [LocalVoiceBrowserFact(true)]
     public Task LiveTranscriptionAndLocalSpeechHaveDifferentRecipients() => VerifyAsync(true);
+
+    [LocalVoiceBrowserFact(true)]
+    public Task AgentsChooseSeparateLocalAndRealtimeServicesWithWorkspaceVoiceDisabled() => VerifyAsync(true, true);
 
     [LocalReviewBrowserFact]
     public async Task OllamaReviewSavesOnlyTheTwoConfirmedAgentsAfterComparison() {
@@ -159,7 +162,7 @@ public sealed class LiveVoiceBrowserTests {
     }
 
 
-    private static async Task VerifyAsync(bool realtime) {
+    private static async Task VerifyAsync(bool realtime, bool perAgent = false) {
         var endpoint = new Uri(Environment.GetEnvironmentVariable(LocalVoiceBrowserFact.Endpoint)!);
         Assert.True(endpoint.IsLoopback);
         var recording = Path.GetFullPath(Environment.GetEnvironmentVariable(LocalVoiceBrowserFact.Sample)!);
@@ -168,7 +171,7 @@ public sealed class LiveVoiceBrowserTests {
         var profile = environment.CreatePostgreSqlProfile("native");
         await using (var seed = await TestApplicationBootstrap.BuildServiceProviderAsync(profile,
             "LocalVoiceBrowserSeed", TestSchemaBootstrapModules.Full)) {
-            await ConfigureAsync(seed, endpoint, realtime);
+            await ConfigureAsync(seed, endpoint, realtime, perAgent);
         }
         await using var host = new VoiceApp(profile);
         host.UseKestrel(0);
@@ -187,6 +190,10 @@ public sealed class LiveVoiceBrowserTests {
         Task<byte[]> Shot(string name) => page.ScreenshotAsync(new() { Path = Path.Combine(evidence, name + ".png") });
         var authorizations = 0;
         page.Dialog += async (_, dialog) => {
+            if (perAgent && dialog.Type == "beforeunload") {
+                await dialog.AcceptAsync();
+                return;
+            }
             if (dialog.Type == "confirm" && dialog.Message.Contains("Czech voice test", StringComparison.Ordinal) &&
                 (dialog.Message.Contains("127.0.0.1", StringComparison.Ordinal) ||
                 realtime && dialog.Message.Contains("api.openai.com", StringComparison.Ordinal) &&
@@ -199,6 +206,11 @@ public sealed class LiveVoiceBrowserTests {
             }
         };
         try {
+            if (perAgent) {
+                await VerifyAgentSpeechAsync(host.Services, page, url, Shot);
+                Assert.Equal(1, authorizations);
+                return;
+            }
             await page.GotoAsync(url + "/agents?tab=voice");
             await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
             await page.GetByTestId("agents-voice-test-speech").WaitForAsync();
@@ -263,10 +275,11 @@ public sealed class LiveVoiceBrowserTests {
         }
     }
 
-    private static async Task ConfigureAsync(IServiceProvider services, Uri endpoint, bool realtime) {
+    private static async Task ConfigureAsync(IServiceProvider services, Uri endpoint, bool realtime, bool perAgent) {
         await using var scope = services.CreateAsyncScope();
         var id = await scope.ServiceProvider.GetRequiredService<IProviderProfileRegistry>().SaveProviderAsync(new() {
             Name = "Czech voice test", Kind = ProviderKind.VoiceHttp, Transport = ProviderTransportKind.Audio,
+            IsPrivateProvider = true,
             Purpose = ProviderProfilePurpose.Voice, BaseUrl = endpoint.AbsoluteUri,
             DefaultModel = Speech, SuggestedModels = [Speech, Transcription],
             ConfigurationJson = new VoiceHttpConfiguration {
@@ -296,13 +309,23 @@ public sealed class LiveVoiceBrowserTests {
                 Transport = ProviderTransportKind.Responses, BaseUrl = "https://api.openai.com/v1",
                 ApiKeyEnvironmentVariable = ProviderMetadata.CreateSecretReference(secret.Value),
                 DefaultModel = AgentVoiceDefaults.OpenAiLiveTranscriptionModel,
-                SuggestedModels = [AgentVoiceDefaults.OpenAiLiveTranscriptionModel, AgentVoiceDefaults.OpenAiRealtimeSpeechModel], IsEnabled = true
+                SuggestedModels = [AgentVoiceDefaults.OpenAiLiveTranscriptionModel, AgentVoiceDefaults.OpenAiRealtimeSpeechModel], IsEnabled = true,
+                ConfigurationJson = perAgent ? RealtimeServices() : "{}"
             });
             settings.MicrophoneMode = AgentVoiceMicrophoneMode.Live;
             settings.LiveSpeechToText = new() {
                 IsEnabled = true, ProviderProfileId = remote, Model = AgentVoiceDefaults.OpenAiLiveTranscriptionModel,
                 DriverKind = AgentVoiceDriverKind.OpenAiRealtime, Language = "cs"
             };
+        }
+        if (perAgent) {
+            var workspace = scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>();
+            foreach (var name in new[] { LocalAgent, RemoteAgent }) {
+                await workspace.SaveAgentAsync(new AgentEditorModel {
+                    Name = name, Status = AgentLifecycleStatus.Active, Instructions = "Record a draft. Do not submit it."
+                });
+            }
+            return;
         }
         await voice.SaveSettingsAsync(settings);
     }

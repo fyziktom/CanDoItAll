@@ -313,6 +313,17 @@ public sealed class SharedProviderSourceService
     {
         ValidateSourceId(sourceId);
         ArgumentNullException.ThrowIfNull(failure);
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var mutationScope = await BeginMutationAsync(dbContext, sourceId, cancellationToken);
+        using var coordination = transactions.Enter(dbContext);
+        var source = await LoadSourceAsync(dbContext, sourceId, cancellationToken);
+        EnsureConcurrencyToken(source, expectedConcurrencyToken);
+        var now = clock.GetUtcNow();
+        if (failure.Kind == SharedProviderSourceFailureKind.RateLimited) {
+            SharedProviderSourceTransitions.RecordRateLimit(source, failure.RetryAfter, now);
+            await SaveAndCommitAsync(dbContext, mutationScope, sourceId, cancellationToken);
+            return new(SharedProviderChangeKind.SourceAvailability, []);
+        }
         var (sourceStatus, importAvailability) = failure.Kind switch
         {
             SharedProviderSourceFailureKind.Connectivity => (
@@ -333,19 +344,9 @@ public sealed class SharedProviderSourceService
                 "Unknown source failure kind.")
         };
 
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        await using var mutationScope = await BeginMutationAsync(
-            dbContext,
-            sourceId,
-            cancellationToken);
-        using var coordination = transactions.Enter(dbContext);
-        var source = await LoadSourceAsync(dbContext, sourceId, cancellationToken);
-        EnsureConcurrencyToken(source, expectedConcurrencyToken);
-
         var imports = await dbContext.Set<SharedProviderImport>()
             .Where(item => item.SourceId == sourceId)
             .ToArrayAsync(cancellationToken);
-        var now = clock.GetUtcNow();
         SharedProviderSourceTransitions.ApplyFailure(
             source,
             sourceStatus,

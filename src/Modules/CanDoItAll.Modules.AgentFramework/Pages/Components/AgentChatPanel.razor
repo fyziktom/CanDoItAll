@@ -1,5 +1,6 @@
 @if (!IsFocusedFloating) {
     <CanDoItAll.Editing.UI.DraftNavigationGuard EditorName="chat" MustRetain="HasComposerDraft" IsBusy="isBusy" />
+    <InferenceCatalogFilterBar Changed="RefreshAgentCatalogAsync" Loading="@IsChatInteractionBusy" />
 }
 @using CanDoItAll.Modules.Prompts.Components
 @using CanDoItAll.AgentFramework.UI.Chat
@@ -44,6 +45,8 @@
                             ActivityStreamId="@activeActivityStreamId"
                             @bind-DraftAttachmentPaths="draftAttachmentPaths"
                             CanUseVoiceMode="@CanUseSelectedAgentVoiceMode"
+                            CanUseMicrophone="@(SelectedAgentVoiceAccess.Routing?.Microphone?.IsEnabled != false)"
+                            CanUseSpeech="@(SelectedAgentVoiceAccess.Routing?.Speech?.IsEnabled != false)"
                             IsVoiceModeEnabled="@isVoiceModeEnabled"
                             IsVoiceRecording="@isVoiceRecording"
                             IsVoiceTranscribing="@isVoiceTranscribing"

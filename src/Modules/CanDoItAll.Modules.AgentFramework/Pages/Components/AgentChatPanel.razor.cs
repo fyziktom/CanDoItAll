@@ -105,6 +105,7 @@ public partial class AgentChatPanel : IAsyncDisposable {
     [Inject]
     public AgentChatSubmissionRetention Submissions { get; set; } = default!;
 
+    [Inject] private IEnumerable<IInferenceCatalog> InferenceCatalogs { get; set; } = [];
     private AgentChatSession chatSession = default!;
     private IReadOnlyList<AgentDefinition> agents => chatSession.Agents;
     private IReadOnlyList<ProviderProfile> providers => chatSession.Providers;
@@ -249,7 +250,7 @@ public partial class AgentChatPanel : IAsyncDisposable {
 
     protected override void OnInitialized() {
         viewLifetimeToken = viewLifetime.Token;
-        chatSession = new(WorkspaceService, ProviderRuntimeAdministrationService, ProfileGenerationSource, Logger);
+        chatSession = new(WorkspaceService, ProviderRuntimeAdministrationService, ProfileGenerationSource, Logger, InferenceCatalogs.SingleOrDefault());
         WorkspaceService.ExecutionUpdated += HandleExecutionUpdated;
         Submissions.Changed += HandleSubmissionsChanged;
     }
@@ -603,7 +604,8 @@ public partial class AgentChatPanel : IAsyncDisposable {
                 return;
             }
             SetMessage("Ready", "success", "Prompt sent through the integrated runtime.");
-            if (isVoiceModeEnabled && result.AssistantMessage is { Content: var spokenContent } && !string.IsNullOrWhiteSpace(spokenContent)) {
+            if (isVoiceModeEnabled && SelectedAgentVoiceAccess.Routing?.Speech?.IsEnabled != false &&
+                result.AssistantMessage is { Content: var spokenContent } && !string.IsNullOrWhiteSpace(spokenContent)) {
                 await SpeakTextAsync(spokenContent);
             }
         } catch (OperationCanceledException) when (viewLifetimeToken.IsCancellationRequested) {
@@ -1936,12 +1938,13 @@ Use these workspace artifacts as input:
             try {
                 voiceDraft = VoiceDraft.Capture(draftPrompt, draftAttachmentPaths.Count, composerGeneration);
                 var live = await microphone.StartAsync(JsRuntime, operation.OwnerId, VoiceService, LiveTranscription.SingleOrDefault(),
-                    token => VerifyVoiceAsync(operation, token), voiceOperationCancellation.Token);
+                    token => VerifyVoiceAsync(operation, token), voiceOperationCancellation.Token,
+                    access: SelectedAgentVoiceAccess, chatProviderId: selectedAgent?.ProviderProfileId);
                 if (!IsVoiceOperationCurrent(operation)) {
                     return;
                 }
 
-                isVoiceModeEnabled = true;
+                isVoiceModeEnabled = SelectedAgentVoiceAccess.Routing?.Speech?.IsEnabled != false;
                 isVoiceRecording = true;
                 SetVoiceStatus(live ? "Streaming to OpenAI" : "Recording", "danger");
             } catch (Exception) when (!IsVoiceOperationCurrent(operation)) {
@@ -1987,8 +1990,9 @@ Use these workspace artifacts as input:
             composerGeneration++;
             composerKey++;
             ProtectUnsentDraft();
-            if (!merged.Send) {
-                SetVoiceStatus("Added to draft", "info");
+            if (!merged.Send || result.RequiresReview) {
+                SetVoiceStatus(result.RequiresReview ? "Review before sending" : "Added to draft", "info",
+                    result.RequiresReview ? "Private transcription. Review the chat destination before sending." : null);
                 return;
             }
             SetVoiceStatus("Sending", "info");

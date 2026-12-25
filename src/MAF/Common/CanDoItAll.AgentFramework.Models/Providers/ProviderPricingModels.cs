@@ -242,7 +242,7 @@ public static class ProviderPricingDefaults
 
     public static bool ResolveIsPrivateProvider(ProviderKind kind, bool? configuredValue)
     {
-        return IsPrivateProvider(kind) || configuredValue == true;
+        return configuredValue ?? IsPrivateProvider(kind);
     }
 
     public static IReadOnlyList<ProviderModelTokenPrice> CreateDefaultPrices(

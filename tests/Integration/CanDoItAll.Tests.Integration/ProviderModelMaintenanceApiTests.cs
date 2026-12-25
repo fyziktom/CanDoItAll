@@ -16,11 +16,12 @@ namespace CanDoItAll.Tests.Integration.Api;
 
 public sealed class ProviderModelMaintenanceApiTests {
     [Theory]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(true, true, false)]
-    [InlineData(true, true, true)]
-    public async Task Model_maintenance_requires_both_scopes_and_preserves_known_remote_completion(bool execute, bool write, bool peer) {
+    [InlineData(true, false, true, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, true, true, true)]
+    public async Task Model_maintenance_requires_management_write_and_execute_and_preserves_known_remote_completion(bool execute, bool write, bool manage, bool peer) {
         var diagnostics = DispatchProxy.Create<IProviderDiagnosticsService, DiagnosticsProxy>();
         await using var host = await ApiTestHost.CreateAsync(jwtEnabled: true, useInMemoryDatabase: false,
             configureServices: services => services.AddSingleton(diagnostics));
@@ -46,6 +47,9 @@ public sealed class ProviderModelMaintenanceApiTests {
             });
         }
         List<string> scopes = [];
+        if (manage) {
+            scopes.Add(ApiAccessScopeNames.ManageProviders);
+        }
         if (execute) {
             scopes.Add(ApiAccessScopeNames.ExecuteAgents);
         }
@@ -58,7 +62,7 @@ public sealed class ProviderModelMaintenanceApiTests {
         host.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(token.TokenType, token.Token);
         using var response = await host.Client.PostAsJsonAsync($"/api/agents/providers/{id:D}/ollama-modelfile",
             new ProviderModelMaintenanceEditorRequest("base-model", "created-model", "Owned instruction", 4096));
-        if (!execute || !write) {
+        if (!execute || !write || !manage) {
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Equal(0, proxy.Calls);
             return;

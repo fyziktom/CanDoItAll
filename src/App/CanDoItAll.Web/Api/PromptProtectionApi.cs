@@ -128,7 +128,7 @@ internal static class PromptProtectionApi {
             .DescribeApiResponse(409, "Check the error code. Result withheld, reconciliation required, operation in progress, prior completion or conflicting key. Do not automatically retry or change the key.")
             .DescribeApiResponse(422, "The input policy rejected the request or the provider declined the decision.")
             .DescribeApiResponse(429, "The inspection or model queue is full. No additional request was scheduled.")
-            .DescribeApi("Evaluate decision questions", "Requires model execution permission. An external target requires explicit data transfer consent. Without Idempotency-Key each call is independently billable. " +
+            .DescribeApi("Evaluate decision questions", "Requires api.llm-chats.execute. Profiles with explicit services and imported decisions also require api.providers.invoke. An external target requires explicit data transfer consent. Without Idempotency-Key each call is independently billable. " +
                 "A registered credential may send one nonempty UUID (D format) per intended operation. Reuse that key after an uncertain outcome. " +
                 "An existing key returns 409 with a status code and never runs another inspection or replays content. The key is scoped to the credential and dataset. " +
                 "A changed body or authorization context conflicts. A failed provider request may already be billable. Never retry automatically.",
@@ -210,11 +210,25 @@ internal static class PromptProtectionApi {
     }
 
     internal static async Task<(ProviderTestChatRequest? Request, IResult? Failure)> AuthorizeProviderAsync(
-        HttpContext context, ProviderTestChatRequest request, Guid operationId) {
+        HttpContext context, ProviderTestChatRequest request, Guid operationId, ProviderProfile? profile = null) {
+        Func<CancellationToken, ValueTask>? recheck = null;
+        if (profile is not null && InferenceServices.Read(profile.ConfigurationJson) is not null) {
+            try {
+                recheck = await InferenceApi.AuthorityAsync(context, ApiAccessScopeNames.InvokeProviders, context.RequestAborted);
+                await recheck(context.RequestAborted);
+                var model = string.IsNullOrWhiteSpace(request.Model) ? profile.DefaultModel : request.Model;
+                if (!InferenceServices.Allows(profile, AgentProviderOperationKind.CompleteChat, model)) {
+                    return (null, Results.StatusCode(403));
+                }
+            } catch (Exception error) when (error is UnauthorizedAccessException or WebCurrentPrincipalDeniedException) {
+                return (null, Results.StatusCode(403));
+            }
+        }
         if (request.Messages?.Any(message => message is null || message.Content is null) == true) {
             return (null, ApiEndpointResults.BadRequest("Each previous message requires text.", "agents.provider-message-invalid"));
         }
         var snapshot = ProviderHistoryRequestContext.WithCaller(request, context) with {
+            AuthorizedConfiguration = profile is null ? null : ProviderConfigurationFingerprintFactory.Create(profile),
             Messages = ProviderTestChatMessage.Ordered(request.Messages ?? []).ToArray(),
             Prompt = request.Prompt?.Trim() ?? string.Empty
         };
@@ -230,7 +244,12 @@ internal static class PromptProtectionApi {
         }
         return (snapshot with { RevalidateAsync = RevalidateAsync }, null);
 
-        ValueTask VerifyCallerAsync(CancellationToken token) => new(ApiStreamAuthorization.EnsureActiveAsync(context, token));
+        async ValueTask VerifyCallerAsync(CancellationToken token) {
+            await ApiStreamAuthorization.EnsureActiveAsync(context, token);
+            if (recheck is not null) {
+                await recheck(token);
+            }
+        }
 
         async ValueTask RevalidateAsync(CancellationToken token) {
             await VerifyCallerAsync(token);
@@ -317,8 +336,12 @@ internal static class PromptProtectionApi {
         "The model completed but its result could not be released. Do not retry automatically.");
 
     internal static async Task<IResult> InvokeAuthorizedAsync(HttpContext context, IDecisionInvocationPort port,
-        PromptAuthorization authorization, DecisionRequest call, CancellationToken token) {
-        var enforce = authorization.OutputMode == PromptOutputMode.Enforce;
+        PromptAuthorization authorization, DecisionRequest call, CancellationToken token,
+        SharedDecisionApi.Admission? shared = null, PromptAuthorization? relay = null) {
+        if ((shared is null) != (relay is null)) {
+            throw new UnauthorizedAccessException();
+        }
+        var enforce = authorization.OutputMode == PromptOutputMode.Enforce || relay?.OutputMode == PromptOutputMode.Enforce;
         using var reservation = enforce ? PromptOutputReservation.TryAcquire() : null;
         if (enforce && reservation is null) {
             return Failure(429, "prompts.firewall.busy", "Output inspection capacity is exhausted.");
@@ -346,24 +369,33 @@ internal static class PromptProtectionApi {
             };
             try {
                 await call.RevalidateAsync!(token);
-                if (authorization.OutputMode != PromptOutputMode.None) {
-                    var output = new PromptInput(PromptChannel.Decision, System.Text.Json.JsonSerializer.Serialize(result.Answers)) {
-                        OperationId = call.OperationId, ParentInspectionId = authorization.InspectionId,
+                if (!await ReleaseAsync(PromptChannel.Decision, authorization) ||
+                    relay is { } permission && !await ReleaseAsync(PromptChannel.ProviderRelay, permission)) {
+                    return Withheld();
+                }
+
+                async ValueTask<bool> ReleaseAsync(PromptChannel channel, PromptAuthorization permission) {
+                    if (permission.OutputMode == PromptOutputMode.None) {
+                        return true;
+                    }
+                    var output = new PromptInput(channel, System.Text.Json.JsonSerializer.Serialize(result.Answers)) {
+                        OperationId = call.OperationId, ParentInspectionId = permission.InspectionId,
                         Credential = call.Caller.ToPromptCredential(),
                         RevalidateAsync = call.RevalidateAsync
                     };
                     var release = await context.RequestServices.GetRequiredService<IPromptFirewall>()
-                        .AuthorizeOutputAsync(output, PromptOutputKind.Decision, authorization.Revision, token);
-                    if (!release.Inspection.Allowed || release.OutputMode != authorization.OutputMode) {
-                        return Withheld();
+                        .AuthorizeOutputAsync(output, PromptOutputKind.Decision, permission.Revision, token);
+                    if (!release.Inspection.Allowed || release.OutputMode != permission.OutputMode) {
+                        return false;
                     }
                     await release.RequireCurrentAsync(token);
+                    return true;
                 }
             } catch (Exception error) when (error is PromptPolicyUnavailableException or WebCurrentPrincipalDeniedException or UnauthorizedAccessException) {
                 return Withheld();
             }
             stage = PromptEffectStage.ReleaseAuthorized;
-            return new GuardedDecisionResponse(result, effect, audit, call.RevalidateAsync!);
+            return new GuardedDecisionResponse(result, effect, audit, call.RevalidateAsync!, shared);
         } catch (DecisionInvocationException failure) {
             usage = WebPromptDecisionProbe.Failure(call.OperationId, failure);
             throw;
@@ -382,7 +414,7 @@ internal static class PromptProtectionApi {
     internal sealed class PromptAuditIncompleteException(Exception cause) : Exception("Could not finalize decision evidence.", cause);
 
     internal sealed class GuardedDecisionResponse(DecisionResult result, PromptEffect effect, PromptEffectAudit? audit,
-        Func<CancellationToken, ValueTask> verify) : IResult {
+        Func<CancellationToken, ValueTask> verify, SharedDecisionApi.Admission? shared = null) : IResult {
         public async Task ExecuteAsync(HttpContext context) {
             var stage = PromptEffectStage.ReleaseWithdrawn;
             try {
@@ -393,7 +425,12 @@ internal static class PromptProtectionApi {
                     return;
                 }
                 stage = PromptEffectStage.WriteInterrupted;
-                await Results.Ok(result).ExecuteAsync(context);
+                if (shared is null) {
+                    await Results.Ok(result).ExecuteAsync(context);
+                } else {
+                    await Results.Ok(new SharedDecisionResponse(shared.RequestId, shared.PublishedModel, result.Answers,
+                        result.Usage.InputTokens, result.Usage.OutputTokens, result.Usage.CachedInputTokens)).ExecuteAsync(context);
+                }
                 stage = PromptEffectStage.ResponseWritten;
             } finally {
                 if (audit is not null) {

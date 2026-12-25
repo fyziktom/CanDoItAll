@@ -13,9 +13,9 @@ public sealed class AgentAvatarGenerationGateway(
     {
         var providers = await workspaceService.ListProvidersAsync(cancellationToken);
         var provider = ImageGenerationProviderSelectionPolicy.ResolveDefault(providers, runtimeProvider: null);
-        return provider is { IsEnabled: true, Purpose: ProviderProfilePurpose.ImageGeneration } &&
-               !string.IsNullOrWhiteSpace(provider.DefaultModel)
-            ? new(provider.Id, provider.Name, provider.DefaultModel.Trim())
+        var model = provider is null ? null : InferenceServices.DefaultModel(provider, AgentProviderOperationKind.GenerateImage);
+        return provider is not null && !string.IsNullOrWhiteSpace(model)
+            ? new(provider.Id, provider.Name, model.Trim())
             : null;
     }
 

@@ -33,7 +33,7 @@
     protected override async Task OnInitializedAsync() {
         using var read = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         try {
-            var result = await ComponentLibrary.ListProviderOptionsAsync(read.Token);
+            var result = await ComponentLibrary.ListImageProviderOptionsAsync(read.Token);
             if (!disposed) {
                 providers = result.Where(option => option.Purpose == ProviderProfilePurpose.ImageGeneration)
                     .OrderByDescending(option => option.IsEnabled).ThenBy(option => option.Name, StringComparer.OrdinalIgnoreCase).ToArray();

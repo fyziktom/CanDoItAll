@@ -16,6 +16,7 @@ public sealed class ApiDocumentationCoverageTests(ApiDocumentationDocumentFixtur
         "/api/llm-chat-operations",
         "/api/llm-chats",
         "/api/llm-conversations",
+        "/api/inference",
         "/api/memory-providers",
         "/api/plugins",
         "/api/processes",
@@ -41,6 +42,7 @@ public sealed class ApiDocumentationCoverageTests(ApiDocumentationDocumentFixtur
     [InlineData("/api/llm-chat-operations")]
     [InlineData("/api/llm-chats")]
     [InlineData("/api/llm-conversations")]
+    [InlineData("/api/inference")]
     [InlineData("/api/memory-providers")]
     [InlineData("/api/plugins")]
     [InlineData("/api/processes")]

@@ -3,7 +3,7 @@ using CanDoItAll.SharedProviders.Abstractions;
 
 namespace CanDoItAll.Modules.AgentFramework.ProviderManagement;
 
-public enum SharedProviderSourceMutationKind { Create, Update, Enablement, Delete, Test, Synchronize }
+public enum SharedProviderSourceMutationKind { Create, Update, Enablement, Delete, Test, Synchronize, ApproveMedia }
 
 public sealed record SharedProviderSourceMutationAttempt {
     public SharedProviderSourceMutationAttempt(

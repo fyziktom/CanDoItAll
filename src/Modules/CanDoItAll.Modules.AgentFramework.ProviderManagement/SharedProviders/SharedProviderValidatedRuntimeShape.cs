@@ -11,4 +11,6 @@ internal sealed record SharedProviderValidatedRuntimeShape(
     Uri BaseUri,
     SharedProviderSourceInstanceId SourceInstanceId,
     ProviderTransportKind Transport,
-    ProviderProfilePurpose Purpose);
+    ProviderProfilePurpose Purpose,
+    SharedProviderTrust Trust,
+    SharedMediaImportBinding? Media);
