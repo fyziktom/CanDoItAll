@@ -33,6 +33,8 @@ internal static class ApiAuthorizationPolicies
     public const string ReadSharedWorkflows = "Api.SharedWorkflows.Read";
 
     public const string InvokeSharedProviders = "Api.SharedProviders.Invoke";
+    public const string ReadSharedProviderServices = "Api.SharedProviders.V2.Catalog.Read";
+    public const string InvokeSharedProviderServices = "Api.SharedProviders.V2.Invoke";
 
     public const string ReadProviderHistory = "Api.ProviderHistory.Read";
     public const string ReadProviderHistoryContent = "Api.ProviderHistory.Content.Read";

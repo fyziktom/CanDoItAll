@@ -197,6 +197,8 @@ public static class ApiServiceCollectionExtensions
                         context.User,
                         ApiAccessScopeNames.ReadSharedProviderCatalog));
             });
+            AddExactScopePolicy(options, ApiAuthorizationPolicies.ReadSharedProviderServices, ApiAccessScopeNames.ReadSharedProviderCatalog);
+            AddExactScopePolicy(options, ApiAuthorizationPolicies.InvokeSharedProviderServices, ApiAccessScopeNames.InvokeSharedProviderServices);
             AddExactScopePolicy(options, ApiAuthorizationPolicies.ReadSharedAgentTemplates, ApiAccessScopeNames.ReadSharedAgentTemplates);
             AddExactScopePolicy(options, ApiAuthorizationPolicies.ReadSharedSimpleChats, ApiAccessScopeNames.ReadSharedSimpleChats);
             AddExactScopePolicy(options, ApiAuthorizationPolicies.ReadSharedWorkflows, ApiAccessScopeNames.ReadSharedWorkflows);

@@ -214,10 +214,12 @@ internal static class PromptProtectionApi {
         Func<CancellationToken, ValueTask>? recheck = null;
         if (profile is not null && InferenceServices.Read(profile.ConfigurationJson) is not null) {
             try {
-                recheck = await InferenceApi.AuthorityAsync(context, ApiAccessScopeNames.InvokeProviders, context.RequestAborted);
-                await recheck(context.RequestAborted);
+                if (!profile.IsSourceManaged || profile.SharedMedia is not null) {
+                    recheck = await InferenceApi.AuthorityAsync(context, ApiAccessScopeNames.InvokeProviders, context.RequestAborted);
+                    await recheck(context.RequestAborted);
+                }
                 var model = string.IsNullOrWhiteSpace(request.Model) ? profile.DefaultModel : request.Model;
-                if (!InferenceServices.Allows(profile, AgentProviderOperationKind.CompleteChat, model)) {
+                if (profile.IsEnabled && !InferenceServices.Allows(profile, AgentProviderOperationKind.CompleteChat, model)) {
                     return (null, Results.StatusCode(403));
                 }
             } catch (Exception error) when (error is UnauthorizedAccessException or WebCurrentPrincipalDeniedException) {

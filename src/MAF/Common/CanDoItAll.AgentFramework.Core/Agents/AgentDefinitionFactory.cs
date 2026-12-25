@@ -29,7 +29,9 @@ internal static class AgentDefinitionFactory
         configurationJson = AgentWorkspaceToolAccessMetadata.Write(configurationJson, model.WorkspaceToolAccess);
         configurationJson = AgentImageGenerationAccessMetadata.Write(configurationJson, model.ImageGenerationAccess);
         var voiceAccess = AgentVoiceAccessMetadata.Normalize(model.VoiceAccess);
-        var previousVoice = AgentVoiceAccessMetadata.Read(existingAgent?.ConfigurationJson);
+        var previousVoice = existingAgent is null
+            ? new AgentVoiceAccessSettings()
+            : AgentVoiceAccessMetadata.Read(AgentDecisionDataPolicyMetadata.ProjectOrdinaryConfiguration(existingAgent.ConfigurationJson));
         voiceAccess.Routing ??= previousVoice.Routing;
         if (voiceAccess.Routing is { } routing &&
             (routing != previousVoice.Routing || voiceAccess.CanUseVoiceMode && !previousVoice.CanUseVoiceMode)) {

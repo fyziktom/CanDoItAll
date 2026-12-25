@@ -1,12 +1,12 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Models;
+using IProviderRuntimeProfileSource = CanDoItAll.AgentFramework.Providers.IProviderRuntimeProfileSource;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.Security;
@@ -614,17 +614,16 @@ public sealed class SharedProviderBackendCheckpointIntegrationTests
         Assert.NotEqual(personalProviderId, outageFailure.ProviderId);
         Assert.Equal(personalProviderId, await LoadDefaultProviderAsync(hybridFixture.Primary));
 
-        var unavailableProviderAdministration = DispatchProxy.Create<
-            IProviderRuntimeAdministrationService,
-            UnavailableProviderAdministrationProxy>();
-        ((UnavailableProviderAdministrationProxy)(object)unavailableProviderAdministration).ProviderId =
-            shared.ProviderProfileId;
+        var profiles = hybridFixture.Primary.Services.GetRequiredService<IProviderRuntimeProfileSource>();
+        var unavailable = await profiles.GetProviderAsync(shared.ProviderProfileId);
+        Assert.NotNull(unavailable);
+        Assert.False(unavailable.IsEnabled);
         await using (var apiHost = await ApiTestHost.CreateAsync(
             jwtEnabled: false,
             configureServices: services =>
             {
-                services.RemoveAll<IProviderRuntimeAdministrationService>();
-                services.AddSingleton(unavailableProviderAdministration);
+                services.RemoveAll<IProviderRuntimeProfileSource>();
+                services.AddSingleton(profiles);
             },
             useInMemoryDatabase: true))
         {
@@ -1428,26 +1427,6 @@ public sealed class SharedProviderBackendCheckpointIntegrationTests
         SharedProviderAvailabilityState AvailabilityState,
         SharedProviderRoutingModelId DefaultModelId,
         SharedProviderSourceInstanceId? RemoteSourceInstanceId);
-
-    private class UnavailableProviderAdministrationProxy : DispatchProxy
-    {
-        public Guid ProviderId { get; set; }
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-        {
-            if (targetMethod?.Name !=
-                nameof(IProviderRuntimeAdministrationService.RunProviderTestChatAsync))
-            {
-                throw new InvalidOperationException(
-                    $"Unexpected provider administration member '{targetMethod?.Name}'.");
-            }
-
-            Assert.NotNull(args);
-            Assert.Equal(ProviderId, Assert.IsType<Guid>(args[0]));
-            return Task.FromException<ProviderTestChatResult>(
-                new ProviderRuntimeProfileUnavailableException(ProviderId));
-        }
-    }
 
     private sealed class FixtureLease<TFixture> : IAsyncDisposable
         where TFixture : IAsyncLifetime, new()

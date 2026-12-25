@@ -74,8 +74,7 @@ internal static class SharedMediaApi {
     public static void MapSharedMediaCatalog(this IEndpointRouteBuilder endpoints) {
         endpoints.MapGet(SharedProviderRoutes.ServicesCatalog, CatalogAsync)
             .WithName("ReadSharedMediaCatalog").WithTags("Shared Providers")
-            .RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
-                ApiAuthorizationPolicies.HasScope(context.User, ApiAccessScopeNames.ReadSharedProviderCatalog)))
+            .RequireAuthorization(ApiAuthorizationPolicies.ReadSharedProviderServices)
             .DescribeApi("Read assigned media services", "Requires an active managed machine credential with the exact catalog read scope. The private ETag covers only this credential's projection.",
                 "Assigned version two services and routing identifiers.")
             .Produces<SharedMediaCatalog>().Produces(304).ProducesApiErrors(401, 403, 503);
@@ -109,8 +108,7 @@ internal static class SharedMediaApi {
 
         void Map(string path, SharedMediaOperation operation, AgentProviderOperationKind kind) {
             RouteHandlerBuilder Protect(RouteHandlerBuilder route) => route.WithTags("Shared Providers")
-                .RequireAuthorization(policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
-                    ApiAuthorizationPolicies.HasScope(context.User, ApiAccessScopeNames.InvokeSharedProviderServices)));
+                .RequireAuthorization(ApiAuthorizationPolicies.InvokeSharedProviderServices);
             RouteHandlerBuilder Register(string method, string suffix = "") => Protect(endpoints.MapMethods(SharedMediaRoute.Route + path + suffix, [method], (
                     [FromHeader(Name = SharedMediaRoute.ModelHeader), Description("Opaque model identifier from the version two catalog.")] string model,
                     [FromHeader(Name = SharedMediaRoute.RevisionHeader), Description("Current public revision of the target publication.")] string revision,
