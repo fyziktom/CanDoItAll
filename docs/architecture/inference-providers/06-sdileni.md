@@ -28,9 +28,18 @@ Rozlišujeme tři různé vazby mezi lidmi, instancemi a modely.
 
 **Privátní** znamená, že uživatel s právem spravovat důvěru na této instanci danému poskytovateli důvěřuje. Firemní služba může uvnitř používat jiného dodavatele. Aplikace se nepokouší dovodit důvěru z adresy, druhu ovladače ani směrování za firemní bránou.
 
-Dnes se `IsPrivateProvider` přenáší z vydavatelovy [konfigurace](../../../src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderPricingModels.cs#L238) přes katalog do importovaného profilu. V nové správě zobrazit odděleně „Označení od vydavatele“ a „Privátní na této instanci“. Druhý údaj má vlastníka, datum, revizi a vazbu na konkrétní zdroj, instanci a publikaci. Vydavatel jej při synchronizaci nemění. Lze výslovně důvěřovat i publikaci, kterou vydavatel sám takto neoznačil.
+Dnes se `IsPrivateProvider` přenáší z vydavatelovy [konfigurace](../../../src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderPricingModels.cs#L238) přes katalog do importovaného profilu. V nové správě zobrazit **označení od vydavatele**, **místní volbu** a **výslednou klasifikaci**. Uložit režim, aktéra, čas, revizi a vazbu na konkrétní zdroj, instanci a publikaci. Synchronizace smí měnit údaj vydavatele. Místní režim zůstává stejný.
 
-- Staré označení zachovat pro dosavadní zobrazení a historii. Pro nový režim **Pouze privátní** vyžaduje import výslovné místní rozhodnutí. Dosavadní běhy bez tohoto omezení tím nejsou podmíněny.
+| Místní volba | Zdroj je privátní | Zdroj je externí | Zdroj neuvádí klasifikaci |
+|---|---|---|---|
+| Převzít od vydavatele | Privátní | Externí | Nevyřešeno |
+| Privátní | Privátní | Privátní | Privátní |
+| Externí | Externí | Externí | Externí |
+
+Tabulka předpokládá platnou identitu a oprávnění. Chybějící spojení, odebraná publikace či neplatné pověření nadále omezují použití bez ohledu na klasifikaci. Uživatel s právem importu uvidí předvolenou možnost Převzít od vydavatele. Oprávněný správce ji potvrdí jednou při schválení této publikace, bez ručního nastavování každého modelu.
+
+- Staré označení zachovat pro zobrazení a historii. Před použitím převzatého údaje pro nové omezení **Pouze privátní** potvrdit důvěru v klasifikaci této publikace nebo zvolit místní hodnotu. Dosavadní běhy bez tohoto omezení tím nejsou podmíněny.
+- Při převzetí respektovat změny zdroje oběma směry. Přechod na Externí nebo nevyřešený stav ihned po zjištění vyloučí službu z omezených voleb. Ve v2 musí vydavatel před zpracováním ověřit očekávanou revizi klasifikace i u staršího pohledu spotřebitele. Přechod na Privátní může službu zařadit do filtru, sám nic neaktivuje. V1 neumí vynutit čerstvou klasifikaci pro již zahájený přenos. Tam, kde je nutné vynucení přímo na zdroji, vyžadovat v2.
 - Změna názvu, cen nebo pořadí důvěru neruší. Při změně cílové adresy, účtu či identity zdroje pozastavit použití a vyžádat nové ověření. Rotace tokenu zruší stará oprávnění běžících požadavků. Obnovení stejné identity nesmí rozšířit povolený výběr.
 - **Pouze privátní** připouští schválenou firemní publikaci. Stávající výslovný požadavek na provedení přímo na místním hostiteli (`RequireLocal`) vzdálená publikace nesplňuje. [Povolení cílové sítě](../../../src/Integration/CanDoItAll.SharedProviders.Http/SharedProviderSourceUriPolicy.cs), autentizace a pravidla pro přístup k obsahu zůstávají samostatné.
 - Spotřebitel hlídá příjemce, které sám volá, včetně vlastních kontrolních modelů. Uvnitř důvěryhodné služby uplatňuje vydavatel vlastní pravidla. Uživateli neslibovat fyzické umístění výpočtu. Přiřazený uživatel smí použít schválenou službu v rozsahu přidělení. Nemůže změnit důvěru, síťovou politiku ani získat token.
@@ -55,6 +64,15 @@ Dnes se `IsPrivateProvider` přenáší z vydavatelovy [konfigurace](../../../sr
 | Zdroj vrátí jinou identitu instance | Zachovat původní import a jeho vazby jako nedostupné. Novou instanci zavést odděleně a její nabídku znovu schválit. |
 | Model přestane být dostupný | Průvodce otevře místní výběr kompatibilní náhrady. Příčinu ve zveřejněné konfiguraci opravuje oprávněná osoba u vydavatele. |
 
+### Když internet vypadne jen na jedné straně
+
+Z pohledu B je A vždy samostatný cíl. „Na tomto hostiteli“ u A se při importu do B nepřebírá. Při doložené místní trase a dostupnosti cíle A bez internetu může B nabídnout službu v režimu Bez internetu. Pokud B dosáhne na A přes LAN, ale A předává zpracování veřejnému výrobci, výpočet nadále vyžaduje internet. To platí i tehdy, když A sama internet právě má. Značka Privátní přitom může být zcela správná.
+
+- Oddělit možnost spojení B → A, schopnost dokončení A → model a získání výsledku A → B. U audia rozlišit HTTP a spojení WSS. U obrázků zahrnout stažení výstupu. Katalogový údaj o umístění je vztažený k vydavateli a u spotřebitele vyžaduje přepočet.
+- V1 zachovat [současný formát revize](../../../src/Integration/CanDoItAll.SharedProviders.Abstractions/SharedProviderCanonicalRevision.cs#L71) včetně zdravotního stavu. Bez údajů o konkrétní službě uvést neověřeno. Ve v2 zahrnout do revize konfigurace oprávnění, klasifikaci a prohlášení o nasazení. Krátkodobá dostupnost se mění odděleně. Úspěch `304` potvrzuje aktuálnost katalogu, jeho platnost se nevztahuje na připravenost modelu.
+- Opravit [rozlišení selhání synchronizace](09-lokalita-a-dostupnost.md). Při 429 evidovat omezení frekvence a čas dalšího pokusu. Nepřepsat všechny importy na offline. Stárnoucí stav nikdy nerozšiřuje oprávnění. Při nesouladu identity nebo odvolání oprávnění okamžitě zastavit dotčenou cestu.
+- Pro požadavek bez internetu ve v2 přenést požadovanou podmínku k vydavateli a ověřit ji u něj před spuštěním. Pokud ji nezná, nemůže doložit nebo by ji porušila povinná kontrola, operaci nepřijmout. Požadavek na hostitele B nelze splnit přenesením požadavku na hostitele A.
+
 ## Nové meziserverové cesty k posouzení
 
 Cesty vůči `/api/shared-providers/v2` zachovají předponu reverzní proxy. Vedle identity pověření kontroluje vydavatel konkrétní publikaci, službu, model a očekávanou veřejnou revizi. URL ke službě sestaví klient z povolené operace. Katalog mu neposílá adresu, na kterou má přeposlat token.
@@ -62,6 +80,7 @@ Cesty vůči `/api/shared-providers/v2` zachovají předponu reverzní proxy. Ve
 | Cesta | Přenos a mez použití |
 |---|---|
 | `GET /catalog` | Nativní dokument v2. Podmíněné čtení pouze po nové kontrole práv. |
+| `GET /services/{serviceId}/availability` | Časově omezené čtení známého stavu povolených modelů dané služby. Stejný rozsah viditelnosti jako u katalogu. Bez spouštění inference, volání výrobce či vracení adres a detailů hardwaru. |
 | `POST /chat/completions` a `POST /responses` | Omezený textový kontrakt, případně SSE. Obrázek ve zprávě vyžaduje i povolení analýzy daného modelu. |
 | `POST /decisions` | Vymezené vstupy, schéma a výsledek rozhodnutí. Zachovat `DecisionOnly` i při vnitřním použití chatového protokolu. |
 | `POST /images/analysis`, `/images/generations` a `/images/edits` | Samostatná práva. Omezené binární vstupy nebo podporovaná reprezentace obrázku. Odmítnout libovolné vzdálené URL a odkazy na lokální soubory. |

@@ -35,7 +35,7 @@ Využít [vlastníka správy profilů](../../../src/Modules/CanDoItAll.Modules.A
 |---|---|
 | `POST /api/agents/providers/{id}/model-discovery` | Na výslovnou žádost načte nabídku pro uloženou revizi. Vrátí úplnost, původ, čas, ID, podložené operace, neznámé vlastnosti a případný termín ukončení. Nezmění profil. Pro import použije jen povolený katalog vydavatele. |
 | `POST /api/agents/providers/{id}/service-tests` | Vyžaduje správu a oprávnění provést zkoušku. Přesná operace, revize, vybraný model a omezený vzorek. Vlastní test pro přepis, hlas či obrázek. Návrh před uložením smí použít jen již oprávněné připojení. |
-| `GET/PUT /api/agents/providers/{id}/import-policy` | Místní důvěra a omezení importu s vlastní revizí. Změna se nedotkne vydavatele. Nová operace, kterou přidal vydavatel, se tím sama nepovolí. |
+| `GET/PUT /api/agents/providers/{id}/import-policy` | Režim důvěry a omezení importu s vlastní revizí. Změna se nedotkne vydavatele. Nová operace, kterou přidal vydavatel, se tím sama nepovolí. |
 
 ### Výběr při konfiguraci a informace při používání
 
@@ -53,9 +53,21 @@ Příklad výřezu odpovědi pro `GET /api/agents/{id}/inference-options?operati
       "displayName": "Firemní přepis",
       "origin": "shared",
       "isPrivateProvider": true,
+      "trustOrigin": "publisher",
       "protocol": "sharedV2",
       "serviceId": "c0000000-0000-4000-8000-000000000071",
-      "models": [{ "id": "speech-cs" }],
+      "models": [
+        {
+          "id": "speech-cs",
+          "placement": "networkHost",
+          "internetRequirement": "verifiedOffline",
+          "availability": {
+            "state": "ready",
+            "checkedAtUtc": "2026-12-24T09:12:00Z",
+            "validUntilUtc": "2026-12-24T09:13:00Z"
+          }
+        }
+      ],
       "revision": "opaque-server-revision"
     }
   ]
@@ -67,6 +79,17 @@ Příklad výřezu odpovědi pro `GET /api/agents/{id}/inference-options?operati
 Při dotazu na `synthesizeSpeech` tento profil chybí, pokud nabízí pouze Whisper. Výsledek nevrací klíč, síťovou adresu, `configurationJson` ani další nepřístupné účty. Prázdný úspěšný seznam a nedostupná služba mají odlišný výsledek. Uživatel přiděleného agenta bez práva změny uvidí v detailu rozhovoru pouze jeho výsledné funkce a bezpečné popisky příjemců.
 
 Editor uloží výběr v dokumentu příslušného vlastníka s jeho původní revizí a očekávanou revizí vybrané služby. Identifikátor ani revize nejsou důkaz přístupu. Server znovu ověří dostupnost, oprávnění, pravidla modelu a důvěru. Další platné změny revize řeší při novém použití, bez trvalého zablokování nastavení po nesouvisející změně.
+
+### Důvěra, místo provedení a dostupnost
+
+Příklad zachycuje okamžik mezi kontrolou a vypršením její platnosti. Uvedený přepis je privátní díky převzaté klasifikaci. Poběží na jiném počítači v síti. Při výpadku internetu může být dostupný, ale nesplní podmínku provedení na hostiteli spotřebitele.
+
+- **Zápis konfigurace.** U přímého připojení připustit `trustMode` s hodnotami `private` a `external`, u importu také `inheritPublisher`. U nových přímých profilů aplikovat předvolby jedině při založení, pokud oprávněný klient nezadal hodnotu. Starý klient nesmí změnit režim vynecháním pole. `isPrivateProvider` je kompatibilní projekce. Při neznámém výsledku u převedeného profilu vrátit pro starý příznak false a v novém pohledu stav `unresolved`. Explicitní false u Ollamy musí přežít zápis i načtení.
+- **Čtení nabídky.** U cest `inference-options` umožnit volitelně `privateOnly`, `hostOnly`, `withoutInternet` a `readyOnly`. Filtry lze kombinovat. Vynechání zachová nabídku povolenou vlastníkem. Například `?operation=transcribeSpeech&hostOnly=true&withoutInternet=true&readyOnly=true` je přísný pohled při výpadku. Dostupnost se vztahuje na kombinaci operace, modelu a vstupních podmínek. Při různé dostupnosti hlasů nebo obrazových variant ji upřesnit v detailu varianty. Nelze-li ji určit, přiznat stav `unknown`.
+- **Čerstvost.** Stav nese bezpečný důvod, čas pozorování, čas platnosti a případně doporučené další ověření. Výchozí GET nemění konfiguraci a nevykoná inferenci. U živého pohledu nepoužít revizi formuláře jako jediný klíč odpovědi. Pro první verzi vracet autorizovanou nabídku s `Cache-Control: private, no-store`. Při čtení mezipaměti hostitele zohlednit identitu volajícího.
+- **Bezpečná kontrola.** Pro jednotlivý povolený cíl navrhuji `POST /api/agents/providers/{id}/availability-checks` včetně ID služby, modelu, varianty a revize, přístupný správci v jeho rozsahu. Smí vyvolat pouze nezpoplatněné ověření bez inference podle [pravidel měření](09-lokalita-a-dostupnost.md). Při chybějící podpoře vrátit neověřeno s důvodem. U běžného uživatele využít kontextovou nabídku bez přístupu k technickým adresám. Žádný skrytý přechod na `service-tests`.
+- **Požadavek na provedení.** U nových příkazů oddělit `executionConstraints` od filtrů čtení. Klient může přidat `privateOnly`, `hostOnly` a `withoutInternet`. Vlastník omezení znovu uplatní serverově na skutečném vykonavateli včetně pokračování a nástrojů. Pole `readyOnly` patří výlučně do nabídky. Klient nesmí zapisovat pozorovaný stav ani měnit výsledek kontroly odesláním `placement`. Staré `allowExternal=false` a `RequireLocal` si zachovají původní význam.
+- **Nedostupný cíl.** Změna revize vyžaduje nové načtení, trvalý rozpor s požadovanou lokalitou opravu výběru a dočasně neověřitelná dostupnost nové ověření. Rozlišit tyto výsledky stabilním kódem. Odepřené právo nesmí prozradit stav služby. U již přijatého úkonu vrátit jeho známé ID a stav v rozsahu oprávnění. Po návratu sítě nic samo neopakovat.
 
 ### Volání jménem agenta a samostatná inference
 

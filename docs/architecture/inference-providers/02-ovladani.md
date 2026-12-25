@@ -14,9 +14,11 @@ V **Agents → Providers** vyberu **Add provider**. Zvolím OpenAI, zadám jmén
 | **Services & models** | Podporované funkce, povolené modely po operacích, výchozí model v rámci dané funkce, poslední zjištění a test. Zde nastavím i hlasy. |
 | **Usage** | Kde se používá právě vybraná služba. Rozlišení vlastního nastavení a dědění. Akce k otevření oprávněného editoru a průvodce kontrolou. |
 
-**Private provider** přesunout z ceníku do **Connection**. Nápověda má říct „Této službě důvěřuji pro zpracování obsahu označeného jako privátní. Poskytovatel může využívat další služby.“ U neoznačeného profilu se zobrazí „Externí“. U starého odvozeného stavu zobrazit původ a nabídnout potvrzení. Změna důvěry ukáže dopad na použití s omezením **Pouze privátní**. Změna ceny, měny nebo výchozího modelu důvěru nezmění.
+**Private provider** přesunout z ceníku do **Connection**. Nápověda má říct „Této službě důvěřuji pro zpracování obsahu označeného jako privátní. Poskytovatel může využívat další služby.“ U nové Ollamy a ComfyUI je předvoleno Privátní i při adrese mimo localhost. U ostatních přímých připojení je předvoleno Externí. Uživatel smí obě hodnoty změnit u každého typu, včetně veřejného OpenAI. Předvolba se použije jen při založení. U starého odvozeného stavu zobrazit původ a nabídnout potvrzení. Změna důvěry ukáže dopad na použití s omezením **Pouze privátní**. Změna ceny, měny nebo výchozího modelu důvěru nezmění.
 
 Ceny, historie, sdílení a pokročilé parametry se nastavují podle potřeby. Změna záložky stejného připojení zachová návrh a chyby validace. Změna účtu vyžádá vyřešení neuložené práce.
+
+Pod důvěrou uvést samostatný údaj **Umístění výpočtu**. U vlastního serveru správce popíše očekávané umístění. V přehledu se ukáže skutečně doložený stav po službách. U smíšeného profilu např. „2 modely na tomto hostiteli, 1 vzdálený“. V detailu každé operace zobrazit i požadavek na internet, čas kontroly a nejbližší nápravu. Nezaměňovat „server odpověděl“ s „model připraven“.
 
 ### Příklad karty OpenAI
 
@@ -57,7 +59,7 @@ Při chybě rozlišit například „Účet nemá právo načíst katalog“, �
 ### Připojuji firemní instanci
 
 1. Ze stávající správy zdrojů vyberu nebo přidám instanci. Uvedu pověření pro daný zdroj pouze jednou. Vidím katalog, který mi vydavatel zpřístupnil.
-2. U publikace zvolím konkrétní služby a modely. Pokud smím, označím připojení jako **Privátní na této instanci**. Označení vydavatele je vedle jako samostatná informace. Vzdálené ceny a parametry jsou ke čtení. Místní omezení a volba důvěry mají vlastní uložení.
+2. U publikace zvolím konkrétní služby a modely. V poli **Důvěra na této instanci** vyberu **Převzít od vydavatele**, **Privátní** nebo **Externí**. Předvolené převzetí ukáže aktuální výsledek, například „Privátní · převzato z Centrály“. Při místním přepsání zůstane vidět i údaj vydavatele. Vzdálené ceny a parametry jsou ke čtení. Místní omezení a volba důvěry mají vlastní uložení.
 3. U nabídky s přístupem jen ke katalogu se zobrazí důvod, proč chybí možnost použití. U staré verze zdroje oznámit, že sdílení audia vyžaduje novější protokol. Nepožadovat po uživateli vzdálený klíč výrobce.
 4. Při další synchronizaci vidím přidané možnosti, zrušená oprávnění a dotčená nastavení. Novou schopnost mohu schválit. Zrušené oprávnění nejde vrátit místním přepínačem. [Pravidla přenosu a oprávnění](06-sdileni.md) platí i při otevření starého odkazu.
 
@@ -106,6 +108,24 @@ U mikrofonu má být stručně vidět „Po zastavení · Firemní STT · privá
 | Syntéza selhala | Ponechat textovou odpověď. Nabídnout opakování samotného předčítání při známém výsledku a platném cíli. Nevytvářet další odpověď modelu. |
 
 Nastavení **Pouze privátní** patří do pravidel agenta. Uplatní se na chat, hlas, obrazové služby i inferenci použitou nástrojem nebo firewallem. Externí cíle jsou v tomto režimu zakázané i po potvrzení. Pokud je cílem vzdálená služba, které správce důvěřuje, zobrazit třeba „Podniková brána · privátní · sdílená“. Štítek „Lokální“ použít pouze tam, kde existuje samostatný doklad místního provedení. Nástroje pro přenos dokumentů, sdílení konverzací a retence mají vlastní pravidla. Uživatel s právem používat přiřazeného agenta uvidí jen bezpečné názvy schválených příjemců. Právo zapnout hlas mu samo neumožní změnit službu nebo otevřít klíč.
+
+### Při výpadku internetu
+
+Pokud server zjistí potíže s připojením, nabídne nenápadný pruh „Některé služby mohou být nedostupné. Zobrazit dostupné na tomto hostiteli“. Výběr je možné změnit i ručně v době, kdy internet funguje. Samotná změna stavu nesmí skákat mezi řádky rozepsaného formuláře.
+
+| Prvek | Co dělá |
+|---|---|
+| **Všechny povolené** | Běžná nabídka účtu pro danou operaci. Zachovat i informaci o momentálně omezených cílech. |
+| **Na tomto hostiteli** | Nabídne připravené modely na hardwaru provádějícího serveru. U vzdáleného webového přístupu ukázat bezpečné jméno serveru, aby se nepletl s notebookem uživatele. |
+| **Bez internetu** | Zahrne také dostupné služby v LAN, které mohou dokončit celou operaci bez internetu. Model za VPN se ztracenou trasou v nabídce nebude. |
+| **Pouze privátní** | Nezávislý filtr. Pokud ho vynucuje agent nebo správce, uživatel ho nemůže vypnout. |
+| **Ověřit dostupnost** | Bezplatná kontrola příslušného cíle bez generování. Není-li implementována, nabídnout zvlášť ruční test s popisem předávaných dat a nákladů. |
+
+Při výpadku předvolit v nabídnutém pohledu podmínku **Bez internetu** spolu s omezením **Na tomto hostiteli**. Po rozšíření na LAN zůstane podmínka Bez internetu. Filtry nemění výchozí hodnoty pracovního prostoru. Zvolená položka, která přestala vyhovovat, zůstane v poli s vysvětlením. Nedostupná a neověřená připojení budou dohledatelná ve správě. Při prázdném výsledku nabídnout zrušení uživatelského filtru nebo ověření konkrétního cíle.
+
+**Příklad.** Přepis přes Whisper funguje a chat v LAN odpovídá. Předčítání přes cloud není dostupné. V chatu zůstane funkční mikrofon i psaní a u reproduktoru se objeví vysvětlení. U obrázků se může nabízet lokální generování, zatímco vzdálená editace bude nedostupná. Agent s povinným externím kontrolním modelem musí uvést, proč ani lokální model pro chat nestačí. Po návratu spojení nepřehrát mezitím vzniklé odpovědi ani neodeslat koncept bez nové akce.
+
+Pracovní filtr upravuje viditelnost možností. Volba **Omezit toto spuštění** uplatní vybraná omezení i při skutečném provedení podle [pravidel dostupnosti](09-lokalita-a-dostupnost.md). Uživatel vždy uvidí, zda právě mění seznam, konkrétní běh, nebo trvalé nastavení agenta.
 
 ## 4. Vybírám službu ve workflow a řeším změnu modelu
 

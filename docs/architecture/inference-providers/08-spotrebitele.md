@@ -40,6 +40,18 @@ Následující mechanismy mají v původním kontextu různé účely. Riziko vz
 - Rozlišit kopii konfigurace a [živý import poskytovatele](06-sdileni.md). U kopie další změna originálu nemění cíl. U živého importu odvolání souhlasu zdroje zablokuje nové provedení i v již otevřeném editoru.
 - [Memory](../../../src/Memory/CanDoItAll.Memory.Abstractions/MemoryProviderRegistryContracts.cs#L101) má vlastní registr. [Lokální klasifikace promptů](../../../src/Integration/CanDoItAll.PromptSemantics/PromptSemanticClassifier.cs#L34) nevyžaduje volbu externího modelu. Tyto mechanismy zachovat samostatně. Případný budoucí požadavek na embedding přes poskytovatele dostane vlastní operaci a pravidla přenosu.
 
-## 4. Jak prokázat úplnost při změně kódu
+## 4. Jak se projeví výpadek u jednotlivých vlastníků
+
+| Místo | Jak posoudit dostupnost |
+|---|---|
+| Agenti, týmy, CRM/HR | Ukázat stav potřebného chatu a odděleně volitelných služeb. U delegace ověřit i cílového agenta. Jeden problém s přehráváním nesmí skrýt agenta schopného odpovídat textově. |
+| Zpracování fotografie a avataru | Zkontrolovat dostupnost vstupu, všech nutných operací a získání výsledku. U již přijatého obrázku oddělit neúspěšnou dodávku od neúspěšné inference. |
+| Editor workflow a plánovač | Editor ukazuje stav dostupný v okamžiku výběru. Mobilita běhu, změna VPN či jiný hostitel vyžadují nové vyhodnocení v okamžiku spuštění. U neověřitelné povinné závislosti zabránit prvnímu nepovolenému přenosu. |
+| Projekt, nástroje a soubory | Server s modelem může běžet, ale vstup, šablona, úložiště výsledku nebo přidružený krok může být nedostupný. Odlišit omezení inference od dostupnosti celého workflow a od síťových práv nástrojů. |
+| Přenos mezi instalacemi | Neukládat dostupnost jako vlastnost přenášeného balíčku. Omezení běhu přenést. Po přesunu odvodit lokalitu vůči novému hostiteli a před použitím znovu ověřit nezbytné prostředky. |
+
+[Podmínky pro filtry a provedení](09-lokalita-a-dostupnost.md) platí pro všechny tyto cesty, i když je spouští API bez otevřeného uživatelského rozhraní.
+
+## 5. Jak prokázat úplnost při změně kódu
 
 Vytvořit seznam skutečných vstupů do ovladačů a jejich volajících. Pro každou cestu uchovat příklad povoleného i zamítnutého požadavku podle [testovací matice](07-testovani.md). Porovnat přímé konstrukce `ProviderDispatchQuery`, použití registru ovladačů, ruční HTTP klienty, obálky historie, publikační rozhraní a cesty mimo centrální službu. Změna počtu výskytů enumu sama o sobě není důkaz pokrytí. Při přidání dalšího ovladače pro existující operaci nesmí být nutná úprava všech těchto míst.

@@ -9,11 +9,12 @@ Názvy nových kontraktů jsou pracovní. Návrh ponechává provozovatelům mo�
 | Vlastník | Závazné údaje | Co do něj nepatří |
 |---|---|---|
 | Konektor a ovladače | Podporované operace, protokoly, povolené adresy, pravidla ID, formáty, limity, způsob zjištění modelů a zkoušky. | Uživatelské povolení a výběr konkrétního agenta. |
-| Připojení poskytovatele | Identita profilu ve workspace, účet, kořen API, síťová politika, odkaz na pověření, revize, výslovná místní důvěra a povolené služby. | Kopie tajemství v dílčích službách, nastavení agentů. |
+| Připojení poskytovatele | Identita profilu ve workspace, účet, kořen API, síťová politika, odkaz na pověření, revize, výchozí popis nasazení, místní volba důvěry a povolené služby. | Kopie tajemství v dílčích službách, nastavení agentů. |
 | Výsledek načtení | Zdroj, okamžik, rozsah, úplnost, identita připojení, model ID, případný digest, datum ukončení a doložené vlastnosti. | Zápis souhlasu, cen, výchozího modelu nebo cíle agenta. |
 | Povolená služba | Jedna operace na konkrétním protokolu, povolené modely, volitelné výchozí ID a omezení parametrů po modelech. | Rozhodnutí, který agent službu použije. |
 | Publikace na zdroji | Veřejná identita, revize, vybrané služby a rozsah přístupu konkrétního pověření. | Místní důvěra spotřebitele a tajemství poskytovatele v katalogu. |
 | Import | Zdrojová instance, publikace, ověřený snímek nabídky, místní podmnožina a vlastní rozhodnutí o důvěře. | Vzdálený klíč výrobce a právo měnit zdroj. |
+| Provádějící hostitel | Ověřená lokalita operace, závislosti a krátkodobá pozorování dostupnosti podle účtu a modelu. | Změny oprávnění, důvěry, výsledky ze staré repliky a automatický zápis do cen či revize profilu. |
 | Pracovní prostor | Výchozí výběry pro dědění a vynucené bezpečnostní meze. | Vynucená volba stejného poskytovatele pro všechny agenty. |
 | Agent, definice či krok | Povolení funkce, vlastní nebo zděděný výběr, jazyk a parametry daného použití, případně přísnější pravidla. | Endpointy, klíče, rozhodování o oprávnění volajícího. |
 | Runtime | Krátkodobé ověřené rozhodnutí pro konkrétního volajícího a konkrétní operaci, revize a zrušení. | Trvalé změny volby na základě chvilkového selhání. |
@@ -130,7 +131,7 @@ Vydanou definici workflow ve výchozím režimu svázat se schváleným cílem. 
 
 Přidání druhého ovladače pro přepis má vyžadovat registraci popisu jeho schopností, konfiguraci s validací a implementaci přepisu. Výpis modelů, kontrola zdraví a zkouška jsou volitelné schopnosti. Registrace musí odlišit dvě implementace stejné operace i tehdy, když obě dnes používají `ProviderKind.VoiceHttp`. Volbu podle klíče konektoru a protokolu vlastní registr a továrna adaptéru. Editor agenta, workflow a HTTP klient neobsahují seznam konkrétních ovladačů. Nepodporovaný protokol po odebrání balíčku zůstane viditelný k opravě, žádný jiný ovladač jej nepřevezme.
 
-Nový **druh operace** může vyžadovat novou smlouvu. U videa je potřeba životní cyklus úlohy, oprávnění k artefaktům a cena v jiných jednotkách. K nasazení je potřeba i příslušný editor, provedení, případný meziserverový adaptér a důkaz funkčnosti. Samotný nález názvu v katalogu funkci nezpřístupní.
+Nový **druh operace** může vyžadovat novou smlouvu. U budoucího videa je potřeba životní cyklus úlohy, oprávnění k artefaktům a cena v jiných jednotkách. Už při návrhu obrázků proto zachovat kromě okamžitého výsledku i možnost identifikovat přijatou vzdálenou úlohu, zjistit stav a samostatně vyzvednout výsledek. Nezavádět nyní operaci videa, ovladač, datové sloupce ani prázdné API. K nasazení je potřeba i příslušný editor, provedení, případný meziserverový adaptér a důkaz funkčnosti. Samotný nález názvu v katalogu funkci nezpřístupní.
 
 ## 4. Jak služba vybere příjemce za běhu
 
@@ -144,11 +145,13 @@ Nový **druh operace** může vyžadovat novou smlouvu. U videa je potřeba živ
 
 ## 5. Soukromí a práva
 
-### Důvěra je výslovnou vlastností připojení
+### Kdo určuje důvěru připojení
 
-Oprávněná osoba na dané instanci zvolí **Privátní** nebo **Externí**. V instalaci bez účtů je to místní operátor. Při více uživatelích správce profilu ve svém rozsahu, u importu správce jeho místních voleb. Uživatel přiděleného agenta nemůže přepsat společnou důvěru. Volba platí pro všechny schválené služby tohoto připojení. Pokud má organizace odlišná pravidla pro dvě služby téhož výrobce, použije oddělené profily. Místní důvěra může být udělena i vzdálené bráně zpracovávající obsah přes další poskytovatele.
+Oprávněná osoba na dané instanci zvolí **Privátní** nebo **Externí**, u importu může rovněž zvolit **Převzít od vydavatele**. V instalaci bez účtů je to místní operátor. Při více uživatelích správce profilu ve svém rozsahu, u importu správce jeho místních voleb. Uživatel přiděleného agenta nemůže přepsat společnou důvěru. Volba platí pro všechny schválené služby tohoto připojení. Pokud má organizace odlišná pravidla pro dvě služby téhož výrobce, použije oddělené profily. Místní důvěra může být udělena i vzdálené bráně zpracovávající obsah přes další poskytovatele.
 
-Pro přímý profil uložit klasifikaci s revizí, aktérem, časem a identitou schváleného účtu v oddílu připojení. U importu ji vlastnit vedle místního výběru služeb. Odvozený starý stav zobrazit jako historický údaj k potvrzení. U nového připojení je výchozí volbou Externí. Nezávisle uchovat původ připojení, technickou rodinu endpointu a samostatný důkaz lokálního provedení u operací, které jej znají. `IsPrivateProvider` zůstane jednoznačnou projekcí místní volby pro převedený profil. V ceníku nebude další zdroj pravdy.
+Při založení přímého profilu předvolit Privátní pro Ollamu a ComfyUI bez ohledu na síťové umístění. U ostatních předvolit Externí. Je to výchozí hodnota formuláře, kterou lze změnit. Vlastní volba platí i po normalizaci, změně ceny, restartu, novém načtení anebo změně výchozího modelu. Vhodné smluvní podmínky mohou být důvodem označit za privátní i veřejně provozovaný účet. Umožnit to bez seznamu povolených výrobců i budoucímu konektoru, například pro Anthropic. Štítek nevyjadřuje ověření SLA aplikací.
+
+U přímého připojení uložit volbu s revizí, aktérem, časem a identitou schváleného účtu. U [importu](06-sdileni.md) uložit způsob určení důvěry vedle místního výběru služeb a držet ho odděleně od publikovaného údaje. V převzatém režimu je výsledkem platná klasifikace vydavatele. Bez doložitelné hodnoty nelze splnit požadavek Pouze privátní. U místního přepsání je výsledkem výslovná volba správce importu. `IsPrivateProvider` u převedeného profilu vyjadřuje až tento výsledek. Starý vynucený údaj neslouží jako doklad výslovného rozhodnutí. V ceníku nebude další zdroj pravdy.
 
 | Příklad | Pouze privátní | Vyžadováno lokální rozhodování |
 |---|---|---|
@@ -165,6 +168,22 @@ Tabulka hodnotí jen dvě uvedené podmínky za předpokladu dostupné operace. 
 - Pravidla nasazení, prostoru, přidělení a vlastníka se skládají průnikem. Žádný požadavek či vložený krok nesmí rozšířit rozsah nadřazeného omezení. Při přechodu mezi agenty či spuštění podřízeného workflow se omezení přenáší. U samostatného nového použití se vyhodnocuje znovu.
 - Při změně identity cíle, účtu, zdroje či publikace pozastavit původní souhlas. Při rotaci klíče pod doloženě stejným účtem zneplatnit rozběhnutá rozhodnutí. Pokud totožnost nelze doložit, vyžádat nové potvrzení. Přejmenování, cena a aktualizace katalogu samy o sobě souhlas nezruší.
 - Pokud se mění jen výchozí model, prověřit použití, která ho dědí. Při změně příjemce nebo důvěry zneplatnit dotčená potvrzení. Změna důvěry nikdy sama nespustí placené volání.
+
+### Místo provedení a krátkodobá dostupnost
+
+Ponechat čtyři nezávislé informace podle [návrhu lokality a dostupnosti](09-lokalita-a-dostupnost.md). Uložení druhého příznaku `IsLocal` vedle `IsPrivateProvider` na profilu by nedokázalo popsat rozdíly mezi dvěma modely ani změnu hostitele po přenosu.
+
+| Pracovní kontrakt | Účel | Vlastník |
+|---|---|---|
+| `ProviderTrustMode` | Převzatá nebo místní klasifikace s kontrolou původu. Převzetí platí jen u importu. | ProviderManagement |
+| `InferencePlacement` | Doložené umístění daného výpočtu vůči hostiteli. Odlišit fyzické provedení od síťové adresy. | Popis konkrétního nasazení a ovladač |
+| `InternetRequirement` | Potřebuje internet, ověřeno bez internetu nebo zatím neznámé. Zahrnuje vstup, autentizaci, závislosti a získání výsledku. | Vyhodnocení konkrétní služby a zvolených parametrů |
+| `InferenceAvailability` | Časově omezený stav, rozsah důkazu, důvod a čas platnosti. Dostupný katalog je slabší důkaz než připravená operace. | Provádějící hostitel |
+| `InferenceExecutionConstraints` | Podmínky skutečného běhu. Požadavek na privátní službu, provedení na tomto hostiteli a nezávislost na internetu lze kombinovat. | Vlastník požadavku, který smí pravidla pouze zpřísnit |
+
+Rozšířit existující výpočet nabídky o údaje ze stejného vyhodnocení. V první fázi preferovat pozorování z provozu. Doplnit pouze volitelný, výslovně bezpečný způsob ověření bez inference u ovladačů, které ho umějí. Krátkodobý stav uložit v omezené paměti hostitele odděleně od revizí konfigurace a historie schválení. Změna dostupnosti sama nevyvolá `ProviderHealthChangedAsync`, zápis profilu, novou publikaci ani zastavení funkčního přenosu.
+
+Při výběru použít nejprve oprávnění a omezení, pak filtr pohledu. Před spuštěním zkontrolovat skutečný model a nutné části na konkrétním hostiteli. Do pokračování přenést omezení běhu, nikoli snímek dostupnosti z editoru. Nedostupnost a vypršení důkazu řešit podle zvoleného omezení. V běžném režimu samotné neověření nemá zablokovat ručně konfigurovanou službu. Pro povinný omezený běh vyžadovat splnění podmínek. Při odpojení po přijetí úlohy ověřit dokončení, nezačínat druhou úlohu.
 
 ### Administrace, výběr a vykonání
 
