@@ -178,7 +178,9 @@ internal sealed class AgentFrameworkProviderRuntimeGateway(
             canonical.Purpose != request.Provider.Purpose || canonical.ConnectorPluginKey != request.Provider.ConnectorPluginKey ||
             !Uri.TryCreate(canonical.BaseUrl, UriKind.Absolute, out var endpoint) ||
             endpoint.AbsoluteUri != request.Provider.BaseUrl ||
-            canonical.Purpose == ProviderProfilePurpose.Chat && !DecisionModelPolicy.SupportsChat(canonical, request.Model)) {
+            (request.Operation == ProviderInferenceRelayOperation.ImageGenerations
+                ? !InferenceServices.Allows(canonical, AgentProviderOperationKind.GenerateImage, request.Model)
+                : !DecisionModelPolicy.SupportsChat(canonical, request.Model))) {
             throw new InvalidOperationException("The published provider is no longer eligible for the requested operation.");
         }
         var handle = await runtimePool.AcquireAsync(descriptorStore, canonical, cancellationToken);

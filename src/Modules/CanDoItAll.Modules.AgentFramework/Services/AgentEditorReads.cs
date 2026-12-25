@@ -1,6 +1,5 @@
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
-using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Modules.CrmHr;
 using IProviderRuntimeAdministrationService = CanDoItAll.Modules.AgentFramework.ProviderManagement.IProviderRuntimeAdministrationService;
@@ -17,6 +16,7 @@ public sealed record AgentEditorLoadResult(
     AgentEditorReferenceResult<AgentEditorSecret> Secrets,
     Guid? LinkedPartyId) {
     public IReadOnlyList<string> SpeechVoices { get; init; } = [];
+    public AgentVoiceSettings? VoiceDefaults { get; init; }
 }
 
 public interface IAgentEditorReads {
@@ -32,8 +32,7 @@ public sealed class AgentEditorReads(
     IAgentFrameworkWorkspaceService workspace,
     IProviderRuntimeAdministrationService providers,
     IAgentEditorAccessQuery access,
-    IAgentVoiceService? voice = null,
-    IProviderRuntimeProfileSource? profiles = null) : IAgentEditorReads {
+    IAgentVoiceService? voice = null) : IAgentEditorReads {
     public async Task<AgentEditorLoadResult> LoadAsync(AgentEditorTarget target,
         IReadOnlyList<ProviderProfile>? initialProviders = null, CancellationToken cancellationToken = default) {
         var agentsTask = workspace.ListAgentsAsync(includeTemplates: false, cancellationToken);
@@ -42,10 +41,12 @@ public sealed class AgentEditorReads(
             ? ReadProvidersAsync(cancellationToken)
             : Task.FromResult(initialProviders), cancellationToken);
         var secretsTask = CaptureReferenceAsync(() => access.ReadSecretsAsync(cancellationToken), cancellationToken);
-        var voicesTask = CaptureReferenceAsync(() => ReadSpeechVoicesAsync(cancellationToken), cancellationToken);
+        var voicesTask = CaptureReferenceAsync<AgentVoiceSettings>(async () =>
+            voice is null ? [] : [await voice.GetSettingsAsync(cancellationToken)], cancellationToken);
         await Task.WhenAll(agentsTask, capabilitiesTask, providersTask, secretsTask, voicesTask);
         var agents = await agentsTask;
         var providerResult = await providersTask;
+        var defaults = (await voicesTask).Items.SingleOrDefault();
         var definition = agents.FirstOrDefault(agent => agent.Id == target.AgentId);
         var draft = definition is not null
             ? AgentEditorModel.FromDefinition(definition,
@@ -55,33 +56,20 @@ public sealed class AgentEditorReads(
                 : new AgentEditorModel();
         return new(draft, agents, await capabilitiesTask, providerResult, await secretsTask,
             definition is null ? null : AgentFrameworkCrmHrMetadata.Read(definition.ConfigurationJson)?.PartyId) {
-            SpeechVoices = (await voicesTask).Items
+            VoiceDefaults = defaults,
+            SpeechVoices = SpeechVoices(defaults?.TextToSpeech, providerResult.Items)
         };
     }
 
-    private async Task<IReadOnlyList<string>> ReadSpeechVoicesAsync(CancellationToken token) {
-        if (voice is null || profiles is null) {
-            return [];
-        }
-        var settings = (await voice.GetSettingsAsync(token)).TextToSpeech;
-        if (settings.ProviderProfileId is not { } id || !settings.IsEnabled ||
-            await profiles.GetProviderAsync(id, token) is not { IsEnabled: true, IsSourceManaged: false } profile) {
+    private static IReadOnlyList<string> SpeechVoices(AgentTextToSpeechSettings? settings, IReadOnlyList<ProviderProfile> providers) {
+        if (settings is not { IsEnabled: true, ProviderProfileId: { } id } ||
+            providers.FirstOrDefault(profile => profile.Id == id) is not { } provider) {
             return [];
         }
         var operation = settings.DriverKind == AgentVoiceDriverKind.OpenAiRealtime
             ? AgentProviderOperationKind.SynthesizeRealtimeSpeech
             : AgentProviderOperationKind.SynthesizeSpeech;
-        if (!ProviderAudioCapabilityPolicy.IsAvailable(profile, operation)) {
-            return [];
-        }
-        return settings.DriverKind switch {
-            AgentVoiceDriverKind.VoiceHttp when profile.Kind == ProviderKind.VoiceHttp &&
-                VoiceHttpConfiguration.Read(profile) is var audio && audio.SpeechModel == settings.Model => audio.Voices,
-            AgentVoiceDriverKind.OpenAiRealtime when settings.Model == AgentVoiceDefaults.OpenAiRealtimeSpeechModel =>
-                AgentVoiceDefaults.OpenAiRealtimeVoiceIds,
-            AgentVoiceDriverKind.OpenAi when profile.Kind == ProviderKind.OpenAi => AgentVoiceDefaults.OpenAiVoiceIds,
-            _ => []
-        };
+        return InferenceServices.Voices(provider, operation, settings.Model);
     }
 
     public Task<IReadOnlyList<CapabilityCatalogItem>> ReadCapabilitiesAsync(CancellationToken cancellationToken = default)

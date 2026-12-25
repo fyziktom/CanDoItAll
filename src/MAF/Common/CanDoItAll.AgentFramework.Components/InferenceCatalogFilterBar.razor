@@ -1,0 +1,75 @@
+@implements IDisposable
+@inject IEnumerable<IInferenceCatalog> Catalogs
+
+@if (catalog is not null && RendererInfo.IsInteractive) {
+    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" data-testid="inference-catalog">
+        <Stack GapScale="LayoutGap.Tiny">
+            <FormField Text="Inference availability">
+                <SelectInput TValue="InferenceCatalogFilter" @bind-Value="catalog.Filter" disabled="@(Loading || checking)" data-testid="inference-filter">
+                    <option value="@InferenceCatalogFilter.Automatic">@(catalog.Offline ? "Offline · verified" : "Automatic · all")</option>
+                    <option value="@InferenceCatalogFilter.Host">This host only</option>
+                    <option value="@InferenceCatalogFilter.WithoutInternet">Without internet</option>
+                    <option value="@InferenceCatalogFilter.Private">@(catalog.Offline ? "Private and offline" : "Private providers")</option>
+                </SelectInput>
+            </FormField>
+        </Stack>
+        @if (catalog.Offline || catalog.Filter is InferenceCatalogFilter.Host or InferenceCatalogFilter.WithoutInternet) {
+            <Button Text="Check availability" Tone="ButtonTone.Default" IsBusy="@checking" Disabled="@(Loading || checking)"
+                    Click="CheckAsync" data-testid="inference-check" />
+            <TextBlock TextStyle="TextStyle.Muted">Only verified, ready services are shown. Confirm offline operation in Providers, then check availability here.</TextBlock>
+        }
+        @if (failure) {
+            <Alert AlertStyle="AlertStyle.Warning">Availability could not be checked. Refresh the catalog and try again.</Alert>
+        }
+    </Cluster>
+}
+
+@code {
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private IInferenceCatalog? catalog;
+    private bool checking;
+    private bool failure;
+
+    protected override void OnInitialized() {
+        catalog = Catalogs.SingleOrDefault();
+        if (catalog is not null) {
+            catalog.Changed += OnChange;
+        }
+    }
+
+    private void OnChange() {
+        _ = InvokeAsync(async () => {
+            if (!lifetime.IsCancellationRequested) {
+                await Changed.InvokeAsync();
+                StateHasChanged();
+            }
+        });
+    }
+
+    private async Task CheckAsync() {
+        if (Loading || checking || catalog is null) {
+            return;
+        }
+        checking = true;
+        failure = false;
+        try {
+            await catalog.RefreshAsync(lifetime.Token);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+            return;
+        } catch (Exception error) when (error is UnauthorizedAccessException or InvalidOperationException or HttpRequestException) {
+            failure = true;
+        } finally {
+            checking = false;
+        }
+    }
+
+    public void Dispose() {
+        if (catalog is not null) {
+            catalog.Changed -= OnChange;
+        }
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

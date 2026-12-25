@@ -101,6 +101,8 @@ internal static class SharedWebEndpoints {
             }
             ProviderRoutes(ApiAccessScopeNames.ReadSharedProviderCatalog).MapSharedProviderCatalogApi();
             ProviderRoutes(ApiAccessScopeNames.InvokeSharedProviders).MapSharedProviderInferenceApi();
+            ProviderRoutes(ApiAccessScopeNames.ReadSharedProviderCatalog).MapSharedMediaCatalog();
+            ProviderRoutes(ApiAccessScopeNames.InvokeSharedProviderServices).MapSharedMediaInference();
 
             RouteGroupBuilder ProviderRoutes(string scope) => app.MapGroup("")
                 .WithMetadata(new ProviderEndpoint())

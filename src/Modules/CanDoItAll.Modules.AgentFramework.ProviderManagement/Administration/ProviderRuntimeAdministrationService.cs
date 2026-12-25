@@ -120,6 +120,9 @@ internal sealed class ProviderRuntimeAdministrationService(
             providerId,
             cancellationToken);
         EnsureProviderAvailable(provider);
+        if (request.AuthorizedConfiguration is { } authorized && ProviderConfigurationFingerprintFactory.Create(provider) != authorized) {
+            throw new ProviderProfileValidationException("The provider configuration changed. Review the selected service and retry.");
+        }
         if (provider.Purpose == ProviderProfilePurpose.Voice) {
             throw new ProviderProfileValidationException("Voice HTTP profiles do not support test chats.");
         }

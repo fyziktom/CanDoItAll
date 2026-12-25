@@ -677,7 +677,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             if (catalogObservation is { } observation) {
                 await observation.AuthorizeAsync(write: false, request.Token);
             }
-            var read = await CatalogReader.ReadAsync(query, owner.DefinitionId, request.Token);
+            var read = await CatalogReader.ReadAsync(query, owner.DefinitionId, request.Token, ReadAvailableAgentsAsync);
             if (catalogObservation is { } current) {
                 await current.AuthorizeAsync(write: false, request.Token);
             }
@@ -766,6 +766,21 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         if (activeWorkflowTabIndex == HistoryTabIndex && !ShowCatalogHistory && !hasRouteIdentityFailure) {
             await LoadRunsPageAsync(CurrentDefinitionId, historyRunPageIndex, selectedRun?.RunId);
             await ReconcileRunDetailAsync();
+        }
+    }
+
+    private async Task<IReadOnlyList<AgentDefinition>> ReadAvailableAgentsAsync(CancellationToken token) {
+        try {
+            using var grant = await EditingAccess.OpenAsync(new(Changes.Scope, EditingOwner.AgentDefinition), token);
+            if (grant.PrincipalStamp != catalogPrincipalStamp) {
+                return [];
+            }
+            await EditingAccess.ValidateAsync(grant, false, token);
+            var agents = await AgentWorkspaceService.ListAgentsAsync(includeTemplates: false, cancellationToken: token);
+            await EditingAccess.ValidateAsync(grant, false, token);
+            return grant.Lifetime.IsCancellationRequested ? [] : agents;
+        } catch (UnauthorizedAccessException) {
+            return [];
         }
     }
 
@@ -934,7 +949,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         await EnsureCatalogObservationAsync();
         await AuthorizeCanvasAsync(false, cancellation);
         var settingsTask = SettingsService.GetSettingsAsync(cancellation);
-        var definitionsTask = CatalogReader.ReadAsync(catalogQuery, preferredDefinitionId, cancellation);
+        var definitionsTask = CatalogReader.ReadAsync(catalogQuery, preferredDefinitionId, cancellation, ReadAvailableAgentsAsync);
         await Task.WhenAll(settingsTask, definitionsTask);
         await AuthorizeCanvasAsync(false, cancellation);
 

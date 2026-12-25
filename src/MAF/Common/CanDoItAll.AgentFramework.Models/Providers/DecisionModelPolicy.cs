@@ -63,7 +63,9 @@ public static class DecisionModelPolicy {
     public static bool Supports(ProviderProfile profile, DecisionTarget target) => Resolve(profile, target) is not null;
 
     public static bool SupportsChat(ProviderProfile profile, string model) {
-        if (profile.Purpose == ProviderProfilePurpose.Voice) {
+        if (profile.Purpose == ProviderProfilePurpose.Voice ||
+            InferenceServices.Read(profile.ConfigurationJson) is not null &&
+            !InferenceServices.Allows(profile, AgentProviderOperationKind.CompleteChat, model)) {
             return false;
         }
         if (string.IsNullOrEmpty(profile.ConfigurationJson) ||
@@ -98,9 +100,20 @@ public static class DecisionModelPolicy {
     public static bool ValidModel(string model) => !string.IsNullOrWhiteSpace(model) && model.Length <= 256 &&
         model == model.Trim() && !model.Any(char.IsControl);
 
+    public static DecisionModelBinding? PublishedBinding(ProviderProfile profile, string model) {
+        if (profile.IsSourceManaged) {
+            return null;
+        }
+        var matches = Effective(profile).Where(binding => binding.Model == model).Take(2).ToArray();
+        return matches is [{ Protocol: DecisionProtocol.Ollama or DecisionProtocol.OpenAI } binding] ? binding : null;
+    }
+
     public static IEnumerable<DecisionModelBinding> Effective(ProviderProfile profile) {
+        if (profile.IsSourceManaged) {
+            return Imported(profile);
+        }
         if (profile.Id == Guid.Empty || !profile.IsEnabled || profile.Purpose != ProviderProfilePurpose.Chat ||
-            profile.IsSourceManaged || profile.FeatureConstraints is not null || profile.ModelSelectionConstraint is not null ||
+            profile.FeatureConstraints is not null || profile.ModelSelectionConstraint is not null ||
             profile.CredentialBinding is not null || profile.NetworkAccessPolicy != ProviderNetworkAccessPolicy.Default ||
             profile.Kind is not (ProviderKind.Ollama or ProviderKind.OpenAi)) {
             return [];
@@ -114,9 +127,23 @@ public static class DecisionModelPolicy {
         }
         return bindings.Where(binding =>
             binding.Endpoint.TrimEnd('/') == profile.BaseUrl.Trim().TrimEnd('/') &&
-            (binding.Model == profile.DefaultModel || profile.SuggestedModels.Contains(binding.Model, StringComparer.Ordinal)) &&
+            (binding.Model == profile.DefaultModel || profile.SuggestedModels.Contains(binding.Model, StringComparer.Ordinal) ||
+                InferenceServices.Read(profile.ConfigurationJson) is not null) &&
             (binding.Protocol == DecisionProtocol.StructuredChat ||
                 profile.Kind == ProviderKind.Ollama && binding.Protocol == DecisionProtocol.Ollama ||
                 profile.Kind == ProviderKind.OpenAi && binding.Protocol == DecisionProtocol.OpenAI));
+    }
+
+    private static IEnumerable<DecisionModelBinding> Imported(ProviderProfile profile) {
+        if (profile.Id == Guid.Empty || !profile.IsEnabled || profile.Kind != ProviderKind.OpenAi ||
+            profile.SharedMedia is not { DecisionProtocol: DecisionProtocol.Ollama or DecisionProtocol.OpenAI } route ||
+            profile.ModelSelectionConstraint is null || profile.NetworkAccessPolicy == ProviderNetworkAccessPolicy.Default ||
+            profile.CredentialBinding is not { Purpose: ProviderCredentialPurpose.SourceAccessToken, ConsumerKind: ProviderCredentialConsumerKind.Source }) {
+            return [];
+        }
+        return InferenceServices.Models(profile, AgentProviderOperationKind.Decide)
+            .Where(model => route.Models.Contains(model, StringComparer.Ordinal) &&
+                !InferenceServices.Allows(profile, AgentProviderOperationKind.CompleteChat, model))
+            .Select(model => new DecisionModelBinding(model, route.DecisionProtocol.Value, profile.BaseUrl, DecisionOnly: true));
     }
 }

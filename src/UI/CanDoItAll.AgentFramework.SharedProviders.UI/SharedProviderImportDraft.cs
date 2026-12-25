@@ -4,19 +4,21 @@ using CanDoItAll.Editing;
 
 namespace CanDoItAll.AgentFramework.SharedProviders.UI;
 
-public sealed record SharedProviderLocalSettings(string LocalAlias, bool IsEnabled);
+public sealed record SharedProviderLocalSettings(string LocalAlias, bool IsEnabled, SharedProviderTrust Trust = SharedProviderTrust.Inherit);
 
 public sealed record SharedProviderImportBaseline(Guid ImportId, Guid ProviderId, Guid SourceId,
     SharedProviderPublicationId PublicationId, Guid ImportToken, Guid ProviderToken, SharedProviderLocalSettings Settings);
 
 public sealed record SharedProviderImportSubmission(Guid DraftId, SharedProviderImportBaseline Baseline,
-    SharedProviderLocalSettings Settings, long AliasRevision, long EnabledRevision);
+    SharedProviderLocalSettings Settings, long AliasRevision, long EnabledRevision, long TrustRevision = 0);
 
 public sealed class SharedProviderImportDraft {
     private string localAlias;
     private bool isEnabled;
     private long aliasRevision;
     private long enabledRevision;
+    private long trustRevision;
+    private SharedProviderTrust trust;
     private readonly ValidationMessageStore validation;
 
     public SharedProviderImportDraft(SharedProviderImportBaseline baseline) {
@@ -24,6 +26,7 @@ public sealed class SharedProviderImportDraft {
         Latest = baseline;
         localAlias = baseline.Settings.LocalAlias;
         isEnabled = baseline.Settings.IsEnabled;
+        trust = baseline.Settings.Trust;
         Context = new(this);
         validation = new(Context);
         Context.OnValidationRequested += (_, _) => ValidateAlias();
@@ -42,7 +45,7 @@ public sealed class SharedProviderImportDraft {
         NeedsCurrentRead = true;
         Comparison?.Invalidate();
     }
-    private SharedProviderLocalSettings Settings => new(localAlias, isEnabled);
+    private SharedProviderLocalSettings Settings => new(localAlias, isEnabled, trust);
 
     public string LocalAlias {
         get => localAlias;
@@ -64,7 +67,17 @@ public sealed class SharedProviderImportDraft {
         }
     }
 
-    public SharedProviderImportSubmission Capture() => new(Id, Baseline, Settings, aliasRevision, enabledRevision);
+    public SharedProviderTrust Trust {
+        get => trust;
+        set {
+            trust = value;
+            trustRevision++;
+            Comparison?.Invalidate();
+            Context.NotifyFieldChanged(new(this, nameof(Trust)));
+        }
+    }
+
+    public SharedProviderImportSubmission Capture() => new(Id, Baseline, Settings, aliasRevision, enabledRevision, trustRevision);
 
     public async Task<bool> CanSubmitAsync(SharedProviderImportSubmission submission) {
         bool IsCurrent() => !HasConflict && submission == Capture();
@@ -99,6 +112,10 @@ public sealed class SharedProviderImportDraft {
             isEnabled = accepted.Settings.IsEnabled;
             Context.MarkAsUnmodified(new(this, nameof(IsEnabled)));
         }
+        if (trustRevision == submission.TrustRevision) {
+            trust = accepted.Settings.Trust;
+            Context.MarkAsUnmodified(new(this, nameof(Trust)));
+        }
         Baseline = accepted;
         Latest = accepted;
         HasConflict = false;
@@ -118,6 +135,7 @@ public sealed class SharedProviderImportDraft {
         }
         localAlias = review.Incomplete ? localAlias : review.Alias.Result;
         isEnabled = review.Enabled.Result;
+        trust = review.Trust.Result;
         Baseline = review.Current;
         HasConflict = false;
         Comparison = null;
@@ -127,6 +145,7 @@ public sealed class SharedProviderImportDraft {
     private void Adopt(SharedProviderImportBaseline accepted) {
         localAlias = accepted.Settings.LocalAlias;
         isEnabled = accepted.Settings.IsEnabled;
+        trust = accepted.Settings.Trust;
         Baseline = accepted;
         HasConflict = false;
         NeedsCurrentRead = false;
@@ -157,9 +176,10 @@ public sealed class SharedProviderImportComparison(SharedProviderImportBaseline 
     public SharedProviderImportBaseline Current { get; } = current;
     public MergeField<string> Alias { get; } = new(original.Settings.LocalAlias, local.LocalAlias, current.Settings.LocalAlias, StringComparer.Ordinal);
     public MergeField<bool> Enabled { get; } = new(original.Settings.IsEnabled, local.IsEnabled, current.Settings.IsEnabled);
+    public MergeField<SharedProviderTrust> Trust { get; } = new(original.Settings.Trust, local.Trust, current.Settings.Trust);
     public bool Incomplete { get; } = string.IsNullOrWhiteSpace(local.LocalAlias);
     public bool KeepIncomplete { get; set; }
     public bool IsStale { get; private set; }
-    public bool CanApply => !IsStale && (Incomplete ? KeepIncomplete : Alias.IsResolved) && Enabled.IsResolved;
+    public bool CanApply => !IsStale && (Incomplete ? KeepIncomplete : Alias.IsResolved) && Enabled.IsResolved && Trust.IsResolved;
     public void Invalidate() => IsStale = true;
 }

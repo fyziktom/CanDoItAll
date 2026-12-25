@@ -58,6 +58,7 @@ public static class ApiEndpointRouteBuilderExtensions
 
         group.MapProjectsApi();
         group.MapAgentsApi();
+        group.MapInferenceApi();
         group.MapAgentEventsApi();
         group.MapAgentProviderEventsApi();
         group.MapAgentAttachmentsApi();
@@ -82,6 +83,8 @@ public static class ApiEndpointRouteBuilderExtensions
             endpoints.MapRemoteAgentTemplates();
             endpoints.MapRemoteSimpleChats();
             endpoints.MapRemoteWorkflows();
+            endpoints.MapSharedMediaCatalog();
+            endpoints.MapSharedMediaInference();
         }
         endpoints.MapSharedProviderInferenceApi();
 

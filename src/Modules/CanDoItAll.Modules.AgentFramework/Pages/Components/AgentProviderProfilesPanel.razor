@@ -7,6 +7,27 @@
     </Alert>
 }
 
+@if (impact is { } pending && admitted && IsCurrent(pending.Intent.Target) && !pending.Grant.Lifetime.IsCancellationRequested) {
+    <Dialog IsOpen="true" Title="Review provider changes" Subtitle="Saved settings that use this connection" Size="ModalSize.Wide"
+            OnClose="CloseImpact" CloseOnBackdrop="false" TestId="provider-impact">
+        <ChildContent>
+            <Stack GapScale="LayoutGap.Medium">
+                <TextBlock>Changing the destination, trust or enabled models may block these uses or change where data is sent. Saving does not rewrite other settings.</TextBlock>
+                @if (pending.Incomplete) {
+                    <Alert AlertStyle="AlertStyle.Warning">Some settings could not be checked. Only uses you can review are shown.</Alert>
+                }
+                @foreach (var use in pending.Affected) {
+                    <TextBlock Value="@($"{use.Name} · {use.Operation} · {use.Effective}{(use.Inherited ? " (inherited)" : "")}")" />
+                }
+                <Cluster Gap="LayoutGap.Small">
+                    <Button Text="Keep editing" Tone="ButtonTone.Default" Click="CloseImpact" />
+                    <Button Text="Save provider changes" Tone="ButtonTone.Primary" Click="@(() => ConfirmImpactAsync(pending))" data-testid="provider-impact-confirm" />
+                </Cluster>
+            </Stack>
+        </ChildContent>
+    </Dialog>
+}
+
 <ProviderProfilesSurface View="this" Lifecycle="Lifecycle">
     <ModelReviewSlot>
         @if (admitted) {

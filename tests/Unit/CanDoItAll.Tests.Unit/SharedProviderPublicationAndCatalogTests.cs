@@ -29,6 +29,25 @@ public sealed class SharedProviderPublicationAndCatalogTests
         new(Guid.Parse("10000000-0000-0000-0000-000000000001"));
 
     [Fact]
+    public void Publication_uses_only_enabled_services_and_per_model_image_permissions() {
+        var profile = CreateProfile(defaultModel: "chat", suggestedModels: ["vision", "excluded"], supportsVision: true);
+        profile.ExtraSettingsJson = InferenceServices.Write(profile.ExtraSettingsJson, new(InferenceServices.Version, [
+            new(AgentProviderOperationKind.CompleteChat, ["chat", "vision", "not-published"], "chat"),
+            new(AgentProviderOperationKind.AnalyzeImage, ["vision", "excluded"], "vision"),
+            new(AgentProviderOperationKind.GenerateImage, ["generator"], "generator")
+        ]));
+        var policy = CreatePolicy(CreateChatSupport(supportsVision: true));
+        var source = CreateProjectionSource(profile, policy, isPublished: true);
+        Assert.Equal(["chat", "vision"], source.Eligibility.Models.Select(model => model.UpstreamModelId));
+        Assert.DoesNotContain(SharedProviderCapability.VisionInput, source.Eligibility.Models[0].Capabilities);
+        Assert.Contains(SharedProviderCapability.VisionInput, source.Eligibility.Models[1].Capabilities);
+        profile.ExtraSettingsJson = InferenceServices.Write(profile.ExtraSettingsJson, new(InferenceServices.Version, [
+            new(AgentProviderOperationKind.GenerateImage, ["generator"], "generator")
+        ]));
+        Assert.False(CreateProjectionSource(profile, policy, isPublished: true).Eligibility.IsEligible);
+    }
+
+    [Fact]
     public void SharedThinkingEffort_Publication_copies_support_default_and_main_suggestions() {
         var profile = CreateProfile(defaultModel: "gpt-5.6-sol", suggestedModels: ["gpt-4.1", "gpt-3.5-turbo"]);
         profile.ExtraSettingsJson = AgentThinkingEffortPolicy.WriteProviderDefault(

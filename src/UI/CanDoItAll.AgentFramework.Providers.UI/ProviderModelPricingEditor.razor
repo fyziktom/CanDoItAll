@@ -4,17 +4,11 @@
 @using CanDoItAll.Components.BaseLib
 
 <fieldset class="provider-model-pricing-editor agent-provider-readonly-fields" disabled="@SourceManaged">
-    <FormSection Title="Model pricing" Description="@(SourceManaged ? "Read-only prices and private-provider setting from the shared instance. Synchronize the source to refresh them." : "Configure standard, image-input and long-context prices in USD per one million tokens.")">
+    <FormSection Title="Model pricing" Description="@(SourceManaged ? "Read-only prices from the shared instance. Synchronize the source to refresh them." : "Configure standard, image-input and long-context prices in USD per one million tokens.")">
         <div class="provider-pricing-layout">
             <Stack Class="provider-pricing-main" GapScale="LayoutGap.Medium">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <Cluster Gap="LayoutGap.Small">
-                        <label class="ui-checkbox-option">
-                            <InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value="Model.IsPrivateProvider"
-                                           disabled="@PrivateProviderLocked"
-                                           data-testid="provider-private-input" />
-                            Private provider
-                        </label>
                         <StatusBadge Tone="info" Text="@($"{CatalogModels.Count} model(s), {ConfiguredModelCount} priced")" />
                     </Cluster>
                     <TextBlock TextStyle="TextStyle.Muted" Class="leading-5">Prices are USD per one million tokens. Select No charge only when all rates are zero. Otherwise zero rates mean the price is unknown. Image profiles also support separate image input rates.</TextBlock>
@@ -225,7 +219,6 @@
     private IEnumerable<string> UnpricedModels => CatalogModels.Except(
         Model.ModelPrices.Select(price => price.Model), StringComparer.OrdinalIgnoreCase);
 
-    private bool PrivateProviderLocked => ProviderPricingDefaults.IsPrivateProvider(PricingKind);
 
     private int ConfiguredModelCount => ProviderPricingDefaults.FromEditorModels(Model.ModelPrices)
         .Count(price => !string.IsNullOrWhiteSpace(price.Model) &&
@@ -239,9 +232,7 @@
         Context?.NotifyFieldChanged(new(price, nameof(price.TariffKind)));
     }
 
-    private string PricingModeText => SourceManaged
-        ? Model.IsPrivateProvider ? "Shared/private" : "Shared/provider catalog"
-        : Model.IsPrivateProvider ? "Manual/private" : "Provider catalog";
+    private string PricingModeText => SourceManaged ? "Shared provider catalog" : "Provider catalog";
 
     private string ProviderRefreshText => SourceManaged ? "Synchronize source" : OnRefreshPrices.HasDelegate ? "Available" : "Manual only";
 
@@ -256,9 +247,6 @@
             return;
         }
 
-        if (PrivateProviderLocked) {
-            Model.IsPrivateProvider = true;
-        }
     }
 
     private void AddPriceRow() {
@@ -283,7 +271,6 @@
             .Select(name => new ProviderDiscoveredModelPrice(name, null, null, null));
         Model.ModelPrices = ProviderPricingDefaults.ToEditorModels(
             ProviderPricingDefaults.MergeDiscoveredModelPrices(PricingKind, ResolveDefaultModel(), [], models).ModelPrices);
-        Model.IsPrivateProvider = ProviderPricingDefaults.ResolveIsPrivateProvider(PricingKind, null);
     }
 
     private Task RefreshPricesAsync() {

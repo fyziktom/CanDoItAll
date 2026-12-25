@@ -205,7 +205,7 @@ public sealed class SharedProviderReconciliationCoordinator
         };
     }
 
-    private static ProviderProfile CreateImportedProfile(
+    internal static ProviderProfile CreateImportedProfile(
         SharedProviderSource source,
         SharedProviderCatalogPublication publication)
     {
@@ -223,7 +223,7 @@ public sealed class SharedProviderReconciliationCoordinator
         return profile;
     }
 
-    private static void ApplyRemoteOwnedProfileFields(
+    internal static void ApplyRemoteOwnedProfileFields(
         ProviderProfile profile,
         SharedProviderSource source,
         SharedProviderCatalogPublication publication)

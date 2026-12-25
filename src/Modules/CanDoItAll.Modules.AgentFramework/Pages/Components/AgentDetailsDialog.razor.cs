@@ -72,8 +72,63 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
     private IReadOnlyList<AgentDefinition> agents = [];
     private IReadOnlyList<ProviderProfile> providers = [];
     private IReadOnlyList<AgentDecisionToolOption> decisionTargets = [];
+    private IReadOnlyList<AgentVoiceServiceOption> voiceServices = [];
+    private AgentVoiceDefaultLabels? voiceDefaults;
+
+    private static AgentVoiceDefaultLabels? DescribeDefaults(AgentEditorLoadResult loaded) {
+        if (loaded.VoiceDefaults is not { } settings) {
+            return null;
+        }
+        var input = settings.MicrophoneMode == AgentVoiceMicrophoneMode.Live ? settings.LiveSpeechToText : settings.SpeechToText;
+        var speech = settings.TextToSpeech;
+        return new(DescribeInput(input), DescribeInput(settings.SpeechToText),
+            Describe(speech.ProviderProfileId, speech.IsEnabled, speech.DriverKind, speech.Model, speech.VoiceId, true));
+
+        string DescribeInput(AgentSpeechToTextSettings value) =>
+            Describe(value.ProviderProfileId, value.IsEnabled, value.DriverKind, value.Model, value.Language, false);
+
+        string Describe(Guid? id, bool enabled, AgentVoiceDriverKind driver, string model, string variant, bool output) {
+            if (!enabled) {
+                return "Off";
+            }
+            var operation = new AgentVoiceRoute { DriverKind = driver }.Operation(output);
+            if (loaded.Providers.Items.FirstOrDefault(item => item.Id == id) is not { } profile ||
+                !InferenceServices.Allows(profile, operation, model)) {
+                return "Unavailable";
+            }
+            var protocol = driver == AgentVoiceDriverKind.OpenAiRealtime ? "Realtime" : "HTTP";
+            return $"{profile.Name} · {(profile.IsPrivateProvider ? "Private" : "External")} · {protocol} · {model}" +
+                (variant.Length == 0 ? string.Empty : $" · {variant}");
+        }
+    }
+
+    private static IEnumerable<AgentVoiceServiceOption> VoiceOptions(ProviderProfile profile) {
+        if (!profile.IsEnabled) {
+            yield break;
+        }
+        foreach (var operation in Enum.GetValues<AgentProviderOperationKind>().Where(InferenceServices.IsVoice)) {
+            var models = InferenceServices.Models(profile, operation);
+            if (models.Count == 0) {
+                continue;
+            }
+            var driver = operation is AgentProviderOperationKind.TranscribeRealtimeSpeech or AgentProviderOperationKind.SynthesizeRealtimeSpeech
+                ? AgentVoiceDriverKind.OpenAiRealtime
+                : profile.Kind == ProviderKind.VoiceHttp ? AgentVoiceDriverKind.VoiceHttp : AgentVoiceDriverKind.OpenAi;
+            var defaultModel = InferenceServices.DefaultModel(profile, operation);
+            foreach (var model in models.Prepend(string.Empty)) {
+                var effective = model.Length == 0 ? defaultModel : model;
+                if (!models.Contains(effective, StringComparer.Ordinal)) {
+                    continue;
+                }
+                var route = new AgentVoiceRoute { IsEnabled = true, ProviderProfileId = profile.Id, DriverKind = driver, Model = model };
+                yield return new(route, operation, profile.Name, profile.IsPrivateProvider, effective,
+                    InferenceServices.Voices(profile, operation, effective));
+            }
+        }
+    }
 
     private void SetProviderOptions(IReadOnlyList<ProviderProfile> options) {
+        voiceServices = options.SelectMany(VoiceOptions).OrderBy(item => item.Provider, StringComparer.OrdinalIgnoreCase).ToArray();
         providers = options.Where(provider => provider.Purpose != ProviderProfilePurpose.Voice).ToArray();
         decisionTargets = providers.SelectMany(provider => DecisionModelPolicy.Effective(provider)
                 .Select(binding => new AgentDecisionToolOption(new(provider.Id, binding.Model, binding.Protocol),
@@ -136,7 +191,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
     }
 
     private IReadOnlyList<ConversationProviderOption> RuntimeProviderOptions
-        => AgentProviderPresentationMapper.Map(providers);
+        => AgentProviderPresentationMapper.Map(providers.Where(profile => InferenceServices.Supports(profile, AgentProviderOperationKind.CompleteChat)));
 
     private ConversationPresentationKey? SelectedRuntimeProviderKey
         => AgentProviderPresentationMapper.ToPresentationKey(editorModel.ProviderProfileId);
@@ -174,7 +229,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             : ImageGenerationProviderSelectionPolicy.ResolveDefault(providers, SelectedRuntimeProvider);
 
     private ProviderProfile? DefaultAvatarImageProvider
-        => SelectedImageGenerationProvider is { IsEnabled: true, Purpose: ProviderProfilePurpose.ImageGeneration } provider
+        => SelectedImageGenerationProvider is { } provider && InferenceServices.Supports(provider, AgentProviderOperationKind.GenerateImage)
             ? provider
             : null;
 
@@ -184,18 +239,18 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             : null;
 
     private ProviderProfile? ImageCapableRuntimeProvider
-        => SelectedRuntimeProvider is { IsEnabled: true, Purpose: ProviderProfilePurpose.ImageGeneration } provider
+        => SelectedRuntimeProvider is { } provider && InferenceServices.Supports(provider, AgentProviderOperationKind.GenerateImage)
             ? provider
             : null;
 
     private IReadOnlyList<ProviderProfile> ImageGenerationProviderOptions => providers
-        .Where(provider => provider.Purpose == ProviderProfilePurpose.ImageGeneration)
+        .Where(provider => InferenceServices.Supports(provider, AgentProviderOperationKind.GenerateImage))
         .OrderByDescending(provider => provider.IsEnabled)
         .ThenBy(provider => provider.Name, StringComparer.OrdinalIgnoreCase)
         .ToList();
 
     private IReadOnlyList<ConversationProviderOption> ImageGenerationProviderPresentationOptions
-        => AgentProviderPresentationMapper.Map(ImageGenerationProviderOptions);
+        => ImageGenerationProviderOptions.Select(AgentProviderPresentationMapper.MapImages).ToArray();
 
     private ConversationPresentationKey? SelectedImageGenerationProviderKey
         => AgentProviderPresentationMapper.ToPresentationKey(
@@ -233,6 +288,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         projectStructureProjects = [];
         areProvidersLoaded = false;
         speechVoices = [];
+        voiceDefaults = null;
         areSecretsLoaded = false;
         areProjectStructureProjectsLoaded = false;
         projectStructureProjectsRequested = false;
@@ -266,6 +322,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             capabilities = loaded.Capabilities;
             SetProviderOptions(loaded.Providers.Items);
             speechVoices = loaded.SpeechVoices;
+            voiceDefaults = DescribeDefaults(loaded);
             secrets = loaded.Secrets.Items;
             linkedPartyId = loaded.LinkedPartyId;
             areProvidersLoaded = loaded.Providers.Error is null;
@@ -355,7 +412,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             return null;
         }
         var inherited = string.IsNullOrWhiteSpace(stored);
-        var effective = inherited ? provider.DefaultModel : stored.Trim();
+        var effective = inherited ? InferenceServices.DefaultModel(provider, operation) : stored.Trim();
         lifecycle ??= LifecycleCatalogs.SingleOrDefault()?.Capture();
         var retirement = lifecycle is null ? ProviderLifecycleRules.Find(provider, operation, effective)
             : lifecycle.Find(provider, operation, effective);
@@ -373,6 +430,8 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         IdentityOnly = IdentityAccess is not null,
         CanEditAssignedVoice = identity?.VoiceEnabled.HasValue == true,
         SpeechVoices = speechVoices,
+        VoiceServices = voiceServices,
+        VoiceDefaults = voiceDefaults,
         LoadError = coreLoadError,
         CommitWarning = owner.CommitWarning,
         PendingRefreshMessage = owner.PendingRefresh is { } pending
@@ -411,7 +470,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         DecisionTargets = decisionTargets,
         ImageProviders = ImageGenerationProviderPresentationOptions,
         ImageProviderKey = SelectedImageGenerationProviderKey,
-        ImageProvider = SelectedImageGenerationProvider is { } image ? AgentProviderPresentationMapper.Map(image) : null,
+        ImageProvider = SelectedImageGenerationProvider is { } image ? AgentProviderPresentationMapper.MapImages(image) : null,
         ImageProviderPolicy = DescribeImageGenerationProviderChoice(),
         ImageWarning = ResolveImageGenerationWarning(),
         Changed = EventCallback.Factory.Create<AgentEditorCoreIntent>(this, intent => HandleCoreIntentAsync(owner, intent)),
@@ -969,7 +1028,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
 
     private string ResolveAvatarImageModel(ProviderProfile provider)
         => string.IsNullOrWhiteSpace(editorModel.ImageGenerationAccess.DefaultModel)
-            ? provider.DefaultModel.Trim()
+            ? InferenceServices.DefaultModel(provider, AgentProviderOperationKind.GenerateImage).Trim()
             : editorModel.ImageGenerationAccess.DefaultModel.Trim();
 
     private async Task ToggleCapabilityAsync(Guid capabilityId) {

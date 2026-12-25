@@ -421,11 +421,29 @@ public sealed record WorkflowProviderOption(
     public ModelRetirement? ChatRetirement(ProviderLifecycleSnapshot? rules, string? model) =>
         IsPublicOpenAi ? rules?.FindPublic(AgentProviderOperationKind.CompleteChat, model) : null;
 
+    public static IEnumerable<WorkflowProviderOption> ImageOptions(IEnumerable<ProviderProfile> profiles) {
+        const AgentProviderOperationKind operation = AgentProviderOperationKind.GenerateImage;
+        foreach (var profile in profiles) {
+            var enabled = profile.IsEnabled ? profile : profile with { IsEnabled = true };
+            if (!InferenceServices.Supports(enabled, operation)) {
+                continue;
+            }
+            yield return FromProfile(profile, null) with {
+                Purpose = ProviderProfilePurpose.ImageGeneration,
+                DefaultModel = InferenceServices.DefaultModel(enabled, operation),
+                ModelOptions = InferenceServices.Models(enabled, operation),
+                DecisionTargets = []
+            };
+        }
+    }
+
     public static WorkflowProviderOption FromProfile(ProviderProfile provider, ProviderFeatureMatrix? featureMatrix) {
         var bindings = DecisionModelPolicy.Effective(provider).ToArray();
         var dedicated = bindings.Where(binding => binding.DecisionOnly).Select(binding => binding.Model)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var models = provider.SuggestedModels.Prepend(provider.DefaultModel)
+        var models = (InferenceServices.Read(provider.ConfigurationJson) is null
+                ? provider.SuggestedModels.Prepend(provider.DefaultModel)
+                : InferenceServices.Models(provider, AgentProviderOperationKind.CompleteChat))
             .Where(model => !string.IsNullOrWhiteSpace(model))
             .Select(model => model.Trim())
             .Where(model => !dedicated.Contains(model))

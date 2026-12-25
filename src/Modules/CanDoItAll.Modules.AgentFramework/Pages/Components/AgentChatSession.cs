@@ -11,7 +11,7 @@ public sealed class AgentChatSession(
     IAgentFrameworkWorkspaceService workspaceService,
     IProviderRuntimeAdministrationService providerService,
     IAgentExecutionProfileGenerationSource profileGenerationSource,
-    ILogger logger) : IDisposable {
+    ILogger logger, IInferenceCatalog? availability = null) : IDisposable {
     private CancellationTokenSource targetLifetime = new();
     private CancellationTokenSource? catalogRead;
     private CancellationTokenSource? workspaceRead;
@@ -95,7 +95,7 @@ public sealed class AgentChatSession(
         try {
             var trustedPreferred = focused && preferredAgent is { Status: AgentLifecycleStatus.Active, IsTemplate: false }
                 && preferredAgent.Id == agentId;
-            if (trustedPreferred) {
+            if (trustedPreferred && availability is not { Filtering: true }) {
                 Agents = [CopyAgent(preferredAgent!)];
             } else if (refreshCatalog || Agents.IsEmpty) {
                 if (!await RefreshCatalogAsync(generation)) {
@@ -195,6 +195,11 @@ public sealed class AgentChatSession(
         try {
             var nextAgents = (await workspaceService.ListAgentsAsync(includeTemplates: false, request.Token))
                 .Where(agent => !agent.IsTemplate).Select(CopyAgent).ToImmutableArray();
+            if (availability is { Filtering: true }) {
+                var selection = await availability.ReadAsync(request.Token);
+                nextAgents = nextAgents.Where(agent => agent.Status == AgentLifecycleStatus.Active &&
+                    selection.Includes(agent.ProviderProfileId, AgentProviderOperationKind.CompleteChat, agent.Model)).ToImmutableArray();
+            }
             if (!OwnsCatalog(request, generation)) {
                 return false;
             }

@@ -30,7 +30,7 @@
     <MergeFieldView TValue="AgentWorkspaceToolAccessSettings" ShowUnchanged="false" Label="Workspace access" Field="Review.Workspace" Format="WorkspaceLabel" Changed="Changed" />
     <MergeFieldView TValue="AgentDecisionToolAccess" ShowUnchanged="false" Label="Decision tool" Field="Review.Decisions" Format="@(value => value.Target is { } target ? $"{target.Model} · {target.Protocol} · {target.ProviderProfileId} · {value.Endpoint} · external access {value.AllowExternal}" : "Disabled")" Changed="Changed" />
     <MergeFieldView TValue="AgentImageGenerationAccessSettings" ShowUnchanged="false" Label="Image access" Field="Review.Images" Format="@(value => $"Generate: {value.CanGenerateImages}; store: {value.CanStoreImagesAsProjectAssets}; provider: {value.PreferredProviderProfileId}; model: {value.DefaultModel}")" Changed="Changed" />
-    <MergeFieldView TValue="AgentVoiceAccessSettings" ShowUnchanged="false" Label="Voice access" Field="Review.Voice" Format="@(value => $"Enabled: {value.CanUseVoiceMode}; voice: {value.PreferredVoiceId}")" Changed="Changed" />
+    <MergeFieldView TValue="AgentVoiceAccessSettings" ShowUnchanged="false" Label="Voice access" Field="Review.Voice" Format="VoiceLabel" Changed="Changed" />
     <MergeFieldView TValue="AgentMemoryAccessSettings" ShowUnchanged="false" Label="Memory access" Field="Review.Memory" Format="MemoryLabel" Changed="Changed" />
     <MergeFieldView TValue="IReadOnlyList<Guid>" ShowUnchanged="false" Label="Capability assignments" Field="Review.Capabilities" Format="@(items => string.Join(Environment.NewLine, items.Select(id => CapabilityNames.GetValueOrDefault(id, id.ToString("D")))))" Changed="Changed" />
     <MergeFieldView TValue="string" ShowUnchanged="false" Label="Preserved configuration" Field="Review.PreservedConfiguration" Format="@(_ => "Stored configuration is retained privately. Values are not displayed here; modeled access is reviewed separately.")" Changed="Changed" />
@@ -42,6 +42,20 @@
     [Parameter] public IReadOnlyDictionary<Guid, string> ProviderNames { get; set; } = new Dictionary<Guid, string>();
     [Parameter] public IReadOnlyDictionary<Guid, string> CapabilityNames { get; set; } = new Dictionary<Guid, string>();
     [Parameter] public EventCallback Changed { get; set; }
+
+    private string VoiceLabel(AgentVoiceAccessSettings value) {
+        var routes = value.Routing;
+        return string.Join(Environment.NewLine, value.CanUseVoiceMode ? "Enabled" : "Disabled",
+            $"Microphone · {Route(routes?.Microphone)}", $"Files · {Route(routes?.Files)}",
+            $"Speech · {Route(routes?.Speech)} {value.PreferredVoiceId}");
+
+        string Route(AgentVoiceRoute? route) => route switch {
+            null => "Workspace",
+            { IsEnabled: true, ProviderProfileId: { } id } =>
+                $"{ProviderNames.GetValueOrDefault(id, id.ToString("D"))} · {route.DriverKind} · {(route.Model.Length == 0 ? "Default" : route.Model)} {route.VoiceId}{route.Language}",
+            _ => "Off"
+        };
+    }
 
     private string RuntimeLabel(AgentRuntimeSelection value) => $"{(value.ProviderId is { } id ? ProviderNames.GetValueOrDefault(id, id.ToString("D")) : "Default provider")}; model: {value.Model}; thinking: {value.ThinkingEffort}";
     private static string PermissionsLabel(AgentPermissionsPolicy value) => $"Tools: {value.CanUseTools}; ask agents: {value.CanAskOtherAgents}; escalate: {value.CanEscalateToHuman}; observe: {value.CanObserveOtherAgents}; schedule: {value.CanScheduleWork}; require approval: {value.RequiresApprovalForExternalCalls}; automatic approval: {value.AutoApproveExternalCallsByDefault}";

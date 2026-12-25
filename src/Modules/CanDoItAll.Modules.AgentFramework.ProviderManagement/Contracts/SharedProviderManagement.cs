@@ -25,7 +25,13 @@ public sealed record SharedProviderImportedProfileSnapshot(
     SharedProviderAvailabilityState AvailabilityState,
     IReadOnlyList<SharedProviderCatalogModel> Models,
     Guid ImportConcurrencyToken,
-    Guid ProviderConcurrencyToken);
+    Guid ProviderConcurrencyToken) {
+    public SharedProviderTrust Trust { get; init; }
+    public bool? PublisherIsPrivate { get; init; }
+    public bool TrustNeedsReview { get; init; }
+    public IReadOnlyList<SharedMediaOperation> MediaServices { get; init; } = [];
+    public bool MediaOnly { get; init; }
+}
 
 public sealed record SharedProviderProfileSharingSnapshot(
     Guid ProviderProfileId,
@@ -59,7 +65,9 @@ public sealed record SharedProviderImportedProfileUpdateRequest(
     string LocalAlias,
     bool IsEnabled,
     Guid ExpectedImportConcurrencyToken,
-    Guid ExpectedProviderConcurrencyToken);
+    Guid ExpectedProviderConcurrencyToken) {
+    public SharedProviderTrust? Trust { get; init; }
+}
 
 public sealed record SharedProviderImportedProfileRetireRequest(
     Guid ImportId,
@@ -69,6 +77,9 @@ public sealed record SharedProviderImportedProfileRetireRequest(
 
 public interface ISharedProviderManagementService
 {
+    Task<SharedMediaPreview> PreviewMediaAsync(Guid sourceId, CancellationToken token);
+    Task<SharedMediaSelection> ApproveMediaAsync(Guid sourceId, SharedMediaApproval approval, CancellationToken token);
+
     Task<SharedProviderProfileSharingSnapshot> GetProfileSharingAsync(
         Guid providerProfileId,
         CancellationToken cancellationToken = default);

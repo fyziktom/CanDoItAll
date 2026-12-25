@@ -9,6 +9,28 @@ namespace CanDoItAll.Tests.Components.AgentFramework;
 
 public sealed class AgentSettingsSurfaceTests {
     [Fact]
+    public void Voice_defaults_offer_only_enabled_models_and_speakers_for_the_selected_operation() {
+        using var context = Context();
+        var profile = new VoiceSettingsProvider(Guid.NewGuid(), "Split permissions", "chat") {
+            Services = [
+                new(AgentProviderOperationKind.SynthesizeSpeech, ["special-voice"], "special-voice", ["cedar"]),
+                new(AgentProviderOperationKind.SynthesizeRealtimeSpeech, [AgentVoiceDefaults.OpenAiRealtimeSpeechModel],
+                    AgentVoiceDefaults.OpenAiRealtimeSpeechModel, [AgentVoiceDefaults.OpenAiVoiceId])
+            ]
+        };
+        var presentation = new VoiceSettingsPresentation(1, new(), [profile], VoiceSettingsStatus.Ready);
+        var cut = context.Render<VoiceSettingsSurface>(p => p.Add(x => x.Presentation, presentation));
+        Assert.DoesNotContain(profile.Name, cut.Find("[data-testid='agents-voice-stt-provider']").TextContent);
+        Assert.True(profile.CanSpeak(AgentVoiceDriverKind.OpenAiRealtime));
+        Assert.False(profile.CanTranscribe(AgentVoiceDriverKind.OpenAiRealtime));
+        cut.Find("[data-testid='agents-voice-tts-provider']").Change(profile.Id.ToString("D"));
+        Assert.Contains("special-voice", cut.Find("[data-testid='agents-voice-tts-model']").TextContent);
+        var speakers = cut.Find("[data-testid='agents-voice-default-voice']").TextContent;
+        Assert.Contains("cedar", speakers);
+        Assert.DoesNotContain("alloy", speakers);
+    }
+
+    [Fact]
     public void Independent_voice_routes_only_offer_compatible_profiles_and_do_not_reuse_cloud_defaults() {
         using var context = Context();
         var live = new VoiceSettingsProvider(Guid.NewGuid(), "OpenAI", "chat") { IsPublicOpenAi = true, SupportsRealtime = true };

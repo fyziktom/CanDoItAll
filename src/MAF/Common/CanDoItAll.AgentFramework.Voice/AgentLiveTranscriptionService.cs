@@ -12,7 +12,8 @@ public interface IAgentLiveTranscriptionService {
 }
 
 internal sealed class AgentLiveTranscriptionService(IAgentVoiceService voice, IProviderRuntimeProfileSource profiles,
-    IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, AgentVoiceInputCapacity capacity)
+    IProviderRuntimeDescriptorStore descriptors, IProviderRuntimePool pool, AgentVoiceInputCapacity capacity,
+    IInferenceAvailability? availability = null)
     : IAgentLiveTranscriptionService {
     public async Task<AgentVoiceTranscriptionResult> TranscribeAsync(IAsyncEnumerable<byte[]> frames,
         Func<CancellationToken, ValueTask> verify, HistoryCaller? caller,
@@ -26,15 +27,14 @@ internal sealed class AgentLiveTranscriptionService(IAgentVoiceService voice, IP
         var input = selected.LiveSpeechToText;
         if (!input.IsEnabled || selected.MicrophoneMode != AgentVoiceMicrophoneMode.Live ||
             input.DriverKind != AgentVoiceDriverKind.OpenAiRealtime || input.ProviderProfileId is not { } id ||
-            input.Model != AgentVoiceDefaults.OpenAiLiveTranscriptionModel || input.Prompt.Length != 0) {
+            string.IsNullOrWhiteSpace(input.Model) || input.Prompt.Length != 0) {
             throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, "Select an enabled Realtime transcription route.");
         }
 
         const AgentProviderOperationKind operation = AgentProviderOperationKind.TranscribeRealtimeSpeech;
         var provider = await profiles.GetProviderAsync(id, token);
-        if (provider is not { IsEnabled: true, Purpose: ProviderProfilePurpose.Chat } ||
-            !ProviderLifecycleRules.IsPublicOpenAi(provider)) {
-            throw new AgentVoiceException(AgentVoiceFailureKind.ProviderUnavailable, "Realtime requires an active public OpenAI profile.");
+        if (provider is not { IsEnabled: true } || !AllowsLive(provider, input.Model)) {
+            throw new AgentVoiceException(AgentVoiceFailureKind.ProviderUnavailable, "This provider does not offer live transcription.");
         }
         ProviderAudioCapabilityPolicy.EnsureAvailable(provider, operation);
         var expected = ProviderRuntimeDescriptor.FromProfile(provider).Key;
@@ -57,7 +57,7 @@ internal sealed class AgentLiveTranscriptionService(IAgentVoiceService voice, IP
             var current = await voice.GetSettingsAsync(ct);
             var active = await profiles.GetProviderAsync(id, ct);
             if (saved.UpdatedAtUtc != current.UpdatedAtUtc ||
-                active is not { IsEnabled: true } || !ProviderLifecycleRules.IsPublicOpenAi(active) ||
+                active is not { IsEnabled: true } || !AllowsLive(active, input.Model) ||
                 active.RuntimeGeneration != provider.RuntimeGeneration ||
                 ProviderRuntimeDescriptor.FromProfile(active).Key != expected) {
                 throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Voice configuration changed. Restart dictation.");
@@ -82,6 +82,12 @@ internal sealed class AgentLiveTranscriptionService(IAgentVoiceService voice, IP
         if (result.Model != input.Model || string.IsNullOrWhiteSpace(result.Text)) {
             throw new AgentVoiceException(AgentVoiceFailureKind.ProviderUnavailable, "Invalid live transcript.");
         }
+        availability?.ObserveSuccess(provider, operation, result.Model);
         return new(result.Text, result.Model);
     }
+
+    private static bool AllowsLive(ProviderProfile profile, string model) =>
+        InferenceServices.Allows(profile, AgentProviderOperationKind.TranscribeRealtimeSpeech, model) &&
+        (profile.IsSourceManaged ? profile.SharedMedia?.Models.Contains(model, StringComparer.Ordinal) == true :
+            ProviderLifecycleRules.IsPublicOpenAi(profile) && model == AgentVoiceDefaults.OpenAiLiveTranscriptionModel);
 }

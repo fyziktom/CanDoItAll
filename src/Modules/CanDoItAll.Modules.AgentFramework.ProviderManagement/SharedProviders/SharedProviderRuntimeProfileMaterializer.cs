@@ -59,6 +59,8 @@ public sealed record SharedProviderEffectiveRuntimeProfile(
     string ConnectorPluginKey,
     IReadOnlyList<string> Tags) {
     public bool IsPrivateProvider { get; init; }
+    internal SharedMediaImportBinding? Media { get; init; }
+    internal bool MediaOnly { get; init; }
 }
 
 public sealed record SharedProviderRuntimeProfileMaterializationResult
@@ -121,6 +123,8 @@ public sealed class SharedProviderRuntimeProfileMaterializer
         import = shape.Import;
         source = shape.Source;
         var publication = shape.Publication;
+        var media = shape.Media;
+        var trust = shape.Trust;
         var baseUri = shape.BaseUri;
         var sourceInstanceId = shape.SourceInstanceId;
         var transport = shape.Transport;
@@ -156,7 +160,10 @@ public sealed class SharedProviderRuntimeProfileMaterializer
             models,
             SharedProviderReconciliationCoordinator.ImportedConnectorPluginKey,
             BuildTags(source, publication, transport, purpose, availability)) {
-            IsPrivateProvider = publication.IsPrivateProvider
+            Media = media,
+            MediaOnly = SharedMediaImportBinding.IsMediaOnly(import),
+            IsPrivateProvider = trust == SharedProviderTrust.Private ||
+                trust == SharedProviderTrust.Inherit && publication.IsPrivateProvider && media?.Publication.IsPrivate != false
         };
         return availability == SharedProviderRuntimeProfileAvailability.Available
             ? SharedProviderRuntimeProfileMaterializationResult.Available(
@@ -213,17 +220,26 @@ public sealed class SharedProviderRuntimeProfileMaterializer
             return (importAvailability, null);
         }
 
+        var media = SharedMediaImportBinding.Read(import, source);
         if (!SharedProviderPublicationSnapshotReader.TryRead(import, out var publication) ||
-            !TryResolveRuntimeShape(
-                publication,
-                out var transport,
-                out var purpose)) {
+            import.V2ConfigurationJson is not null && media is null) {
+            return (
+                SharedProviderRuntimeProfileAvailability.SnapshotInvalid, null);
+        }
+        var transport = ProviderTransportKind.ChatCompletions;
+        var purpose = publication.Purpose switch {
+            SharedProviderPurpose.ImageGeneration => ProviderProfilePurpose.ImageGeneration,
+            _ when media?.Enabled.Any(service => service.Operation == SharedMediaOperation.Decide) == true => ProviderProfilePurpose.Chat,
+            _ => ProviderProfilePurpose.Voice
+        };
+        if (!SharedMediaImportBinding.IsMediaOnly(import) && !TryResolveRuntimeShape(publication, out transport, out purpose)) {
             return (
                 SharedProviderRuntimeProfileAvailability.SnapshotInvalid, null);
         }
 
         var baseUri = SharedProviderRoutes.ResolveOpenAiBase(sourceBaseUri);
-        if (!HasValidProfileCache(profile, source, publication, baseUri)) {
+        if (!HasValidProfileCache(profile, source, publication, baseUri) ||
+            SharedProviderLocalTrust.Read(profile, import, source) is not { } trust) {
             return (
                 SharedProviderRuntimeProfileAvailability.ProfileCacheIntegrityMismatch, null);
         }
@@ -235,7 +251,7 @@ public sealed class SharedProviderRuntimeProfileMaterializer
             importAvailability,
             publication);
         return (availability, new SharedProviderValidatedRuntimeShape(
-            profile, import, source, publication, baseUri, sourceInstanceId, transport, purpose));
+            profile, import, source, publication, baseUri, sourceInstanceId, transport, purpose, trust, media));
     }
 
     private static SharedProviderRuntimeProfileMaterializationResult Unavailable(
@@ -495,7 +511,11 @@ public sealed class SharedProviderRuntimeProfileMaterializer
         => Array.AsReadOnly(new[]
         {
             AvailabilityTag(availability),
-            purpose == ProviderProfilePurpose.Chat ? "chat" : "image-generation",
+            purpose switch {
+                ProviderProfilePurpose.Chat => "chat",
+                ProviderProfilePurpose.Voice => "voice",
+                _ => "image-generation"
+            },
             $"publication:{publication.PublicationId}",
             "shared",
             $"source:{source.Id:D}",

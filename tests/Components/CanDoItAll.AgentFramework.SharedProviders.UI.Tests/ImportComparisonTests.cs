@@ -1,9 +1,31 @@
 using CanDoItAll.AgentFramework.SharedProviders.UI;
+using CanDoItAll.SharedProviders.Abstractions;
 using Xunit;
 
 namespace CanDoItAll.Tests.Components.SharedProvidersUi;
 
 public sealed class ImportComparisonTests {
+    [Fact]
+    public void Concurrent_trust_changes_need_review_and_later_changes_survive_dispatch() {
+        var original = Original();
+        var draft = new SharedProviderImportDraft(original) { Trust = SharedProviderTrust.Private };
+        var latest = original with {
+            ProviderToken = Guid.NewGuid(),
+            Settings = original.Settings with { Trust = SharedProviderTrust.External }
+        };
+        draft.Reconcile(latest);
+        draft.Compare();
+        Assert.False(draft.ApplyComparison());
+        draft.Comparison!.Trust.UseLocal();
+        Assert.True(draft.ApplyComparison());
+        var sent = draft.Capture();
+        Assert.Equal(SharedProviderTrust.Private, sent.Settings.Trust);
+        draft.Trust = SharedProviderTrust.Inherit;
+        draft.Accept(sent, latest with { Settings = sent.Settings });
+        Assert.True(draft.IsDirty);
+        Assert.Equal(SharedProviderTrust.Inherit, draft.Trust);
+    }
+
     [Fact]
     public async Task Changing_input_during_async_validation_prevents_dispatch_of_a_stale_submission() {
         var draft = new SharedProviderImportDraft(Original());

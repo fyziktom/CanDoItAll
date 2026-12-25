@@ -77,7 +77,7 @@ public sealed class CanonicalLlmChatProviderResolver(
         var providers = await providerSource.ListProvidersAsync(cancellationToken).ConfigureAwait(false);
         var options = new List<LlmChatProviderOption>();
         foreach (var provider in providers
-                     .Where(IsAvailableChatProvider)
+                     .Where(provider => IsAvailableChatProvider(provider) || DecisionModelPolicy.Effective(provider).Any())
                      .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
         {
             var mainOnly = ManagedSeedProviderFallbacks.UseMainModelSuggestions(provider);
@@ -153,7 +153,7 @@ public sealed class CanonicalLlmChatProviderResolver(
             return Failure(LlmChatErrorCodes.ProviderNotFound, "The configured provider profile was not found.");
         }
 
-        if (!IsAvailableChatProvider(provider))
+        if (!provider.IsEnabled || decision is null && !IsAvailableChatProvider(provider))
         {
             return Failure(LlmChatErrorCodes.ProviderUnavailable, "The configured provider profile is unavailable for chat.");
         }
@@ -223,7 +223,7 @@ public sealed class CanonicalLlmChatProviderResolver(
     }
 
     private static bool IsAvailableChatProvider(ProviderProfile provider)
-        => provider.IsEnabled && provider.Purpose == ProviderProfilePurpose.Chat;
+        => InferenceServices.Supports(provider, AgentProviderOperationKind.CompleteChat);
 
     private static IReadOnlyList<string> ListModels(ProviderProfile provider)
         => (provider.ModelSelectionConstraint?.AllowedModels ?? provider.SuggestedModels)

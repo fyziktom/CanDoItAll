@@ -27,6 +27,7 @@ internal sealed class ProviderModelMaintenanceHttpAccess(WebCurrentPrincipalReso
                             throw new UnauthorizedAccessException("The original provider HTTP actor changed.");
                         }
                         await principals.RequireScopeAsync(current, ApiAccessScopeNames.ExecuteAgents, ApiAccessScopeNames.ExecuteAgents, token);
+                        await principals.RequireScopeAsync(current, ApiAccessScopeNames.ManageProviders, ApiAccessScopeNames.ManageProviders, token);
                         await principals.RequireScopeAsync(current, ApiAccessScopeNames.WriteAgents, ApiAccessScopeNames.WriteAgents, token);
                     }
                     if (scope != CurrentScope()) {

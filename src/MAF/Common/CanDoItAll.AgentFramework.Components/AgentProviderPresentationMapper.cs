@@ -21,7 +21,17 @@ public static class AgentProviderPresentationMapper
                 .ToArray()) {
             ModelDisplayNames = provider.SuggestedModels.ToImmutableDictionary(model => model, model => model)
                 .SetItems(provider.ModelCatalog.Select(model => KeyValuePair.Create(model.Id, model.DisplayName))),
-            AllowsModelOverride = !provider.IsSourceManaged
+            AllowsModelOverride = !provider.IsSourceManaged && InferenceServices.Read(provider.ConfigurationJson) is null
+        };
+    }
+
+    public static ConversationProviderOption MapImages(ProviderProfile provider) {
+        const AgentProviderOperationKind operation = AgentProviderOperationKind.GenerateImage;
+        var models = InferenceServices.Models(provider, operation);
+        return new ConversationProviderOption(ToPresentationKey(provider.Id), provider.Name,
+            InferenceServices.Supports(provider, operation), InferenceServices.DefaultModel(provider, operation), models) {
+            ModelDisplayNames = models.ToImmutableDictionary(model => model, provider.GetModelDisplayName),
+            AllowsModelOverride = !provider.IsSourceManaged && InferenceServices.Read(provider.ConfigurationJson) is null
         };
     }
 

@@ -118,7 +118,7 @@ public sealed class ProjectStructureDeferredNodeCompletionProcessor(
     private async Task<ProviderProfile> RequireProviderAsync(ProjectStructureGeneratedImageCompletionRequest request, CancellationToken cancellationToken) {
         var provider = await providerSource.GetProviderAsync(request.ProviderProfileId, cancellationToken)
             ?? throw new InvalidOperationException("The original image provider is unavailable.");
-        if (!provider.IsEnabled || provider.Purpose != ProviderProfilePurpose.ImageGeneration ||
+        if (!InferenceServices.Allows(provider, AgentProviderOperationKind.GenerateImage, request.Model) ||
             ProviderConfigurationFingerprintFactory.Create(provider) != request.ProviderFingerprint ||
             provider.IsSourceManaged && !provider.ModelCatalog.Any(model => model.Id == request.Model)) {
             throw new InvalidOperationException("The original image provider or selected model has changed.");

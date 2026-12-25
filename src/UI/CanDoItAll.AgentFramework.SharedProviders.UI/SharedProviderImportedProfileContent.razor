@@ -4,7 +4,7 @@
 }
 <EditForm EditContext="draft.Context" OnSubmit="@(() => SaveAsync(draft, save))">
 <FormSection Title="Imported shared provider"
-             Description="Only the local alias and local enabled intent are editable. Remote-owned routing and capability fields follow the source catalog.">
+             Description="Choose how this instance uses the provider. Routing and published capabilities follow the source catalog.">
     <Stack GapScale="LayoutGap.Medium">
         <Cluster Gap="LayoutGap.Small">
             <StatusBadge Tone="info" Text="Shared" />
@@ -26,6 +26,18 @@
                 Enabled locally
             </label>
         </Grid>
+
+        <FormField Text="Trust on this instance">
+            <SelectInput TValue="SharedProviderTrust" @bind-Value="draft.Trust" data-testid="shared-provider-import-trust">
+                <option value="@SharedProviderTrust.Inherit">Follow publisher (@(Import.PublisherIsPrivate switch { true => "private", false => "external", _ => "unknown" }))</option>
+                <option value="@SharedProviderTrust.Private">Private</option>
+                <option value="@SharedProviderTrust.External">External</option>
+            </SelectInput>
+        </FormField>
+        <TextBlock Value="Private means trusted for your data. The service can still run remotely or require internet access." />
+        @if (Import.TrustNeedsReview) {
+            <Alert AlertStyle="AlertStyle.Warning">The local trust setting no longer matches this source. Check the source and save your choice before use.</Alert>
+        }
 
         @if (draft.HasConflict) {
             <Alert AlertStyle="AlertStyle.Warning" data-testid="shared-provider-import-conflict">
@@ -49,6 +61,9 @@
                     HasPendingInput="review.Incomplete" Changed="StateHasChanged" TestId="shared-provider-import-review-alias" />
                 <CanDoItAll.Editing.UI.MergeFieldView TValue="bool" Label="Enabled locally" Field="review.Enabled" Format="@(value => value ? "Enabled" : "Disabled")"
                     Changed="StateHasChanged" TestId="shared-provider-import-review-enabled" />
+                <CanDoItAll.Editing.UI.MergeFieldView TValue="SharedProviderTrust" Label="Trust on this instance" Field="review.Trust"
+                    Format="@(value => value == SharedProviderTrust.Inherit ? "Follow publisher" : value.ToString())"
+                    Changed="StateHasChanged" TestId="shared-provider-import-review-trust" />
                 <Button Text="Apply review locally" Disabled="@(ReviewBlocked || !review.CanApply)" Click="ApplyReviewAsync"
                         data-testid="shared-provider-import-review-apply" />
             </Stack>
@@ -58,7 +73,12 @@
             <Grid Gap="LayoutGap.Medium" ColumnsMd="2">
                 <dl><dt class="cda-text-block cda-text-block--eyebrow-caption">Source</dt><dd>@Import.SourceName</dd></dl>
                 <dl><dt class="cda-text-block cda-text-block--eyebrow-caption">Remote display name</dt><dd>@Import.RemoteDisplayName</dd></dl>
-                <dl><dt class="cda-text-block cda-text-block--eyebrow-caption">Purpose</dt><dd>@FormatStatus(Import.Purpose)</dd></dl>
+                @if (!Import.MediaOnly) {
+                    <dl><dt class="cda-text-block cda-text-block--eyebrow-caption">Purpose</dt><dd>@FormatStatus(Import.Purpose)</dd></dl>
+                }
+                @if (Import.MediaServices.Count > 0) {
+                    <dl><dt class="cda-text-block cda-text-block--eyebrow-caption">Shared services</dt><dd>@string.Join(", ", Import.MediaServices)</dd></dl>
+                }
                 <dl><dt class="cda-text-block cda-text-block--eyebrow-caption">Transport</dt><dd>@FormatStatus(Import.Transport)</dd></dl>
                 <dl><dt class="cda-text-block cda-text-block--eyebrow-caption">Default model</dt><dd>@(Import.Models.FirstOrDefault(model => model.Id == Import.DefaultModelId)?.DisplayName ?? "Unavailable shared model")</dd></dl>
                 <dl><dt class="cda-text-block cda-text-block--eyebrow-caption">Published models</dt><dd>@Import.Models.Count</dd></dl>

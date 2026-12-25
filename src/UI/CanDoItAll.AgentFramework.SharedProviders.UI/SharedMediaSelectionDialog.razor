@@ -1,0 +1,58 @@
+<Dialog IsOpen="true" Title="Shared services" Eyebrow="@SourceName"
+        Subtitle="Choose which assigned services this instance may use. Each selection includes the listed models and voices."
+        Size="ModalSize.Wide" OnClose="Close" TestId="shared-media-dialog">
+    <ChildContent>
+        <Stack GapScale="LayoutGap.Medium">
+            @if (Offers.Count == 0) {
+                <EmptyState Title="No services assigned" Description="Ask the publisher to grant this connection access to images, voice or structured decisions." />
+            }
+            @foreach (var offer in Offers) {
+                <SurfaceCard Soft="true" @key="offer.PublicationId">
+                    <Stack GapScale="LayoutGap.Small">
+                        <Cluster Gap="LayoutGap.Small">
+                            <TextBlock TextStyle="TextStyle.EyebrowCaption">@offer.Name</TextBlock>
+                            <StatusBadge Tone="info" Text="@(offer.IsPrivate ? "Publisher marks private" : "Publisher marks external")" />
+                        </Cluster>
+                        @if (offer.HasChanged) {
+                            <Alert AlertStyle="AlertStyle.Warning">Review this revised offer. Applying replaces the previous selection for this provider.</Alert>
+                        }
+                        @foreach (var service in offer.Services) {
+                            <label class="ui-checkbox-option" @key="service.DefaultModelId">
+                                <input type="checkbox" class="form-checkbox ui-checkbox ui-checkbox--outlined" disabled="@Busy"
+                                       @bind="service.Selected" data-testid="shared-media-service" />
+                                <span class="min-w-0"><strong>@service.Title</strong> · @service.Details</span>
+                            </label>
+                        }
+                        @if (offer.Services.Count(service => service.Selected) > 1) {
+                            <FormField Text="Primary service">
+                                <SelectInput TValue="string" @bind-Value="offer.Primary" Disabled="Busy" data-testid="shared-media-primary">
+                                    <option value="">Choose a service</option>
+                                    @foreach (var service in offer.Services.Where(service => service.Selected)) {
+                                        <option value="@service.DefaultModelId">@service.Title</option>
+                                    }
+                                </SelectInput>
+                            </FormField>
+                        }
+                        <Cluster Gap="LayoutGap.Small">
+                            <Button Text="Apply selection" Disabled="@(Busy || offer.SelectedDefault is null)"
+                                    Click="@(() => Apply.InvokeAsync(offer))" data-testid="shared-media-apply" />
+                            @if (offer.HasApproval) {
+                                <Button Text="Remove all selected services" Tone="ButtonTone.Danger" Disabled="@(Busy || offer.Services.Any(service => service.Selected))"
+                                        Click="@(() => Apply.InvokeAsync(offer))" data-testid="shared-media-remove" />
+                            }
+                        </Cluster>
+                    </Stack>
+                </SurfaceCard>
+            }
+        </Stack>
+    </ChildContent>
+    <Footer><Button Text="Close" Tone="ButtonTone.Default" Disabled="@Busy" Click="Close" /></Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public string SourceName { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public IReadOnlyList<SharedMediaOffer> Offers { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<SharedMediaOffer> Apply { get; set; }
+    [Parameter] public EventCallback Close { get; set; }
+}

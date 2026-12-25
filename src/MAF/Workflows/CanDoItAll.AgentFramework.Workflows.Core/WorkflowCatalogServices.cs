@@ -448,6 +448,9 @@ public sealed class InMemoryWorkflowCatalogService :
         return new WorkflowValidationResult(issues);
     }
 
+    public Task<IReadOnlyList<WorkflowProviderOption>> ListImageProviderOptionsAsync(CancellationToken cancellationToken = default) =>
+        providerCompatibility.ListImageProviderOptionsAsync(cancellationToken);
+
     public Task<IReadOnlyList<WorkflowProviderOption>> ListProviderOptionsAsync(
         CancellationToken cancellationToken = default)
         => providerCompatibility.ListProviderOptionsAsync(cancellationToken);

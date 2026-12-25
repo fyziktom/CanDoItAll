@@ -23,7 +23,7 @@ internal static class SharedProviderPresentationMapper {
 
     public static SharedProviderImportBaseline Baseline(SharedProviderImportedProfileSnapshot import) =>
         new(import.ImportId, import.ProviderProfileId, import.SourceId, import.RemotePublicationId,
-            import.ImportConcurrencyToken, import.ProviderConcurrencyToken, new(import.LocalAlias, import.IsEnabled));
+            import.ImportConcurrencyToken, import.ProviderConcurrencyToken, new(import.LocalAlias, import.IsEnabled, import.Trust));
 
     public static SharedProviderProfilePresentation? Sharing(SharedProviderProfileSharingSnapshot? state) => state is null ? null :
         new(state.Ownership switch {
@@ -31,12 +31,30 @@ internal static class SharedProviderPresentationMapper {
             SharedProviderProfileOwnership.Imported => SharedProviderOwnership.Imported,
             SharedProviderProfileOwnership.RuntimeOnly => SharedProviderOwnership.RuntimeOnly,
             _ => throw new ArgumentOutOfRangeException(nameof(state))
-        }, state.Publication is { } publication ? new(publication.PublicId, publication.IsPublished) : null,
+        }, state.Publication is { } publication ? new(publication.PublicId, publication.IsPublished) {
+            HasMediaGrants = publication.HasMediaGrants
+        } : null,
             state.Eligibility is { } eligibility ? new(eligibility.IsEligible, eligibility.SanitizedReason,
                 eligibility.Models.Select(model => new SharedProviderEligibleModelPresentation(model.UpstreamModelId, model.Capabilities)).ToArray()) : null,
             state.Import is { } import ? new(Baseline(import), import.SourceName, import.RemoteDisplayName, import.Purpose,
                 import.Transport, import.DefaultModelId, import.SelectionState == SharedProviderSelectionState.Selected,
-                Availability(import.AvailabilityState), import.Models) : null);
+                Availability(import.AvailabilityState), import.Models) {
+                    PublisherIsPrivate = import.PublisherIsPrivate,
+                    MediaOnly = import.MediaOnly,
+                    MediaServices = import.MediaServices.Select(MediaName).ToArray(),
+                    TrustNeedsReview = import.TrustNeedsReview
+                } : null);
+
+    public static string MediaName(SharedMediaOperation operation) => operation switch {
+        SharedMediaOperation.TranscribeSpeech => "Speech to text",
+        SharedMediaOperation.SynthesizeSpeech => "Text to speech",
+        SharedMediaOperation.TranscribeRealtimeSpeech => "Realtime speech to text",
+        SharedMediaOperation.SynthesizeRealtimeSpeech => "Realtime text to speech",
+        SharedMediaOperation.Decide => "Structured decisions",
+        SharedMediaOperation.GenerateImage => "Image generation",
+        SharedMediaOperation.EditImage => "Image editing",
+        _ => throw new ArgumentOutOfRangeException(nameof(operation))
+    };
 
     private static SharedProviderImportAvailability Availability(SharedProviderAvailabilityState availability) => availability switch {
         SharedProviderAvailabilityState.Available => SharedProviderImportAvailability.Available,

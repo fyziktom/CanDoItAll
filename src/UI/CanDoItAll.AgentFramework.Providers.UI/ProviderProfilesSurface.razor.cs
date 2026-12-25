@@ -28,7 +28,7 @@ public partial class ProviderProfilesSurface : IDisposable {
         string Current, string Proposed, long CredentialRevision);
     private DefaultChange? proposedChange;
     private bool PublicOpenAi => !View.SourceManaged && providerModel.Kind == ProviderKind.OpenAi &&
-        !providerModel.IsPrivateProvider && SelectedProvider is not { ConnectorPluginKey: not ("" or ProviderProfile.OpenAiConnectorKey) } &&
+        SelectedProvider is not { ConnectorPluginKey: not ("" or ProviderProfile.OpenAiConnectorKey) } &&
         ProviderLifecycleRules.IsPublicEndpoint(providerModel.BaseUrl);
 
     private ModelRetirement? Retirement(string model) {

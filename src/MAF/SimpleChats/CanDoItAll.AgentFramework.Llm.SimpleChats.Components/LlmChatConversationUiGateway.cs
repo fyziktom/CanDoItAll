@@ -71,7 +71,7 @@ public sealed class LlmChatConversationUiGateway(
     ILlmChatUiAuthorizationFacade authorization,
     ILogger<LlmChatConversationUiGateway> logger,
     ILlmChatUiConversationScope? scope = null,
-    ILlmChatUsage? usage = null) : ILlmChatConversationUiGateway
+    ILlmChatUsage? usage = null, Models.IInferenceCatalog? availability = null) : ILlmChatConversationUiGateway
 {
     public async Task<LlmChatUiResult<LlmChatPage<LlmChatConversationListItem, LlmChatConversationCursor>>> ListPageAsync(
         LlmChatConversationQuery query,
@@ -87,12 +87,23 @@ public sealed class LlmChatConversationUiGateway(
         if (scope is not null) {
             query = query with { OwnerAccountId = await scope.CurrentOwnerAsync(cancellationToken) };
         }
-        var result = await conversations.ListPageAsync(query, cancellationToken).ConfigureAwait(false);
-        return LlmChatUiResultMapper.Map(
-            result,
-            page => new LlmChatPage<LlmChatConversationListItem, LlmChatConversationCursor>(
-                [.. page.Items.Select(ToListItem)],
-                page.NextCursor));
+        var selection = availability is { Filtering: true }
+            ? await availability.ReadAsync(cancellationToken, Models.InferenceAudience.Conversations) : null;
+        while (true) {
+            var result = await conversations.ListPageAsync(query, cancellationToken).ConfigureAwait(false);
+            var page = LlmChatUiResultMapper.Map(result, source => new LlmChatPage<LlmChatConversationListItem, LlmChatConversationCursor>(
+                [.. source.Items.Where(item => selection is null ||
+                    item.Conversation.Status == LlmChatConversationStatus.Active &&
+                    selection.Includes(item.ProviderModel.ProviderId, Models.AgentProviderOperationKind.CompleteChat, item.ProviderModel.Model))
+                    .Select(ToListItem)], source.NextCursor));
+            if (selection is null || page.Value is not { Items.Count: 0, NextCursor: { } cursor } || cursor == query.Cursor) {
+                return page;
+            }
+            query = new(query.Take, query.DefinitionId, cursor) {
+                OwnerAccountId = query.OwnerAccountId,
+                UnavailableDefinitionIds = query.UnavailableDefinitionIds
+            };
+        }
     }
 
     public async Task<LlmChatUiResult<LlmChatConversationView>> GetAsync(

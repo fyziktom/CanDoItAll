@@ -8,6 +8,7 @@ namespace CanDoItAll.Modules.AgentFramework;
 
 internal interface IProviderModelNotices {
     ProviderLifecycleSnapshot CaptureLifecycle();
+    Task<ModelReviewSnapshot> ReadImpactAsync(ProviderEditingOpening opening, Guid providerId, CancellationToken token);
     Task ObserveAsync(ProviderEditingOpening opening, Func<bool> busy, Action<string?> notify, CancellationToken token);
     void Defer(ProviderEditingOpening opening);
 }
@@ -17,6 +18,19 @@ internal sealed class ModelReviewReminders(ModelReviewService service, IProvider
     private readonly Dictionary<(EditingScope Scope, string User), DateTimeOffset> deferred = [];
 
     public ProviderLifecycleSnapshot CaptureLifecycle() => lifecycle.Capture();
+
+    public async Task<ModelReviewSnapshot> ReadImpactAsync(ProviderEditingOpening opening, Guid providerId, CancellationToken token) {
+        var grant = await service.OpenAsync(opening, token);
+        try {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, grant.Lifetime);
+            var snapshot = await service.ScanAsync(opening, grant, new(providerId, false), _ => Task.CompletedTask, linked.Token);
+            linked.Token.ThrowIfCancellationRequested();
+            return snapshot;
+        } catch {
+            grant.Dispose();
+            throw;
+        }
+    }
 
     public void Defer(ProviderEditingOpening opening) =>
         deferred[(opening.Scope, opening.PrincipalStamp)] = clock.GetUtcNow().AddDays(1);

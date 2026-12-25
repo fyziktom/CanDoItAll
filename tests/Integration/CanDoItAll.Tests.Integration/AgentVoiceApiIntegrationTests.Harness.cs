@@ -14,7 +14,7 @@ public sealed partial class AgentVoiceApiIntegrationTests {
         private readonly ProviderProfile provider;
         private WorkflowSettings settings;
 
-        public VoiceHarness(VoiceFailure failure = VoiceFailure.None) {
+        public VoiceHarness(VoiceFailure failure = VoiceFailure.None, bool explicitServices = false) {
             this.failure = failure;
             provider = new ProviderProfile(Guid.NewGuid(), "Synthetic voice provider", ProviderKind.OpenAi,
                 "https://voice.example/v1", string.Empty, "synthetic-model", ProviderTransportKind.Responses,
@@ -25,6 +25,14 @@ public sealed partial class AgentVoiceApiIntegrationTests {
                         ProviderCredentialConsumerKind.Source, Guid.NewGuid())
                     : null
             };
+            if (explicitServices) {
+                provider = provider with {
+                    ConfigurationJson = InferenceServices.Write("{}", new(1, [
+                        new(AgentProviderOperationKind.TranscribeSpeech, [AgentVoiceDefaults.OpenAiTranscriptionModel], AgentVoiceDefaults.OpenAiTranscriptionModel),
+                        new(AgentProviderOperationKind.SynthesizeSpeech, [AgentVoiceDefaults.OpenAiSpeechModel], AgentVoiceDefaults.OpenAiSpeechModel)
+                    ]))
+                };
+            }
             settings = WorkflowSettings.Default with {
                 VoiceSettings = new AgentVoiceSettings {
                     SpeechToText = new AgentSpeechToTextSettings { IsEnabled = failure != VoiceFailure.Disabled, ProviderProfileId = provider.Id },

@@ -1,14 +1,23 @@
 # Agent voice HTTP API
 
-The two voice routes reuse `IAgentVoiceService` and the workspace voice settings.
-They perform transcription or speech synthesis without starting an agent execution.
-When API authorization is enabled, both require `api.agents.execute` (or the
-existing compatible `api` umbrella). Read/write agent scopes alone do not permit
-voice calls. Keep bearer tokens and provider credentials in the calling server.
+Voice calls transcribe or synthesize speech without starting an agent execution.
+With API authorization enabled, agent and workspace calls require
+`api.agents.execute`. Read/write agent scopes alone do not permit voice calls.
+When a workspace call uses an explicitly configured inference service, it also
+requires `api.providers.invoke`. Agent-scoped calls retain their agent permission
+checks. Direct provider calls require `api.providers.invoke`. Keep bearer tokens and
+provider credentials on the calling server.
 
 ## Choosing a route
 
-In **Agents → Voice**, configure file transcription, the optional live microphone
+In **Providers**, enable operations, models and speakers. In **Agent settings →
+Voice**, choose the microphone, recording uploads and speech separately. Each
+choice can inherit workspace settings, select a specific service or turn that
+function off. A local agent and a cloud agent can use independent services even
+when workspace voice is off. Choosing a service default follows later model
+changes on that service. Selecting an exact model pins the agent to it.
+
+In **Agents → Voice**, configure workspace defaults for file transcription, the optional live microphone
 and speech synthesis separately. **Test recording** captures four seconds before
 upload. **Test live microphone** streams four seconds to OpenAI. **Test speech
 without saving** reads the draft sample. Review the recipient and potential
@@ -17,7 +26,7 @@ sample** write settings. The latter saves before requesting audio.
 
 | Route | Selection | Effect |
 | --- | --- | --- |
-| File transcription | OpenAI HTTP or Voice HTTP | The browser uploads after Stop. The HTTP API always uses this route, including when the browser is in live mode. |
+| File transcription | OpenAI HTTP or Voice HTTP | Uploaded recordings use this route independently of the browser microphone. |
 | Live microphone | OpenAI Realtime with `gpt-live-transcribe` | The browser requests consent before streaming mono PCM at 24 kHz. Only the final transcript enters the draft. |
 | Speech synthesis | OpenAI HTTP, Voice HTTP or OpenAI Realtime | The HTTP API returns one complete audio file. Voice HTTP and Realtime use WAV. |
 
@@ -74,12 +83,76 @@ implemented operation and validate its route against the selected profile.
 
 The browser may submit a final transcript to the selected agent when the composer
 started empty and remained unchanged. Existing text and attachments stay available
-for review. An internal transcription endpoint does not restrict where the selected
-agent processes the resulting message.
+for review. When transcription is private and the selected chat profile is external
+or unknown, the transcript stays in the composer. Check the chat destination before sending.
+
+## Per-agent settings
+
+The following editor example selects a Voice HTTP microphone for Czech, blocks
+uploads and uses a separate Realtime speaker. Replace the IDs with authorized profiles.
+
+```json
+{
+  "voiceAccess": {
+    "canUseVoiceMode": true,
+    "routing": {
+      "schemaVersion": 1,
+      "microphone": {
+        "isEnabled": true,
+        "providerProfileId": "b0000000-0000-4000-8000-000000000001",
+        "driverKind": 1,
+        "language": "cs"
+      },
+      "files": { "isEnabled": false },
+      "speech": {
+        "isEnabled": true,
+        "providerProfileId": "b0000000-0000-4000-8000-000000000002",
+        "driverKind": 2,
+        "model": "gpt-realtime-2.1-mini",
+        "voiceId": "marin"
+      }
+    }
+  }
+}
+```
+
+Omitting `routing` preserves the previous routes during an update. An empty object
+resets all three to workspace defaults. Within a replacement object, an omitted
+operation inherits its workspace setting. An empty `model` selects the service
+default. The numeric drivers are 0 for OpenAI HTTP, 1 for Voice HTTP and 2 for
+OpenAI Realtime. Files require an HTTP driver. Disabling the master switch blocks
+every operation and retains the selections.
+
+## Live transcription
+
+1. POST to `/api/agents/{agentId}/voice/realtime/sessions` for an agent with a live
+   microphone, or `/api/inference/{providerId}/realtime/sessions?model=gpt-live-transcribe`
+   for an explicitly enabled direct service.
+2. Read `sessionId` and `expiresAtUtc`. Within 30 seconds, POST to the same sessions
+   path with `/{sessionId}/audio` appended, without query parameters. Use the same
+   caller and issuing host. A session is single-use.
+3. Send raw little-endian signed 16-bit PCM in mono at 24 kHz as
+   `application/octet-stream`. Supply 100 ms to 120 seconds of audio. Each 100 ms
+   frame must arrive within ten seconds. A successful response contains `text`
+   and `model`. Interrupted transfers can incur charges for frames already sent.
+
+## Direct provider audio
+
+Use `/api/inference/{providerId}` as the prefix. The requested operation and model
+must be enabled on that provider. These requests use the provider directly.
+
+| POST path | Request | Response |
+| --- | --- | --- |
+| `/audio/transcriptions` | Multipart with one `file`, exact `model`, optional `language` and optional `response_format=json` | JSON with `text` and `model` |
+| `/audio/speech` | JSON with `model`, `input`, `voice` and optional `response_format` set to `wav` | WAV audio |
+| `/audio/realtime-speech` | Same JSON for a Realtime speech model and supported speaker | WAV audio |
+
+Omit `voice` only for a Voice HTTP service that delegates speaker selection to its server.
 
 ## Transcription
 
-`POST /api/agents/voice/transcriptions` accepts `multipart/form-data` with either
+`POST /api/agents/{agentId}/voice/transcriptions` uses the agent's upload settings.
+`POST /api/agents/voice/transcriptions` uses workspace settings. Both accept `multipart/form-data` with either
 one `file` part or 1–12 repeated `chunks` parts in transcription order. Each chunk
 must be an independently decodable audio file; arbitrary fragments from one
 encoded stream are not separate files. Mixing these fields, duplicate `file`
@@ -119,14 +192,15 @@ before using it as an instruction; proper names may be transcribed inaccurately.
 is limited to 64 KiB. Optional `agentId` selects an existing non-template agent and
 applies its voice permission and preferred voice. It does not execute that agent
 or read its conversations. Without it the request uses workspace-level speech.
-An explicit `voiceId` overrides the agent preference, then the workspace default.
+An explicit `voiceId` can override an inherited preference. An agent with a
+specific service requires its configured speaker.
 The active profile and model must support the effective voice. Omit the field if
 the service controls voice selection and clear any agent override. OpenAI HTTP IDs
 include `alloy`, `ash`, `ballad`, `coral`, `echo`, `fable`, `nova`, `onyx`,
 `sage`, `shimmer`, `verse`, `marin` and `cedar`.
 
 The existing speech preprocessor may omit technical identifiers and include an
-omission notice. The workspace chooses the speech model and output format. The
+omission notice. The selected route chooses the speech model and output format. The
 response contains raw audio with its playback content type, not a JSON/base64
 wrapper. PCM output is wrapped as WAV by the existing voice driver. Disclose to
 listeners that the voice is AI-generated.
@@ -156,9 +230,17 @@ retains its draft on conflict and offers a comparison with the current settings.
 
 The revision uses the existing settings timestamp column; no data backfill is required.
 Upgrade and restart every native writer of the same dataset together, because older
-binaries do not enforce this replacement contract. Use an enabled native OpenAI
-Chat profile or a dedicated Voice HTTP profile with the requested capability.
-Imported shared providers and image-only profiles cannot provide these operations.
+binaries do not enforce this replacement contract.
+
+Shared connections support explicitly published HTTP and Realtime operations.
+Use the opaque model ID returned by the importing instance. The publisher
+holds the OpenAI credentials. A live microphone streams mono PCM through the
+importing instance to the publisher, which connects to OpenAI and returns the
+final transcript. Each stream needs a single-use session tied to the machine
+credential, published model and revision. Changing the assignment or revoking
+access stops the stream. Start a new session for a new recording. Never resend
+an interrupted recording automatically, as a provider may have billed the
+frames it received. Shared Realtime synthesis returns a WAV file.
 
 | Status / safe code | Meaning |
 | --- | --- |

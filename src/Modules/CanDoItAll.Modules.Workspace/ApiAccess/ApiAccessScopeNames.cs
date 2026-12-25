@@ -19,6 +19,8 @@ public static class ApiAccessScopeNames
     public const string SubmitTransfer = "api.transfers.submit";
     public const string ReadAgents = "api.agents.read";
     public const string WriteAgents = "api.agents.write";
+    public const string ManageProviders = "api.providers.manage";
+    public const string InvokeProviders = "api.providers.invoke";
     public const string ExecuteAgents = "api.agents.execute";
     public const string ReviewAgentRecruiting = AgentRecruitingAuthorizationScopes.HumanReview;
     public const string ReadWorkflows = "api.workflows.read";
@@ -62,6 +64,7 @@ public static class ApiAccessScopeNames
     public const string ReadSharedWorkflows = "api.shared-workflows.read";
 
     public const string InvokeSharedProviders = "api.shared-providers.invoke";
+    public const string InvokeSharedProviderServices = "api.shared-providers.v2.invoke";
 
     public const string ReadProviderHistory = "api.provider-history.read";
 

@@ -9,9 +9,9 @@
         @if (Native == DecisionProtocol.OpenAI) {
             <TextBlock Value="@($"For native OpenAI Decisions, choose {OpenAiModelIds.Gpt6Luna}. Schema-constrained chat is a separate option for compatible chat models.")" />
         }
-        @if (models.Any(model => Draft.IsNativeDecisionCandidate(model) && Draft.Model.SuggestedModels.Contains(model))) {
+        @if (models.Any(model => Draft.IsNativeDecisionCandidate(model) && IsListed(model))) {
             <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                @foreach (var suggestion in models.Where(model => Draft.IsNativeDecisionCandidate(model) && Draft.Model.SuggestedModels.Contains(model))) {
+                @foreach (var suggestion in models.Where(model => Draft.IsNativeDecisionCandidate(model) && IsListed(model))) {
                     <Button Text="@($"Select {suggestion}")" Tone="ButtonTone.Default"
                             Click="@(() => SelectNative(suggestion))" data-testid="providers-decision-suggestion" />
                 }
@@ -84,7 +84,9 @@
     private string Endpoint => Draft.Model.BaseUrl?.Trim().TrimEnd('/') ?? string.Empty;
     private bool ValidEndpoint => Uri.TryCreate(Endpoint, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
         uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
-    private bool Available => selectedModel == Draft.Model.DefaultModel || Draft.Model.SuggestedModels.Contains(selectedModel);
+    private bool IsListed(string model) => Draft.Model.SuggestedModels.Contains(model) ||
+        Draft.HasExplicitServices && (Draft.DiscoveredModels.Contains(model, StringComparer.Ordinal) || bindings?.Any(item => item.Model == model) == true);
+    private bool Available => selectedModel == Draft.Model.DefaultModel || IsListed(selectedModel);
     private DecisionModelBinding? Binding => bindings?.FirstOrDefault(item => item.Model == selectedModel && item.Protocol == protocol);
 
     protected override void OnParametersSet() {
@@ -98,6 +100,7 @@
             return;
         }
         models = Draft.Model.SuggestedModels.Prepend(Draft.Model.DefaultModel).Concat(bindings.Select(item => item.Model))
+            .Concat(Draft.HasExplicitServices ? Draft.DiscoveredModels : [])
             .Where(DecisionModelPolicy.ValidModel).Distinct(StringComparer.Ordinal).ToArray();
         if (!models.Contains(selectedModel)) {
             selectedModel = models.FirstOrDefault() ?? string.Empty;

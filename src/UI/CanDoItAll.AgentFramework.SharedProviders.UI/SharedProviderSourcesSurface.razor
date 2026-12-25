@@ -88,6 +88,11 @@
                                                 Click="@(() => View.ExecuteAsync(new(source.Origin, SharedProviderSourceAction.Test)))" data-testid="shared-provider-source-test" />
                                         <Button Text="Discover and import" Icon="travel_explore" Size="ButtonSize.Small" Disabled="@(state.WritesBlocked || !source.IsEnabled)"
                                                 Click="@(() => View.ExecuteAsync(new(source.Origin, SharedProviderSourceAction.Discover)))" data-testid="shared-provider-source-discover" />
+                                        @if (source.IsEnabled && source.Status == SharedProviderSourceAvailability.Available) {
+                                            <Button Text="Shared services" Icon="tune" Size="ButtonSize.Small" Disabled="state.WritesBlocked"
+                                                    Click="@(() => View.ExecuteAsync(new(source.Origin, SharedProviderSourceAction.DiscoverMedia)))"
+                                                    data-testid="shared-provider-source-media" />
+                                        }
                                         @if (source.ImportCount > 0) {
                                             <Button Text="Sync selected" Icon="sync" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                                     Disabled="@(state.WritesBlocked || !source.IsEnabled)"

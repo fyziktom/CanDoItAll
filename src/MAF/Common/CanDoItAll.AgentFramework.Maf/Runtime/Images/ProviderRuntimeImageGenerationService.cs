@@ -70,6 +70,9 @@ public sealed class ProviderRuntimeImageGenerationService(
                             var driver = handle.ProviderFactory.Resolve<
                                 IProviderImageGenerationDriver>(
                                 context.Query.Provider.Kind);
+                            if (request.RevalidateAsync is not null) {
+                                await request.RevalidateAsync(token).ConfigureAwait(false);
+                            }
                             return await driver.GenerateImageAsync(
                                     context.Payload,
                                     token)
@@ -133,7 +136,8 @@ public sealed class ProviderRuntimeImageGenerationService(
             throw new InvalidOperationException($"Image-generation provider '{request.Provider.Name}' is disabled.");
         }
 
-        if (request.Provider.Purpose != ProviderProfilePurpose.ImageGeneration)
+        if (!InferenceServices.Supports(request.Provider, request.Sources.Count == 0
+            ? AgentProviderOperationKind.GenerateImage : AgentProviderOperationKind.EditImage))
         {
             throw new InvalidOperationException($"Provider '{request.Provider.Name}' is not an image-generation provider profile.");
         }

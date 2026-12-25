@@ -7,6 +7,18 @@ namespace CanDoItAll.Modules.AgentFramework.ProviderManagement;
 internal static class SharedProviderPublicationSnapshotReader {
     public static bool TryRead(SharedProviderImport import, out SharedProviderCatalogPublication publication) {
         publication = null!;
+        if (SharedMediaImportBinding.IsMediaOnly(import)) {
+            if (SharedMediaImportBinding.Read(import) is not { } binding) {
+                return false;
+            }
+            var media = binding.AsPublication();
+            if (media.Revision != import.RemoteRevision || media.DefaultModelId != import.RemoteDefaultModelId ||
+                media.DisplayName != import.RemoteDisplayName || media.Purpose != import.RemotePurpose || media.Transport != import.RemoteTransport) {
+                return false;
+            }
+            publication = media;
+            return true;
+        }
         try {
             if (string.IsNullOrEmpty(import.RemoteCatalogSnapshotJson) ||
                 Encoding.UTF8.GetByteCount(import.RemoteCatalogSnapshotJson) > SharedProviderRemotePublicationState.MaximumSnapshotBytes) {

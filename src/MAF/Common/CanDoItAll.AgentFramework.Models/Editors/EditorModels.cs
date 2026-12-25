@@ -364,10 +364,12 @@ public sealed class ProviderProfileEditorModel : IProviderModelPricingEditorMode
     /// <summary>Not stored. The editor read returns the provider connector's display name here.</summary>
     public string Notes { get; set; } = string.Empty;
 
-    /// <summary>
-    /// True for a privately hosted provider; Ollama and ComfyUI profiles are always treated as private.
-    /// </summary>
-    public bool IsPrivateProvider { get; set; }
+    private bool? privateProvider;
+    [System.ComponentModel.Description("Operator trust for private data. Defaults to true for Ollama and ComfyUI. Can be set independently for any provider.")]
+    public bool IsPrivateProvider {
+        get => privateProvider ?? ProviderPricingDefaults.IsPrivateProvider(Kind);
+        set => privateProvider = value;
+    }
 
     /// <summary>
     /// Models offered when choosing a model for the profile; blank entries and duplicates are dropped.

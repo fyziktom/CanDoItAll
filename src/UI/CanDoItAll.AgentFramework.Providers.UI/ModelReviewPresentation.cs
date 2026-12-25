@@ -4,7 +4,7 @@ namespace CanDoItAll.AgentFramework.Providers.UI;
 
 public enum ModelUseKind {
     Profile, AgentChat, AgentImages, AgentDecision, Component, Workflow, SimpleChat, Recording, LiveMicrophone, Playback,
-    Process, FirewallInput, FirewallOutput, WorkflowImage, WorkflowAgent, ScheduledWorkflow, ScheduledProcess
+    Process, FirewallInput, FirewallOutput, WorkflowImage, WorkflowAgent, ScheduledWorkflow, ScheduledProcess, AgentVoice
 }
 
 public readonly record struct ModelUseKey(ModelUseKind Kind, Guid Owner, string? Location = null);

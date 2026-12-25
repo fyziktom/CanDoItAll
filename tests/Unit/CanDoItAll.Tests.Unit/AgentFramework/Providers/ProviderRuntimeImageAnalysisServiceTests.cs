@@ -21,7 +21,7 @@ public sealed class ProviderRuntimeImageAnalysisServiceTests
         var secondBytes = new byte[] { 4, 5, 6 };
         const string configurationJson = """{"modelParameters":{"think":false}}""";
 
-        var result = await service.AnalyzeAsync(new AgentImageAnalysisRequest(
+        var request = new AgentImageAnalysisRequest(
             provider,
             "gpt-4o",
             "Describe visible differences.",
@@ -29,13 +29,16 @@ public sealed class ProviderRuntimeImageAnalysisServiceTests
                 new AgentImageAnalysisSource("01-before.png", "image/png", firstBytes),
                 new AgentImageAnalysisSource("02-after.jpg", "image/jpeg", secondBytes)
             ],
-            configurationJson));
+            configurationJson) { RevalidateAsync = _ => ValueTask.CompletedTask };
+        var result = await service.AnalyzeAsync(request);
 
         Assert.Equal("resolved-vision-model", result.Model);
         Assert.Equal("visible evidence", result.Analysis);
         Assert.Equal(123, result.InputTokens);
         Assert.Equal(45, result.OutputTokens);
         Assert.Equal(1, gateway.ImageChatCallCount);
+        Assert.Same(request.History, gateway.ObservedRequest?.History);
+        Assert.Same(request.RevalidateAsync, gateway.ObservedRequest?.RevalidateAsync);
         Assert.Same(provider, gateway.ObservedProvider);
         Assert.Equal("gpt-4o", gateway.ObservedModel);
         Assert.Equal("Describe visible differences.", gateway.ObservedRequest?.Prompt);

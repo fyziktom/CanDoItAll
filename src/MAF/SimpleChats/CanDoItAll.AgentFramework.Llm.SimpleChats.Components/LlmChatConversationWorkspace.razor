@@ -18,6 +18,9 @@
 
 <NavigationLock ConfirmExternalNavigation="@(HasUnfinishedDraft || controller?.IsMutating == true)" OnBeforeInternalNavigation="GuardNavigation" />
 
+@if (!Focused && controller?.Authorization.CanRead == true) {
+    <InferenceCatalogFilterBar Changed="controller.RefreshAvailabilityAsync" Loading="@controller.IsLoading" />
+}
 <LlmChatConversationSurface Presentation="@WorkspacePresentation" Intent="HandleIntentAsync">
     <ComposerActions>
         @if (controller?.SelectedConversation is { } selected) {

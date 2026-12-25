@@ -384,7 +384,7 @@
     private int selectedTabIndex => (int)section;
     private bool IsDecision => form?.Mode == DefinitionEditorMode.Decision;
     private IReadOnlyList<ConversationProviderOption> providerOptions => Presentation.Providers.IsDefault
-        ? [] : Presentation.Providers.Where(provider => !IsDecision || !provider.Decisions.IsEmpty)
+        ? [] : Presentation.Providers.Where(provider => IsDecision ? !provider.Decisions.IsEmpty : !provider.Models.IsEmpty)
             .Select(provider => provider.Option).ToArray();
     private IReadOnlyList<DefinitionDecisionRoute> DecisionRoutes => Presentation.Providers.IsDefault ? []
         : Presentation.Providers.FirstOrDefault(provider => provider.Option.Key == SelectedProviderKey)?.Decisions ?? [];

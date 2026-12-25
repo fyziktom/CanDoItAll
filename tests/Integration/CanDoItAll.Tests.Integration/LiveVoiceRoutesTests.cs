@@ -35,7 +35,7 @@ internal sealed class LiveRouteFactAttribute : FactAttribute {
 
 [Trait("Category", "HostPlatform")]
 [Trait("Category", "LiveProcess")]
-public sealed class LiveVoiceRoutesTests(ITestOutputHelper output) {
+public sealed partial class LiveVoiceRoutesTests(ITestOutputHelper output) {
     private const string Whisper = "Systran/faster-whisper-small";
     private const string Piper = "speaches-ai/piper-cs_CZ-jirka-medium";
     private const string LocalVoice = "jirka";
@@ -259,7 +259,7 @@ public sealed class LiveVoiceRoutesTests(ITestOutputHelper output) {
         }
     }
 
-    private static byte[] Decode(byte[] wav) {
+    internal static byte[] Decode(byte[] wav) {
         Assert.True(wav.AsSpan(0, 4).SequenceEqual("RIFF"u8));
         Assert.Equal(24000, BinaryPrimitives.ReadInt32LittleEndian(wav.AsSpan(24)));
         for (var offset = 12; offset <= wav.Length - 8;) {

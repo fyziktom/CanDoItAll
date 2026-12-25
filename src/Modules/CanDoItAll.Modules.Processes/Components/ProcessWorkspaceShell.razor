@@ -73,6 +73,8 @@
                                      ActivityStreamId="@managerChatActivityStreamId"
                                      @bind-DraftAttachmentPaths="managerChatDraftAttachmentPaths"
                                     CanUseVoiceMode="@CanUseManagerChatVoiceMode"
+                                    CanUseMicrophone="@(ManagerChatVoiceAccess.Routing?.Microphone?.IsEnabled != false)"
+                                    CanUseSpeech="@(ManagerChatVoiceAccess.Routing?.Speech?.IsEnabled != false)"
                                     IsVoiceModeEnabled="@managerChatVoiceModeEnabled"
                                     IsVoiceRecording="@managerChatVoiceRecording"
                                     IsVoiceTranscribing="@managerChatVoiceTranscribing"
@@ -1644,7 +1646,8 @@
             managerChatExecutionLog = runtimeSnapshot.ExecutionLog;
             ResolveManagerChatRunState();
             managerChatErrorMessage = null;
-            if (managerChatVoiceModeEnabled && result.AssistantMessage is { Content: var spokenContent } && !string.IsNullOrWhiteSpace(spokenContent)) {
+            if (managerChatVoiceModeEnabled && ManagerChatVoiceAccess.Routing?.Speech?.IsEnabled != false &&
+                result.AssistantMessage is { Content: var spokenContent } && !string.IsNullOrWhiteSpace(spokenContent)) {
                 await SpeakManagerChatTextAsync(spokenContent);
             }
         } catch (OperationCanceledException) when (!IsCurrentManagerChatContext(operationContext)) {
@@ -1934,11 +1937,12 @@
                 managerVoiceDraft = VoiceDraft.Capture(managerChatDraftPrompt, managerChatDraftAttachmentPaths.Count, managerDraftRevision);
                 var live = await managerMicrophone.StartAsync(JsRuntime, operationContext.VoiceOwnerId.ToString("N"),
                     voiceService, Services.GetService<IAgentLiveTranscriptionService>(),
-                    token => VerifyManagerVoiceAsync(operationContext, token), managerVoiceLifetime.Token);
+                    token => VerifyManagerVoiceAsync(operationContext, token), managerVoiceLifetime.Token,
+                    access: ManagerChatVoiceAccess, chatProviderId: managerChatAgent?.ProviderProfileId);
                 if (!IsCurrentManagerChatContext(operationContext)) {
                     return;
                 }
-                managerChatVoiceModeEnabled = true;
+                managerChatVoiceModeEnabled = ManagerChatVoiceAccess.Routing?.Speech?.IsEnabled != false;
                 managerChatVoiceRecording = true;
                 SetManagerChatVoiceStatus(live ? "Streaming to OpenAI" : "Recording", "danger");
             } catch (OperationCanceledException) {
@@ -1989,8 +1993,8 @@
             managerChatDraftPrompt = merged.Text;
             managerDraftRevision++;
             managerChatComposerKey++;
-            if (!merged.Send) {
-                SetManagerChatVoiceStatus("Review draft", "info");
+            if (!merged.Send || transcription.RequiresReview) {
+                SetManagerChatVoiceStatus("Review draft", "info", transcription.RequiresReview ? "Private transcription. Review the chat destination before sending." : null);
                 return;
             }
             SetManagerChatVoiceStatus("Sending", "info");

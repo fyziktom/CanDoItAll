@@ -12,6 +12,7 @@ public sealed record ProviderDecisionRequest(ProviderProfile Provider, DecisionT
     HistoryInvocationContext History, Func<CancellationToken, ValueTask>? RevalidateAsync = null) {
     [System.Text.Json.Serialization.JsonIgnore] internal ProviderSharedDispatchLease? SharedLease { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] internal Action<HistoryUsage>? ConfirmUsage { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public Guid OperationId { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public Action? ResponseReceived { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] public Func<CancellationToken, ValueTask>? AuthorizeProbeAsync { get; init; }
 }

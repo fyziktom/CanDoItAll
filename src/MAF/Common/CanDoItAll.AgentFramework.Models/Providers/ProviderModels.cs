@@ -101,7 +101,12 @@ public static class ProviderAudioCapabilityPolicy
         model.Equals(AgentVoiceDefaults.OpenAiLiveTranscriptionModel, StringComparison.OrdinalIgnoreCase) ||
         model.StartsWith(AgentVoiceDefaults.OpenAiLiveTranscriptionModel + "-", StringComparison.OrdinalIgnoreCase);
 
-    public static bool IsAvailable(ProviderProfile provider, AgentProviderOperationKind operation) {
+    public static bool IsAvailable(ProviderProfile provider, AgentProviderOperationKind operation) =>
+        InferenceServices.Read(provider.ConfigurationJson) is null
+            ? LegacyAvailable(provider, operation)
+            : InferenceServices.IsVoice(operation) && InferenceServices.Supports(provider, operation);
+
+    internal static bool LegacyAvailable(ProviderProfile provider, AgentProviderOperationKind operation) {
         if (!IsAvailable(provider)) {
             return false;
         }
@@ -228,8 +233,10 @@ public sealed class ProviderModelSelectionException(
 public static class ProviderModelSelectionPolicy
 {
     public static bool CanPinLocalAgentModel(ProviderProfile profile, string model) =>
-        string.Equals(profile.DefaultModel, model, StringComparison.Ordinal) ||
-        ProviderPricingDefaults.TryFindPrice(profile.ModelPrices, model, out _);
+        InferenceServices.Read(profile.ConfigurationJson) is not null
+            ? InferenceServices.Allows(profile, AgentProviderOperationKind.CompleteChat, model)
+            : string.Equals(profile.DefaultModel, model, StringComparison.Ordinal) ||
+              ProviderPricingDefaults.TryFindPrice(profile.ModelPrices, model, out _);
 
     public static void EnsureAllowed(
         ProviderProfile provider,
@@ -449,16 +456,21 @@ public sealed record ProviderProfile(
         init;
     }
 
-    /// <summary>
-    /// True for a privately hosted provider; always true for Ollama and ComfyUI profiles.
-    /// </summary>
-    public bool IsPrivateProvider { get; init; }
+    private readonly bool? privateProvider;
+    [System.ComponentModel.Description("Trust assigned by this instance for handling private data. Independent of network location and internet requirements.")]
+    public bool IsPrivateProvider {
+        get => privateProvider ?? ProviderPricingDefaults.IsPrivateProvider(Kind);
+        init => privateProvider = value;
+    }
 
     /// <summary>
     /// True when the profile is imported from a shared provider source and managed by it; such profiles cannot be
     /// saved or deleted here.
     /// </summary>
     public bool IsSourceManaged => CredentialBinding?.Purpose == ProviderCredentialPurpose.SourceAccessToken;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public SharedMediaRoute? SharedMedia { get; init; }
 
     /// <summary>
     /// Display names of the models published by the shared provider source; empty for local profiles.

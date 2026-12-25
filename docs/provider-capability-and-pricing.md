@@ -37,12 +37,13 @@ health check is a hint. It never enables the model. Health checks on ordinary ch
 * Only approve local-only use on an operator-controlled loopback Ollama server that cannot forward requests.
   The local path bypasses HTTP proxies and redirects. It checks the selected model with `/api/show` immediately before
   submitting input and rejects remote model metadata. A loopback URL alone cannot prove the server's behavior.
-  Imported shared profiles and unnegotiated relay targets cannot provide decisions.
+  [Version two shared decisions](shared-providers.md#text-decisions) require a reviewed text-only assignment and external consent.
 
 The `decisionModels` array in provider configuration binds each exact model and protocol to the saved endpoint.
 Changing the endpoint deactivates old bindings. Removing a binding prevents future dispatch, including after
 a queue wait. A change to the model name or an unsupported operation requires a new selection.
-The authenticated `POST /api/decisions` route requires LLM execution scope. It only permits external
+The authenticated `POST /api/decisions` route requires `api.llm-chats.execute`. Imported profiles and profiles with
+explicit inference services also require `api.providers.invoke`. The route only permits external
 processing after explicit caller consent. Each request may incur a charge.
 
 [Ollama decisions](https://docs.ollama.com/capabilities/decision) and

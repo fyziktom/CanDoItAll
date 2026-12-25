@@ -134,6 +134,23 @@ public sealed class ProviderRuntimeImageGenerationServiceTests
     }
 
     [Fact]
+    public async Task Dispatch_checks_current_authority_before_the_image_driver_receives_any_input() {
+        var provider = CreateProvider(ProviderKind.OpenAi, ProviderProfilePurpose.ImageGeneration, "gpt-image-test");
+        var driver = new ConcurrentImageProviderDriver(ProviderKind.OpenAi);
+        var descriptors = new ProviderProfileRuntimeDescriptorStore();
+        await using var pool = new ProviderRuntimePool(descriptors,
+            new ProviderRuntimeHandleFactory(new AgentProviderDriverRegistryBuilder().AddDriver(driver).Build()));
+        var service = new ProviderRuntimeImageGenerationService(descriptors, pool);
+        var request = new AgentImageGenerationRequest(provider, provider.DefaultModel, "draw an apple", "1024x1024", "low",
+            AgentGeneratedImageFormat.Png, []) {
+            RevalidateAsync = _ => throw new UnauthorizedAccessException()
+        };
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GenerateAsync(request));
+        Assert.Equal(0, driver.MaxObservedInFlight);
+    }
+
+    [Fact]
     public async Task ImageGenerationService_DispatchesConcurrentRequestsThroughSharedRuntimeHandle()
     {
         var provider = CreateProvider(

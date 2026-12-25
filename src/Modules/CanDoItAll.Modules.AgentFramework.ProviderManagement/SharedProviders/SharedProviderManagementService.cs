@@ -21,11 +21,19 @@ public sealed class SharedProviderManagementService(
     ProviderEditingWrites editing,
     ICanonicalRuntimeDatabase database,
     CoordinatedDatabaseTransaction transactions,
-    ProviderEditingChanges changes)
+    ProviderEditingChanges changes,
+    SharedMediaConsumer mediaConsumer)
     : ISharedProviderManagementService
 {
     private readonly IReadOnlyList<IProviderProfileCommitObserver> commitObservers =
         providerProfileCommitObservers.ToArray();
+
+    public Task<SharedMediaPreview> PreviewMediaAsync(Guid sourceId, CancellationToken token) =>
+        mediaConsumer.PreviewAsync(sourceId, token);
+
+    public Task<SharedMediaSelection> ApproveMediaAsync(Guid sourceId, SharedMediaApproval approval, CancellationToken token) =>
+        mediaConsumer.ApplyAsync(sourceId, approval, cancellation =>
+            editing.RequireAsync(database.Profile.Profile.Id, sourceId, cancellation, CanDoItAll.Editing.EditingOwner.SharedProviderSource), token);
 
     public async Task<SharedProviderProfileSharingSnapshot> GetProfileSharingAsync(
         Guid providerProfileId,
@@ -72,7 +80,9 @@ public sealed class SharedProviderManagementService(
             requiredSecretExists);
         var publication = await dbContext.Set<ProviderSharePublication>().AsNoTracking()
             .Where(item => item.ProviderProfileId == providerProfileId)
-            .Select(item => new SharedProviderPublicationWriteResult(item.Id, item.PublicId, item.IsPublished, item.ConcurrencyToken))
+            .Select(item => new SharedProviderPublicationWriteResult(item.Id, item.PublicId, item.IsPublished, item.ConcurrencyToken) {
+                HasMediaGrants = item.V2ConfigurationJson != null
+            })
             .SingleOrDefaultAsync(cancellationToken);
         return new SharedProviderProfileSharingSnapshot(
             providerProfileId,
@@ -208,9 +218,12 @@ public sealed class SharedProviderManagementService(
         var alias = SharedProviderLocalAliasPolicy.Normalize(request.LocalAlias);
         return MutateImportAsync(request.ImportId, request.ProviderProfileId,
             (request.ExpectedImportConcurrencyToken, request.ExpectedProviderConcurrencyToken),
-            (_, profile) => {
+            (import, profile, source) => {
                 profile.Name = alias;
                 profile.IsEnabled = request.IsEnabled;
+                if (request.Trust is { } trust && SharedProviderLocalTrust.Read(profile, import, source) != trust) {
+                    SharedProviderLocalTrust.Set(profile, import, source, trust);
+                }
             }, SharedProviderChangeKind.ImportedSettings, cancellationToken);
     }
 
@@ -221,12 +234,12 @@ public sealed class SharedProviderManagementService(
         ArgumentNullException.ThrowIfNull(request);
         return MutateImportAsync(request.ImportId, request.ProviderProfileId,
             (request.ExpectedImportConcurrencyToken, request.ExpectedProviderConcurrencyToken),
-            (import, _) => SharedProviderImportTransitions.Retire(import, clock.GetUtcNow()),
+            (import, _, _) => SharedProviderImportTransitions.Retire(import, clock.GetUtcNow()),
             SharedProviderChangeKind.ImportRetirement, cancellationToken);
     }
 
     private async Task<SharedProviderProfileSharingSnapshot> MutateImportAsync(Guid importId, Guid providerId,
-        (Guid Import, Guid Provider) expected, Action<SharedProviderImport, ProviderProfile> apply,
+        (Guid Import, Guid Provider) expected, Action<SharedProviderImport, ProviderProfile, SharedProviderSource> apply,
         SharedProviderChangeKind kind, CancellationToken cancellationToken) {
         if (importId == Guid.Empty || providerId == Guid.Empty) {
             throw new ArgumentException("Imported provider identities cannot be empty.");
@@ -241,7 +254,7 @@ public sealed class SharedProviderManagementService(
         var (import, profile) = await LoadImportedMutationAsync(dbContext, importId, providerId, cancellationToken);
         EnsureConcurrency(import, profile, expected.Import, expected.Provider);
         var source = await dbContext.Set<SharedProviderSource>().AsNoTracking().SingleAsync(item => item.Id == sourceId, cancellationToken);
-        apply(import, profile);
+        apply(import, profile, source);
         SharedProviderImportedProfileSnapshot accepted;
         try {
             await editing.RequireAsync(database.Profile.Profile.Id, providerId, cancellationToken);
@@ -309,6 +322,14 @@ public sealed class SharedProviderManagementService(
         ImportedProfileRow row)
     {
         var hasCompatibleSnapshot = SharedProviderPublicationSnapshotReader.TryRead(row.Import, out var publication);
+        var media = SharedMediaImportBinding.Read(row.Import, row.Source);
+        hasCompatibleSnapshot &= row.Import.V2ConfigurationJson is null || media is not null;
+        var mediaOnly = SharedMediaImportBinding.IsMediaOnly(row.Import);
+        var models = hasCompatibleSnapshot ? publication.Models.ToList() : [];
+        if (media is not null && !mediaOnly && hasCompatibleSnapshot) {
+            models.AddRange(media.Models());
+        }
+        var trust = SharedProviderLocalTrust.Read(row.Profile, row.Import, row.Source);
         return new SharedProviderImportedProfileSnapshot(
             row.Import.Id,
             row.Source.Id,
@@ -323,9 +344,15 @@ public sealed class SharedProviderManagementService(
             row.Import.RemoteDefaultModelId,
             row.Import.SelectionState,
             hasCompatibleSnapshot ? row.Import.AvailabilityState : SharedProviderAvailabilityState.IncompatibleContract,
-            hasCompatibleSnapshot ? Array.AsReadOnly(publication.Models.ToArray()) : [],
+            models.AsReadOnly(),
             row.Import.ConcurrencyToken,
-            row.Profile.ConcurrencyToken);
+            row.Profile.ConcurrencyToken) {
+            Trust = trust ?? SharedProviderTrust.External,
+            PublisherIsPrivate = hasCompatibleSnapshot ? publication.IsPrivateProvider && media?.Publication.IsPrivate != false : null,
+            MediaOnly = mediaOnly,
+            MediaServices = media?.Enabled.Select(service => service.Operation).ToArray() ?? [],
+            TrustNeedsReview = trust is null
+        };
     }
 
     private static async Task<(SharedProviderImport Import, ProviderProfile Profile)> LoadImportedMutationAsync(

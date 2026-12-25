@@ -133,23 +133,45 @@ internal static class DecisionProtocolCodec {
                     ? p.GetProperty("value").GetString()!
                     : ScoreId(p, options),
                 p => Probability(p.GetProperty("probability")), StringComparer.Ordinal);
-        if (distribution.Count != options.Count || Math.Abs(distribution.Values.Sum() - 1) > DistributionTolerance) {
+        if (distribution.Count != options.Count) {
             throw new ProviderDecisionResponseException();
         }
         var values = options.Select((option, index) => distribution[choices ? option.Id : index.ToString(CultureInfo.InvariantCulture)]).ToArray();
-        if (choices) {
-            var choice = item.GetProperty("choice").GetString();
-            if (choice is null || distribution[choice] < values.Max() - 1e-6) {
-                throw new ProviderDecisionResponseException();
-            }
-            return new(question.Id, question.Kind, Choice: choice, Distribution: values);
-        }
-        var score = item.GetProperty("score").GetDouble();
-        var weighted = values.Select((p, index) => p * index).Sum();
-        if (!double.IsFinite(score) || score < 0 || score > options.Count - 1 || Math.Abs(score - weighted) > DistributionTolerance) {
+        var answer = choices
+            ? new DecisionAnswer(question.Id, question.Kind, Choice: item.GetProperty("choice").GetString(), Distribution: values)
+            : new DecisionAnswer(question.Id, question.Kind, Score: item.GetProperty("score").GetDouble(), Distribution: values);
+        ValidateNativeAnswer(question, answer);
+        return answer;
+    }
+
+    internal static void ValidateNativeAnswer(DecisionQuestion question, DecisionAnswer? answer) {
+        if (answer is null || question.Id != answer.Id || question.Kind != answer.Kind) {
             throw new ProviderDecisionResponseException();
         }
-        return new(question.Id, question.Kind, Score: score, Distribution: values);
+        if (question.Kind == DecisionQuestionKind.Predicate) {
+            if (answer is not { Probability: >= 0 and <= 1, Choice: null, Score: null, Distribution: null }) {
+                throw new ProviderDecisionResponseException();
+            }
+            return;
+        }
+        if (answer.Probability is not null || question.Options is not { } options || answer.Distribution is not { } values ||
+            values.Count != options.Count || values.Any(value => value is not (>= 0 and <= 1)) ||
+            Math.Abs(values.Sum() - 1) > DistributionTolerance) {
+            throw new ProviderDecisionResponseException();
+        }
+        if (question.Kind == DecisionQuestionKind.Choice) {
+            var maximum = values.Max();
+            if (answer.Score is not null || !options.Where((option, index) =>
+                option.Id == answer.Choice && values[index] >= maximum - 1e-6).Any()) {
+                throw new ProviderDecisionResponseException();
+            }
+            return;
+        }
+        var weighted = values.Select((p, index) => p * index).Sum();
+        if (answer.Choice is not null || answer.Score is not { } score || !double.IsFinite(score) ||
+            score < 0 || score > options.Count - 1 || Math.Abs(score - weighted) > DistributionTolerance) {
+            throw new ProviderDecisionResponseException();
+        }
     }
 
     private static string ScoreId(JsonElement item, IReadOnlyList<DecisionOption> options) {

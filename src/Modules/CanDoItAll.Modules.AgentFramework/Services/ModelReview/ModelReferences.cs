@@ -30,6 +30,17 @@ internal static class ModelReferences {
             }
             yield break;
         }
+        if (InferenceServices.Read(profile.ConfigurationJson) is { } config) {
+            foreach (var service in config.Services) {
+                foreach (var model in service.Models) {
+                    yield return new(new(ModelUseKind.Profile, profile.Id, $"{service.Operation}/{model}"), profile.Name,
+                        profile.Id, model, service.Operation, profile.IsEnabled, false, href, service.DefaultModel == model
+                            ? "Service default. Review all uses that inherit this selection before changing it."
+                            : "Enabled for this service. Review pinned uses before removing the model.");
+                }
+            }
+            yield break;
+        }
         var origin = ProviderSeedOrigin.Read(profile) is { } seed
             ? $"Created from template {seed.Revision} with default {seed.DefaultModel}. "
             : "No recorded template origin. ";
@@ -48,6 +59,21 @@ internal static class ModelReferences {
             "Review tools, context limits and reasoning support. Changing this agent affects future calls, including workflow and process steps that use it.",
             active && !agent.SharesRemoteTemplate ? agent.UpdatedAtUtc : null);
 
+        var voice = AgentVoiceAccessMetadata.Read(agent.ConfigurationJson);
+        if (voice.Routing is { } routing) {
+            foreach (var (label, route, speech) in new[] {
+                (nameof(routing.Microphone), routing.Microphone, false),
+                (nameof(routing.Files), routing.Files, false),
+                (nameof(routing.Speech), routing.Speech, true)
+            }) {
+                if (route is { IsEnabled: true }) {
+                    yield return new(new(ModelUseKind.AgentVoice, agent.Id, label), $"{agent.Name} · {label}",
+                        route.ProviderProfileId, route.Model, route.Operation(speech), active && voice.CanUseVoiceMode,
+                        true, Href(AgentEditorSection.Voice), "Review the protocol, language and voice before changing this route.",
+                        VoiceDriver: route.DriverKind);
+                }
+            }
+        }
         var image = AgentImageGenerationAccessMetadata.Read(agent.ConfigurationJson);
         if (image.CanGenerateImages) {
             var imageProvider = image.PreferredProviderProfileId ?? ImageGenerationProviderSelectionPolicy.ResolveDefault(

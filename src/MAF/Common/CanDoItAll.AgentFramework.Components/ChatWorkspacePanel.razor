@@ -108,6 +108,12 @@
     public bool CanUseVoiceMode { get; set; }
 
     [Parameter]
+    public bool CanUseMicrophone { get; set; } = true;
+
+    [Parameter]
+    public bool CanUseSpeech { get; set; } = true;
+
+    [Parameter]
     public bool IsVoiceModeEnabled { get; set; }
 
     [Parameter]
@@ -553,6 +559,8 @@
             HasPromptFilePicker = PromptFilesSelected.HasDelegate,
             CanAttachRunArtifacts = ActiveRun is { } run && Session is { } session && run.AgentId == Agent?.Id && run.ChatSessionId == session.Id,
             CanUseVoiceMode = CanUseVoiceMode,
+            CanUseMicrophone = CanUseMicrophone,
+            CanUseSpeech = CanUseSpeech,
             IsVoiceModeEnabled = IsVoiceModeEnabled,
             IsVoiceRecording = IsVoiceRecording,
             IsVoiceTranscribing = IsVoiceTranscribing,

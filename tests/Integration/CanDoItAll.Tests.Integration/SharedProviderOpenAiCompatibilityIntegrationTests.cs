@@ -1102,7 +1102,7 @@ public sealed class SharedProviderOpenAiCompatibilityIntegrationTests(
     }
 
     [Fact]
-    public async Task OpenApi_ContainsExactlyThreePostSurfacesWithoutAudioOrEtag()
+    public async Task OpenApi_V1_relay_keeps_three_POST_routes_without_audio_or_ETag_and_direct_audio_is_separate()
     {
         using var response = await fixture.OpenHost.Client.GetAsync("/openapi/v1.json");
         using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync());
@@ -1122,7 +1122,13 @@ public sealed class SharedProviderOpenAiCompatibilityIntegrationTests(
             SharedProviderRoutes.Responses
         ], actualPosts);
         Assert.DoesNotContain(paths.EnumerateObject(), path =>
+            path.Name.StartsWith("/api/shared-providers/", StringComparison.Ordinal) &&
             path.Name.Contains("audio", StringComparison.OrdinalIgnoreCase));
+        Assert.False(paths.TryGetProperty(SharedProviderRoutes.ServicesCatalog, out _));
+        foreach (var operation in new[] { "transcriptions", "speech", "realtime-speech" }) {
+            var direct = paths.GetProperty($"/api/inference/{{providerId}}/audio/{operation}");
+            Assert.True(direct.TryGetProperty("post", out _));
+        }
 
         foreach (string path in actualPosts)
         {

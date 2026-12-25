@@ -258,7 +258,7 @@ public partial class SharedProviderManagementPanel : ISharedProviderSharingView,
         }
         var request = new SharedProviderImportedProfileUpdateRequest(import.ImportId, import.ProviderProfileId,
             submission.Settings.LocalAlias, submission.Settings.IsEnabled,
-            submission.Baseline.ImportToken, submission.Baseline.ProviderToken);
+            submission.Baseline.ImportToken, submission.Baseline.ProviderToken) { Trust = submission.Settings.Trust };
         await RunMutationAsync(token => ManagementService.UpdateImportedProfileAsync(request, token),
             "Imported provider updated", SharedProviderTargetMutationKind.ImportedSettings, request, submission);
     }

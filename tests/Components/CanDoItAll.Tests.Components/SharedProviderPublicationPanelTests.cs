@@ -111,6 +111,17 @@ internal sealed class RecordingSharedProviderManagementService(
 {
     public SharedProviderProfileSharingSnapshot State { get; private set; } = initialState;
 
+    public SharedMediaPreview? MediaPreview { get; set; }
+    public SharedMediaApproval? MediaApproval { get; private set; }
+
+    public Task<SharedMediaPreview> PreviewMediaAsync(Guid sourceId, CancellationToken token) =>
+        Task.FromResult(MediaPreview ?? throw new InvalidOperationException("No media preview was configured."));
+
+    public Task<SharedMediaSelection> ApproveMediaAsync(Guid sourceId, SharedMediaApproval approval, CancellationToken token) {
+        MediaApproval = approval;
+        return Task.FromResult(new SharedMediaSelection(approval.PublicationId, Guid.NewGuid(), Guid.NewGuid(), approval.Revision, approval.Enabled));
+    }
+
     public IReadOnlyList<SharedProviderSourceManagementSnapshot> Sources { get; } = sourceSnapshots ?? [];
 
     public SharedProviderPublicationAction? PublicationAction { get; private set; }

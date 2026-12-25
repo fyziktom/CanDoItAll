@@ -80,6 +80,7 @@
                             ExecutionLog="steps" RunStateText="@StatusText" RunStateTone="@StatusTone"
                             AttachmentFilesSelected="SelectImagesAsync" PromptFilesSelected="SelectDocumentsAsync"
                             PromptFilesDisabled="@(!CanSendDocument)" CanUseVoiceMode="canUseVoice"
+                            CanUseMicrophone="canUseMicrophone" CanUseSpeech="canUseSpeech"
                             IsVoiceRecording="recording" IsVoiceTranscribing="transcribing" IsVoiceSpeaking="speaking"
                             IsVoiceModeEnabled="voiceEnabled" VoiceModeChanged="SetVoiceModeAsync"
                             VoiceRecordingToggled="ToggleRecordingAsync" SpeakLatestAssistantMessageRequested="SpeakAsync"
@@ -306,6 +307,8 @@
             Windows.Hiding += OnHidingAsync;
             var access = await Assistant.ReadWindowAccessAsync(Agent.Id, lifetime.Token);
             canUseVoice = access.CanUseVoice;
+            canUseMicrophone = access.CanUseMicrophone;
+            canUseSpeech = access.CanUseSpeech;
             projects = access.Projects;
             var project = projects.SingleOrDefault(item => item.Id == InitialProject);
             if (restored is not null && (restored.AgentId != Agent.Id || project?.Id != restored.ProjectId ||
@@ -546,7 +549,7 @@
                 pending = string.Empty;
             }
         });
-        if (voiceEnabled && error is null && session is not null && previous != thread) {
+        if (voiceEnabled && canUseSpeech && error is null && session is not null && previous != thread) {
             await SpeakAsync();
         }
     }
@@ -588,6 +591,8 @@
             return;
         }
         canUseVoice = access.CanUseVoice;
+        canUseMicrophone = access.CanUseMicrophone;
+        canUseSpeech = access.CanUseSpeech;
         if (!canUseVoice && (recording || voiceEnabled)) {
             await StopVoiceAsync();
         }

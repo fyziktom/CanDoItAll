@@ -9,7 +9,7 @@ using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.AgentFramework.Providers;
 
-public sealed class OpenAiProviderDriver(
+public sealed partial class OpenAiProviderDriver(
     HttpClient httpClient,
     IProviderDriverCredentialResolver credentialResolver,
     IProviderHttpClientSelector? httpClientSelector = null,
@@ -49,6 +49,9 @@ public sealed class OpenAiProviderDriver(
 
     public Task<ProviderDecisionResult> DecideAsync(ProviderDecisionRequest request, CancellationToken cancellationToken = default) {
         request.SharedLease?.Preparing();
+        if (request.Provider.IsSourceManaged) {
+            return SharedDecisionAsync(request, cancellationToken);
+        }
         return DecisionTransport.SendAsync(decisionClient ?? ResolveHttpClient(request.Provider), request, DecisionProtocol.OpenAI,
             BuildEndpoint(request.Provider, "decisions"), cancellationToken, () => ResolveCredential(request.Provider));
     }
@@ -236,9 +239,7 @@ public sealed class OpenAiProviderDriver(
     {
         ArgumentNullException.ThrowIfNull(request);
         request.SharedLease?.Preparing();
-        ProviderModelSelectionPolicy.EnsureAllowed(
-            request.Provider,
-            request.Model);
+        request.EnsureOperationAllowed();
         if (request.MaxOutputTokens is { } limit && (!RemoteBatchPolicy.Supports(request.Provider, request.Model) ||
             limit is < RemoteBatchPolicy.MinimumOutputTokens or > RemoteBatchPolicy.MaximumOutputTokens || request.Attachments is { Count: > 0 })) {
             throw new InvalidOperationException("The provider cannot enforce the specified text operation.");
@@ -343,9 +344,7 @@ public sealed class OpenAiProviderDriver(
     {
         ArgumentNullException.ThrowIfNull(request);
         request.SharedLease?.Preparing();
-        ProviderModelSelectionPolicy.EnsureAllowed(
-            request.Provider,
-            request.Model);
+        request.EnsureOperationAllowed();
         var updates = request.Provider.Transport switch
         {
             ProviderTransportKind.ChatCompletions => StreamChatCompletionsAsync(request, cancellationToken),
@@ -477,7 +476,11 @@ public sealed class OpenAiProviderDriver(
         ProviderModelSelectionPolicy.EnsureAllowed(
             request.Provider,
             request.Model);
-        EnsureImageProviderPurpose(request.Provider);
+        var operation = request.Sources.Count == 0 ? AgentProviderOperationKind.GenerateImage : AgentProviderOperationKind.EditImage;
+        InferenceServices.EnsureAllowed(request.Provider, operation, request.Model);
+        if (InferenceServices.Read(request.Provider.ConfigurationJson) is null) {
+            EnsureImageProviderPurpose(request.Provider);
+        }
         if (!request.Provider.IsSourceManaged && request.Quality is "xhigh" or "max" &&
             !OpenAiModelIds.SupportsExtendedImageQuality(request.Model)) {
             throw new InvalidOperationException($"Image quality '{request.Quality}' requires a Sunburst or Flare model in the GPT Image 2.5 or 2.6 family.");
@@ -486,6 +489,7 @@ public sealed class OpenAiProviderDriver(
         using var httpRequest = request.Sources.Count == 0
             ? CreateImageGenerationRequest(request, credential)
             : CreateImageEditRequest(request, credential);
+        await BindSharedMediaAsync(httpRequest, request.Provider, request.Model, operation, cancellationToken).ConfigureAwait(false);
         using var response = await ResolveHttpClient(request.Provider)
             .SendAsync(httpRequest, cancellationToken)
             .ConfigureAwait(false);
@@ -513,13 +517,19 @@ public sealed class OpenAiProviderDriver(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        EnsureVoiceProviderPurpose(request.Provider, "speech-to-text");
+        var operation = request.LivePcmFrames is null
+            ? AgentProviderOperationKind.TranscribeSpeech : AgentProviderOperationKind.TranscribeRealtimeSpeech;
+        ProviderAudioCapabilityPolicy.EnsureAvailable(request.Provider, operation);
+        InferenceServices.EnsureAllowed(request.Provider, operation, request.Model);
+        if (InferenceServices.Read(request.Provider.ConfigurationJson) is null) {
+            EnsureVoiceProviderPurpose(request.Provider, "speech-to-text");
+        }
         if (request.LivePcmFrames is not null) {
+            if (request.Provider.IsSourceManaged) {
+                return await TranscribeSharedRealtimeAsync(request, cancellationToken).ConfigureAwait(false);
+            }
             return await OpenAiRealtimeVoice.TranscribeAsync(request, credentialResolver, cancellationToken).ConfigureAwait(false);
         }
-        ProviderAudioCapabilityPolicy.EnsureAvailable(
-            request.Provider,
-            AgentProviderOperationKind.TranscribeSpeech);
         if (request.Audio.Count != 1) {
             throw new InvalidOperationException("A transcription attempt requires exactly one audio item.");
         }
@@ -538,6 +548,7 @@ public sealed class OpenAiProviderDriver(
         var credential = ResolveCredential(request.Provider);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "audio/transcriptions"));
         httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.ApiKey);
+        await BindSharedMediaAsync(httpRequest, request.Provider, request.Model, AgentProviderOperationKind.TranscribeSpeech, cancellationToken).ConfigureAwait(false);
         using var form = new MultipartFormDataContent();
         AddFormString(form, "model", request.Model);
         AddFormString(form, "response_format", "json");
@@ -580,13 +591,20 @@ public sealed class OpenAiProviderDriver(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        EnsureVoiceProviderPurpose(request.Provider, "text-to-speech");
-        if (request.IsRealtime) {
+        var operation = request.IsRealtime ? AgentProviderOperationKind.SynthesizeRealtimeSpeech : AgentProviderOperationKind.SynthesizeSpeech;
+        ProviderAudioCapabilityPolicy.EnsureAvailable(request.Provider, operation);
+        InferenceServices.EnsureAllowed(request.Provider, operation, request.Model);
+        if (InferenceServices.Read(request.Provider.ConfigurationJson) is null) {
+            EnsureVoiceProviderPurpose(request.Provider, "text-to-speech");
+        }
+        if (request.IsRealtime && !request.Provider.IsSourceManaged) {
             return await OpenAiRealtimeVoice.SynthesizeAsync(request, credentialResolver, cancellationToken).ConfigureAwait(false);
         }
-        ProviderAudioCapabilityPolicy.EnsureAvailable(
-            request.Provider,
-            AgentProviderOperationKind.SynthesizeSpeech);
+        if (request.IsRealtime && (request.RevalidateAsync is null || request.Instructions.Length != 0 ||
+            request.ResponseFormat != AgentVoiceDefaults.WaveFormat ||
+            !InferenceServices.Voices(request.Provider, operation, request.Model).Contains(request.VoiceId, StringComparer.Ordinal))) {
+            throw new InvalidOperationException("This shared speech request is not supported.");
+        }
         if (string.IsNullOrWhiteSpace(request.Text))
         {
             throw new InvalidOperationException("OpenAI text-to-speech input text is required.");
@@ -596,6 +614,7 @@ public sealed class OpenAiProviderDriver(
         var credential = ResolveCredential(request.Provider);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "audio/speech"));
         httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.ApiKey);
+        await BindSharedMediaAsync(httpRequest, request.Provider, request.Model, operation, cancellationToken).ConfigureAwait(false);
         var body = new Dictionary<string, object>
         {
             ["model"] = request.Model,
@@ -708,6 +727,49 @@ public sealed class OpenAiProviderDriver(
         if (request.MaxOutputTokens is not null && !RemoteBatchPolicy.MatchesResponseModel(
             request.Model, ProviderDriverJson.ReadString(response, "model"))) {
             throw new InvalidOperationException("The response model does not match the bounded call.");
+        }
+    }
+
+    private async ValueTask BindSharedMediaAsync(HttpRequestMessage message, ProviderProfile provider, string model,
+        AgentProviderOperationKind operation, CancellationToken cancellationToken, HttpClient? sharedClient = null) {
+        if (!provider.IsSourceManaged) {
+            return;
+        }
+        if (provider.SharedMedia is not { } route || !route.Models.Contains(model, StringComparer.Ordinal)) {
+            if (operation == AgentProviderOperationKind.GenerateImage && (provider.SharedMedia?.AllowsLegacyImages == true ||
+                InferenceServices.Read(provider.ConfigurationJson) is null)) {
+                return;
+            }
+            throw new InvalidOperationException("The source has no matching media assignment.");
+        }
+        const string sharedBase = "/api/shared-providers/openai/v1";
+        if (provider.ModelSelectionConstraint?.Allows(model) != true ||
+            !Uri.TryCreate(provider.BaseUrl, UriKind.Absolute, out var source) ||
+            !source.AbsolutePath.EndsWith(sharedBase, StringComparison.Ordinal) ||
+            source.Query.Length != 0 || source.Fragment.Length != 0) {
+            throw new InvalidOperationException("Invalid shared media connection.");
+        }
+        var path = operation switch {
+            AgentProviderOperationKind.Decide => SharedMediaRoute.Decisions,
+            AgentProviderOperationKind.GenerateImage => "/images/generations",
+            AgentProviderOperationKind.EditImage => "/images/edits",
+            AgentProviderOperationKind.SynthesizeSpeech => "/audio/speech",
+            AgentProviderOperationKind.TranscribeSpeech => "/audio/transcriptions",
+            AgentProviderOperationKind.TranscribeRealtimeSpeech => SharedMediaRoute.RealtimeTranscriptions,
+            AgentProviderOperationKind.SynthesizeRealtimeSpeech => SharedMediaRoute.RealtimeSpeech,
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+        message.RequestUri = new UriBuilder(source) { Path = $"{source.AbsolutePath[..^sharedBase.Length]}{SharedMediaRoute.Route}{path}" }.Uri;
+        message.Headers.Add(SharedMediaRoute.ModelHeader, model);
+        message.Headers.Add(SharedMediaRoute.RevisionHeader, route.Revision);
+        using var probe = new HttpRequestMessage(HttpMethod.Head, message.RequestUri);
+        probe.Headers.Authorization = message.Headers.Authorization;
+        probe.Headers.Add(SharedMediaRoute.ModelHeader, model);
+        probe.Headers.Add(SharedMediaRoute.RevisionHeader, route.Revision);
+        using var response = await (sharedClient ?? ResolveHttpClient(provider)).SendAsync(probe, HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode != HttpStatusCode.NoContent) {
+            throw new HttpRequestException("Shared media authorization could not be confirmed.", null, response.StatusCode);
         }
     }
 

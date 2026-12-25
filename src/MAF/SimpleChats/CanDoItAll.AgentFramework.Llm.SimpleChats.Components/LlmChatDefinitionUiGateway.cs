@@ -1,4 +1,6 @@
 using CanDoItAll.AgentFramework.Llm.Abstractions;
+using Catalog = CanDoItAll.AgentFramework.Models.IInferenceCatalog;
+using Operation = CanDoItAll.AgentFramework.Models.AgentProviderOperationKind;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
@@ -95,7 +97,8 @@ public interface ILlmChatDefinitionUiGateway
 public sealed class LlmChatDefinitionUiGateway(
     ILlmChatDefinitionApplicationService definitions,
     ILlmChatUiAuthorizationFacade authorization,
-    ILlmChatDefinitionCatalogInvalidator catalogInvalidator, ILogger<LlmChatDefinitionUiGateway> logger) : ILlmChatDefinitionUiGateway
+    ILlmChatDefinitionCatalogInvalidator catalogInvalidator, ILogger<LlmChatDefinitionUiGateway> logger,
+    Catalog? availability = null) : ILlmChatDefinitionUiGateway
 {
     public async Task<LlmChatUiResult<LlmChatPage<LlmChatDefinitionListItem, LlmChatDefinitionCursor>>> ListPageAsync(
         LlmChatDefinitionQuery query,
@@ -108,10 +111,23 @@ public sealed class LlmChatDefinitionUiGateway(
                 LlmChatUiPermission.Read);
         }
 
-        var result = await definitions.ListPageAsync(query, cancellationToken).ConfigureAwait(false);
-        return LlmChatUiResultMapper.Map(result, page => new LlmChatPage<LlmChatDefinitionListItem, LlmChatDefinitionCursor>(
-            [.. page.Items.Select(ToListItem)],
-            page.NextCursor));
+        var selection = availability is { Filtering: true }
+            ? await availability.ReadAsync(cancellationToken, Models.InferenceAudience.SimpleChats) : null;
+        while (true) {
+            var result = await definitions.ListPageAsync(query, cancellationToken).ConfigureAwait(false);
+            var page = LlmChatUiResultMapper.Map(result, source => new LlmChatPage<LlmChatDefinitionListItem, LlmChatDefinitionCursor>(
+                [.. source.Items.Where(item => selection is null ||
+                    item.Definition.Status == LlmChatDefinitionStatus.Active && selection.Includes(item.Revision.ProviderProfileId,
+                        item.Revision.Decision is null ? Operation.CompleteChat : Operation.Decide, item.Revision.Model)).Select(ToListItem)],
+                source.NextCursor));
+            if (selection is null || page.Value is not { Items.Count: 0, NextCursor: { } cursor } || cursor == query.Cursor) {
+                return page;
+            }
+            query = new(query.Take, query.Status, cursor, query.SearchText, query.Tags) {
+                OnlyApiAvailable = query.OnlyApiAvailable,
+                UnavailableDefinitionIds = query.UnavailableDefinitionIds
+            };
+        }
     }
 
     public async Task<LlmChatUiResult<LlmChatDefinitionListItem>> GetAsync(

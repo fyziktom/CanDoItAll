@@ -54,6 +54,10 @@ public interface IWorkflowSettingsService
 
 public interface IWorkflowComponentLibraryService
 {
+    async Task<IReadOnlyList<WorkflowProviderOption>> ListImageProviderOptionsAsync(CancellationToken cancellationToken = default) =>
+        (await ListProviderOptionsAsync(cancellationToken))
+            .Where(option => option.Purpose == ProviderProfilePurpose.ImageGeneration).ToArray();
+
     Task<IReadOnlyList<WorkflowProviderOption>> ListProviderOptionsAsync(
         CancellationToken cancellationToken = default);
 

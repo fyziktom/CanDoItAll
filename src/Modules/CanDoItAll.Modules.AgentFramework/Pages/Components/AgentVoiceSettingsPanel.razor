@@ -37,9 +37,9 @@
     }
     private async Task<ImmutableArray<VoiceSettingsProvider>> ReadProvidersAsync(CancellationToken cancellationToken) {
         var providers = await VoiceProfiles.ListProvidersAsync(cancellationToken);
-        var permitted = providers.Where(p => p.IsEnabled && !p.IsSourceManaged &&
-                (IsOpenAiVoiceProvider(p) || ProviderAudioCapabilityPolicy.IsAvailable(p, AgentProviderOperationKind.TranscribeSpeech) ||
-                 ProviderAudioCapabilityPolicy.IsAvailable(p, AgentProviderOperationKind.SynthesizeSpeech)))
+        var permitted = providers.Where(p => IsOpenAiVoiceProvider(p) || p.Kind == ProviderKind.VoiceHttp &&
+                (InferenceServices.Supports(p, AgentProviderOperationKind.TranscribeSpeech) ||
+                 InferenceServices.Supports(p, AgentProviderOperationKind.SynthesizeSpeech)))
             .OrderByDescending(provider => string.Equals(provider.Name, "OpenAI default", StringComparison.OrdinalIgnoreCase))
             .ThenBy(provider => provider.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -47,10 +47,14 @@
         previewTargets = permitted.ToImmutableDictionary(p => p.Id, p => ProviderRuntimeDescriptor.FromProfile(p).Key);
         return [.. permitted.Select(provider => new VoiceSettingsProvider(provider.Id, provider.Name, provider.DefaultModel) {
             Audio = provider.Kind == ProviderKind.VoiceHttp ? VoiceHttpConfiguration.Read(provider) : null,
+            IsShared = provider.IsSourceManaged,
+            Services = InferenceServices.Read(provider.ConfigurationJson)?.Services
+                .Where(service => InferenceServices.IsVoice(service.Operation) && InferenceServices.Supports(provider, service.Operation))
+                .Select(service => service with { Models = InferenceServices.Models(provider, service.Operation).ToArray() })
+                .Where(service => service.Models.Length > 0).ToArray(),
             Recipient = Recipient(provider),
             IsPublicOpenAi = ProviderLifecycleRules.IsPublicOpenAi(provider),
-            SupportsRealtime = ProviderLifecycleRules.IsPublicOpenAi(provider) &&
-                ProviderAudioCapabilityPolicy.IsAvailable(provider, AgentProviderOperationKind.TranscribeRealtimeSpeech)
+            SupportsRealtime = ProviderAudioCapabilityPolicy.IsAvailable(provider, AgentProviderOperationKind.TranscribeRealtimeSpeech)
         })];
     }
     private static string Recipient(ProviderProfile provider) {
@@ -159,8 +163,9 @@
             ? candidates.Any(provider => provider.Id == providerId) ? providerId.ToString("D") : string.Empty
             : candidates.FirstOrDefault()?.Id.ToString("D") ?? string.Empty;
     }
-    internal static bool IsOpenAiVoiceProvider(ProviderProfile provider) => provider.Kind == ProviderKind.OpenAi
-        && provider.Purpose == ProviderProfilePurpose.Chat && provider.IsEnabled && ProviderAudioCapabilityPolicy.IsAvailable(provider);
+    internal static bool IsOpenAiVoiceProvider(ProviderProfile provider) => provider.Kind == ProviderKind.OpenAi &&
+        Enum.GetValues<AgentProviderOperationKind>().Any(operation => InferenceServices.IsVoice(operation) &&
+            InferenceServices.Supports(provider, operation));
     private void Refresh() {
         if (!disposed) {
             _ = InvokeAsync(StateHasChanged);

@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace CanDoItAll.AgentFramework.Models;
 
@@ -18,6 +20,14 @@ public sealed class AgentVoiceAccessSettings
     /// mode is off or no preference is set. It is not validated when saved.
     /// </summary>
     public string PreferredVoiceId { get; set; } = string.Empty;
+
+    [Description("Independent microphone, uploaded file and synthesis selections. Omission preserves existing routing on update. Send an empty object to return to workspace defaults.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentVoiceRouting? Routing { get; set; }
+
+    public bool Matches(AgentVoiceAccessSettings? other) =>
+        other is not null && CanUseVoiceMode == other.CanUseVoiceMode && PreferredVoiceId == other.PreferredVoiceId &&
+        Routing == other.Routing;
 }
 
 public static class AgentVoiceAccessMetadata
@@ -25,6 +35,11 @@ public static class AgentVoiceAccessMetadata
     private const string RootPropertyName = "voiceAccess";
     private const string CanUseVoiceModePropertyName = "canUseVoiceMode";
     private const string PreferredVoiceIdPropertyName = "preferredVoiceId";
+    private const string RoutingPropertyName = "routing";
+    private static readonly JsonSerializerOptions RoutingOptions = new(JsonSerializerDefaults.Web) {
+        AllowDuplicateProperties = false,
+        PropertyNameCaseInsensitive = false
+    };
 
     public static AgentVoiceAccessSettings Read(string? configurationJson)
     {
@@ -45,10 +60,11 @@ public static class AgentVoiceAccessMetadata
             return Normalize(new AgentVoiceAccessSettings
             {
                 CanUseVoiceMode = TryReadBoolean(voiceAccess, CanUseVoiceModePropertyName),
-                PreferredVoiceId = TryReadString(voiceAccess, PreferredVoiceIdPropertyName)
+                PreferredVoiceId = TryReadString(voiceAccess, PreferredVoiceIdPropertyName),
+                Routing = voiceAccess[RoutingPropertyName]?.Deserialize<AgentVoiceRouting>(RoutingOptions)
             });
         }
-        catch (JsonException)
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
         {
             return new AgentVoiceAccessSettings();
         }
@@ -61,18 +77,22 @@ public static class AgentVoiceAccessMetadata
         var normalized = Normalize(settings ?? new AgentVoiceAccessSettings());
         var root = ParseObject(configurationJson);
 
-        if (!normalized.CanUseVoiceMode &&
+        if (!normalized.CanUseVoiceMode && normalized.Routing is null &&
             string.IsNullOrWhiteSpace(normalized.PreferredVoiceId))
         {
             root.Remove(RootPropertyName);
             return root.ToJsonString();
         }
 
-        root[RootPropertyName] = new JsonObject
+        var access = new JsonObject
         {
             [CanUseVoiceModePropertyName] = normalized.CanUseVoiceMode,
             [PreferredVoiceIdPropertyName] = normalized.PreferredVoiceId
         };
+        if (normalized.Routing is { } routing) {
+            access[RoutingPropertyName] = JsonSerializer.SerializeToNode(routing, RoutingOptions);
+        }
+        root[RootPropertyName] = access;
 
         return root.ToJsonString();
     }
@@ -80,11 +100,13 @@ public static class AgentVoiceAccessMetadata
     public static AgentVoiceAccessSettings Normalize(AgentVoiceAccessSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        settings.Routing?.Validate();
 
         return new AgentVoiceAccessSettings
         {
             CanUseVoiceMode = settings.CanUseVoiceMode,
-            PreferredVoiceId = settings.CanUseVoiceMode
+            Routing = settings.Routing,
+            PreferredVoiceId = settings.CanUseVoiceMode && settings.Routing?.Speech is null
                 ? NormalizeText(settings.PreferredVoiceId)
                 : string.Empty
         };

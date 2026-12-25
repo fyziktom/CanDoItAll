@@ -67,6 +67,7 @@ public sealed record ProviderModelPricingRefreshResult(
     int ModelNameOnlyCount,
     string Message) {
     public IReadOnlyList<string> Models { get; init; } = [];
+    public IReadOnlyList<string> AllModels { get; init; } = [];
     public IReadOnlyList<string> DecisionModels { get; init; } = [];
 }
 
@@ -459,7 +460,7 @@ internal sealed class ProviderAdministrationService(
             .Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        if (models.Length == 0) {
+        if (models.Length == 0 && discoveryResult.Value.AllModels.Count == 0) {
             return Result<ProviderModelPricingRefreshResult>.Failure(Error.Validation(
                 "The provider returned no model names. Existing catalog and prices were not changed."));
         }
@@ -475,6 +476,7 @@ internal sealed class ProviderAdministrationService(
             mergeResult.ModelNameOnlyCount,
             BuildProviderPricingRefreshMessage(providerManifest.DisplayName, discoveryResult.Value.Message, mergeResult)) {
             Models = models,
+            AllModels = discoveryResult.Value.AllModels.Count > 0 ? discoveryResult.Value.AllModels : models,
             DecisionModels = discoveryResult.Value.DecisionModels
         };
 

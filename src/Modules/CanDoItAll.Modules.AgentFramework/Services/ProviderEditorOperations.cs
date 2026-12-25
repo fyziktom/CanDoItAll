@@ -214,26 +214,17 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
             if (submission.HasLaterEdits(session.Draft)) {
                 return new(ProviderFeedbackKind.Warning, "Provider draft changed", "The discovery result was not applied because the draft changed. Retry discovery when ready.");
             }
-            var configuration = ProviderMetadata.PreserveModelCatalog(session.Draft.ConfigurationJson);
-            var discovered = result.Value!.Models;
+            var discovered = result.Value!.AllModels.Count > 0 ? result.Value.AllModels : result.Value.Models;
+            session.Editor.DiscoveredModels = discovered;
             var previous = session.Draft.SuggestedModels.ToHashSet(StringComparer.OrdinalIgnoreCase);
             var added = discovered.Except(previous, StringComparer.OrdinalIgnoreCase).Count();
             var removed = previous.Except(discovered, StringComparer.OrdinalIgnoreCase).Count();
             session.Editor.DetectedDecisionModels = result.Value.DecisionModels;
-            session.Editor.DiscoverySummary = $"{discovered.Count} available · {added} added · {removed} removed from this draft";
-            session.Draft.ConfigurationJson = configuration;
+            session.Editor.DiscoverySummary = $"{discovered.Count} listed · {added} new · {removed} configured but not listed";
             session.Draft.ModelPrices = result.Value.ModelPrices;
-            session.Draft.SuggestedModels = result.Value.Models.ToList();
-            if (!session.Draft.SuggestedModels.Contains(session.Draft.DefaultModel, StringComparer.OrdinalIgnoreCase)) {
-                var tagged = session.Draft.DefaultModel.Trim() + ":latest";
-                session.Draft.DefaultModel = session.Draft.Kind == CanDoItAll.AgentFramework.Models.ProviderKind.Ollama
-                    ? discovered.FirstOrDefault(model => model.Equals(tagged, StringComparison.OrdinalIgnoreCase)) ?? string.Empty
-                    : string.Empty;
-            }
-            session.Editor.Notify(nameof(session.Draft.ConfigurationJson));
-            session.Editor.Notify(nameof(session.Draft.SuggestedModels));
+            session.Editor.Notify(nameof(session.Draft.ModelPrices));
             return new(ProviderFeedbackKind.Success, "Provider models loaded",
-                "Models and pricing were loaded into this draft. Review the default model before saving.");
+                "Review available models under Runtime. Prices were refreshed in this draft. Your enabled models and defaults are unchanged.");
         } catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) {
             return null;
         } catch (Exception) {

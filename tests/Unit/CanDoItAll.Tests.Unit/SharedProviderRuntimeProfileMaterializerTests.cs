@@ -10,8 +10,33 @@ using AgentFrameworkProviderPurpose = CanDoItAll.AgentFramework.Models.ProviderP
 using AgentFrameworkProviderTransport = CanDoItAll.AgentFramework.Models.ProviderTransportKind;
 using ProviderKind = CanDoItAll.Modules.AgentFramework.ProviderManagement.ProviderKind;
 using ProviderProfile = CanDoItAll.Modules.AgentFramework.ProviderManagement.ProviderProfile;
+using Op = CanDoItAll.AgentFramework.Models.AgentProviderOperationKind;
+using Services = CanDoItAll.AgentFramework.Models.InferenceServices;
 
 public sealed class SharedProviderRuntimeProfileMaterializerTests(Xunit.Abstractions.ITestOutputHelper output) {
+    [Theory]
+    [InlineData(SharedProviderTrust.Inherit, true, false)]
+    [InlineData(SharedProviderTrust.Private, true, true)]
+    [InlineData(SharedProviderTrust.External, false, false)]
+    public void Local_trust_can_follow_or_override_the_publisher_across_refreshes(SharedProviderTrust trust, bool first, bool refreshed) {
+        var graph = CreateGraph(isPrivateProvider: true);
+        SharedProviderLocalTrust.Set(graph.Profile, graph.Import, graph.Source, trust);
+        Assert.Equal(first, new SharedProviderProfileMapper().Map(Materialize(graph)).IsPrivateProvider);
+        var next = CreateGraph(isPrivateProvider: false);
+        next.Profile.ExtraSettingsJson = graph.Profile.ExtraSettingsJson;
+        Assert.Equal(refreshed, new SharedProviderProfileMapper().Map(Materialize(next)).IsPrivateProvider);
+        Assert.Equal(trust, SharedProviderLocalTrust.Read(next.Profile, next.Import, next.Source));
+    }
+
+    [Fact]
+    public void Local_trust_is_invalid_when_the_source_identity_changes() {
+        var graph = CreateGraph();
+        SharedProviderLocalTrust.Set(graph.Profile, graph.Import, graph.Source, SharedProviderTrust.Private);
+        graph.Source.RemoteInstanceId = SharedProviderSourceInstanceId.New();
+        Assert.Null(SharedProviderLocalTrust.Read(graph.Profile, graph.Import, graph.Source));
+        Assert.False(Materialize(graph).IsAvailable);
+    }
+
     [Theory]
     [InlineData(null, 45)]
     [InlineData(5, 5)]
@@ -226,6 +251,15 @@ public sealed class SharedProviderRuntimeProfileMaterializerTests(Xunit.Abstract
         Assert.False(profile.SupportsTools);
         Assert.False(profile.SupportsStructuredOutput);
         Assert.False(profile.SupportsVision);
+        var runtime = new SharedProviderProfileMapper().Map(Materialize(graph));
+        Assert.True(Services.Allows(runtime, Op.AnalyzeImage, profile.DefaultModelId.Value));
+        var textOnly = profile.Models.Single(model => model.Id != profile.DefaultModelId).Id.Value;
+        Assert.False(Services.Allows(runtime, Op.AnalyzeImage, textOnly));
+        var features = new CanDoItAll.AgentFramework.Core.ProviderProfileService();
+        Assert.False(features.ResolveFeatureMatrix(runtime).SupportsVision);
+        Assert.True(features.ResolveFeatureMatrixForModel(runtime, profile.DefaultModelId.Value).SupportsVision);
+        Assert.False(features.ResolveFeatureMatrixForModel(runtime, textOnly).SupportsVision);
+        Assert.False(Services.Supports(runtime, Op.GenerateImage));
     }
 
     [Fact]

@@ -1,4 +1,6 @@
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.ProviderHistory;
+using System.Text.Json.Serialization;
 
 namespace CanDoItAll.AgentFramework.Core;
 
@@ -12,7 +14,10 @@ public sealed record AgentImageAnalysisRequest(
     string Model,
     string Prompt,
     IReadOnlyList<AgentImageAnalysisSource> Sources,
-    string ModelParameterConfigurationJson = "");
+    string ModelParameterConfigurationJson = "") {
+    [JsonIgnore] public HistoryInvocationContext History { get; init; } = HistoryInvocationContext.Create(currentTurn: new(Prompt, 0));
+    [JsonIgnore] public Func<CancellationToken, ValueTask>? RevalidateAsync { get; init; }
+}
 
 public sealed record AgentImageAnalysisResult(
     string Model,

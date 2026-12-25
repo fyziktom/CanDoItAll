@@ -103,17 +103,15 @@ internal static class AgentProviderEventsApi
             return validation;
         }
 
-        if (await providerSource.GetProviderAsync(
-                providerId,
-                context.RequestAborted) is null)
-        {
+        var profile = await providerSource.GetProviderAsync(providerId, context.RequestAborted);
+        if (profile is null) {
             return ApiEndpointResults.NotFound(
                 "The provider profile was not found.",
                 "providers.not-found");
         }
 
         var operationId = Guid.CreateVersion7();
-        var (approved, denied) = await PromptProtectionApi.AuthorizeProviderAsync(context, request.ToProviderRequest(), operationId);
+        var (approved, denied) = await PromptProtectionApi.AuthorizeProviderAsync(context, request.ToProviderRequest(), operationId, profile);
         if (denied is not null) {
             return denied;
         }

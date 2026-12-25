@@ -157,31 +157,31 @@ internal static class AgentsApi
     private static void MapProviderEndpoints(RouteGroupBuilder agents)
     {
         agents.MapPost("/providers/mutations/verify", VerifyAgentProviderMutationAsync)
-            .WithName("VerifyAgentProviderMutation")
+            .WithName("VerifyAgentProviderMutation").WithApiPermission(ApiAccessScopeNames.ManageProviders)
             .Produces<ProviderVerificationApiResponse>(StatusCodes.Status200OK)
             .Produces<ProviderMutationReceiptInvalidApiResponse>(StatusCodes.Status400BadRequest);
 
         agents.MapGet("/providers", ListAgentProvidersAsync)
-            .WithName("ListAgentProviders")
+            .WithName("ListAgentProviders").WithApiPermission(ApiAccessScopeNames.ManageProviders)
             .Produces<ProviderProfile[]>(StatusCodes.Status200OK)
             .ProducesApiErrors(
                 StatusCodes.Status401Unauthorized,
                 StatusCodes.Status403Forbidden);
 
         agents.MapGet("/providers/{providerId:guid}/editor", GetAgentProviderEditorAsync)
-            .WithName("GetAgentProviderEditor")
+            .WithName("GetAgentProviderEditor").WithApiPermission(ApiAccessScopeNames.ManageProviders)
             .Produces<ProviderProfileEditorModel>(StatusCodes.Status200OK)
             .ProducesApiErrors(StatusCodes.Status404NotFound, StatusCodes.Status503ServiceUnavailable);
 
         agents.MapPost("/providers", SaveAgentProviderAsync)
-            .WithName("SaveAgentProvider")
+            .WithName("SaveAgentProvider").WithApiPermission(ApiAccessScopeNames.ManageProviders)
             .Produces<Guid>(StatusCodes.Status200OK)
             .ProducesApiErrors(
                 StatusCodes.Status400BadRequest,
                 StatusCodes.Status409Conflict);
 
         agents.MapDelete("/providers/{providerId:guid}", DeleteAgentProviderAsync)
-            .WithName("DeleteAgentProvider")
+            .WithName("DeleteAgentProvider").WithApiPermission(ApiAccessScopeNames.ManageProviders)
             .Produces<ApiAck>(StatusCodes.Status200OK)
             .ProducesApiErrors(StatusCodes.Status409Conflict);
 
@@ -1381,7 +1381,12 @@ internal static class AgentsApi
     {
         try
         {
-            var (approved, denied) = await PromptProtectionApi.AuthorizeProviderAsync(context, request, Guid.CreateVersion7());
+            var profiles = context.RequestServices.GetRequiredService<IProviderRuntimeProfileSource>();
+            var profile = await profiles.GetProviderAsync(providerId, cancellationToken);
+            if (profile is null) {
+                return ApiEndpointResults.NotFound("The provider was not found.", ProviderApiResults.NotFoundCode);
+            }
+            var (approved, denied) = await PromptProtectionApi.AuthorizeProviderAsync(context, request, Guid.CreateVersion7(), profile);
             if (denied is not null) {
                 return denied;
             }

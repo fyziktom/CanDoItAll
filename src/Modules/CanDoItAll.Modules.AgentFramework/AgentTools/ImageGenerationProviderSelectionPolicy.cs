@@ -30,7 +30,7 @@ internal static class ImageGenerationProviderSelectionPolicy
     }
 
     private static bool IsEnabledImageProvider(ProviderProfile? provider)
-        => provider is { IsEnabled: true, Purpose: ProviderProfilePurpose.ImageGeneration };
+        => provider is not null && InferenceServices.Supports(provider, AgentProviderOperationKind.GenerateImage);
 
     private static bool IsKnownHealthy(ProviderProfile provider)
         => string.Equals(provider.HealthStatus, "Healthy", StringComparison.OrdinalIgnoreCase) ||

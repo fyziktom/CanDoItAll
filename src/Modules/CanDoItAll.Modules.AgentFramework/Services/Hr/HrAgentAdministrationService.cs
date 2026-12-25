@@ -70,7 +70,7 @@ public sealed class HrAgentAdministrationService(
 
         return new HrAgentCreationOptionsResult(
             providers
-                .Where(provider => provider.IsEnabled && provider.Purpose == ProviderProfilePurpose.Chat)
+                .Where(provider => InferenceServices.Supports(provider, AgentProviderOperationKind.CompleteChat))
                 .OrderBy(provider => provider.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(provider => new HrAgentProviderOption(
                     provider.Id,
@@ -382,7 +382,7 @@ public sealed class HrAgentAdministrationService(
             throw Rejected($"Provider '{provider.Name}' is disabled.");
         }
 
-        if (provider.Purpose != ProviderProfilePurpose.Chat)
+        if (!InferenceServices.Supports(provider, AgentProviderOperationKind.CompleteChat))
         {
             throw Rejected($"Provider '{provider.Name}' is not a chat provider.");
         }

@@ -10,6 +10,11 @@ public readonly record struct AgentEditorOrigin(Guid Value);
 
 public sealed record AgentDecisionToolOption(DecisionTarget Target, string Provider, string Endpoint, bool LocalOnly);
 
+public sealed record AgentVoiceServiceOption(AgentVoiceRoute Route, AgentProviderOperationKind Operation,
+    string Provider, bool IsPrivate, string Model, IReadOnlyList<string> Voices);
+
+public sealed record AgentVoiceDefaultLabels(string Microphone, string Files, string Speech);
+
 public sealed record AgentModelAdvisory(AgentEditorOrigin Origin, Guid Provider, string Model, bool Inherited,
     string? Notice, string? Candidate);
 
@@ -35,6 +40,8 @@ public sealed record AgentEditorCoreState(AgentEditorOrigin Origin, EditContext 
     public bool CanDelete { get; init; }
     public bool CanEditAssignedVoice { get; init; }
     public IReadOnlyList<string> SpeechVoices { get; init; } = [];
+    public IReadOnlyList<AgentVoiceServiceOption> VoiceServices { get; init; } = [];
+    public AgentVoiceDefaultLabels? VoiceDefaults { get; init; }
     public bool IdentityOnly { get; init; }
     public bool IsConfirmingDelete { get; init; }
     public bool IsConfirmingAutoApproval { get; init; }

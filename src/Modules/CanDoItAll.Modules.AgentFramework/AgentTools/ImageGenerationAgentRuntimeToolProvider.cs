@@ -328,7 +328,7 @@ public sealed class ImageGenerationAgentRuntimeToolProvider : IAgentRuntimeToolP
                     canChooseAnotherProvider);
             }
 
-            if (provider.Purpose != ProviderProfilePurpose.ImageGeneration)
+            if (!InferenceServices.Supports(provider, AgentProviderOperationKind.GenerateImage))
             {
                 throw new ImageGenerationToolException(
                     "ImageProviderNotImageGeneration",
@@ -471,7 +471,7 @@ public sealed class ImageGenerationAgentRuntimeToolProvider : IAgentRuntimeToolP
             string? requestedModel)
         {
             var model = string.IsNullOrWhiteSpace(requestedModel)
-                ? string.IsNullOrWhiteSpace(access.DefaultModel) ? provider.DefaultModel : access.DefaultModel
+                ? string.IsNullOrWhiteSpace(access.DefaultModel) ? InferenceServices.DefaultModel(provider, AgentProviderOperationKind.GenerateImage) : access.DefaultModel
                 : requestedModel.Trim();
             if (string.IsNullOrWhiteSpace(model))
             {

@@ -407,35 +407,16 @@ else {
                                     </FormSection>
                                     break;
                                 case AgentEditorSection.Voice:
-                                    <FormSection Title="Voice" Description="Allow this agent to participate in audio mode and optionally override the general text-to-speech voice.">
-                                        <Grid Gap="LayoutGap.Large" ColumnsMd="2" data-testid="agents-catalog-voice-access">
-                                            <div class="app-admin-subpanel">
-                                                <TextBlock TextStyle="TextStyle.EyebrowCaption" Class="mb-2">Voice access</TextBlock>
-                                                <Stack GapScale="LayoutGap.Small">
-                                                    @VoiceOption(sectionState)
-                                                </Stack>
-                                            </div>
-                                            <div class="app-admin-subpanel">
-                                                <FormField Text="Voice override">
-<SelectInput @bind-Value="sectionDraft.VoiceAccess.PreferredVoiceId"
-                                                             disabled="@(!sectionDraft.VoiceAccess.CanUseVoiceMode || sectionState.SpeechVoices.Count == 0 && string.IsNullOrEmpty(sectionDraft.VoiceAccess.PreferredVoiceId))"
-                                                             data-testid="agents-catalog-voice-override">
-                                                    <option value="">Use general voice</option>
-                                                    @if (sectionDraft.VoiceAccess.PreferredVoiceId is { Length: > 0 } savedVoice && !sectionState.SpeechVoices.Contains(savedVoice)) {
-                                                        <option value="@savedVoice">@savedVoice (unavailable)</option>
-                                                    }
-                                                    @foreach (var voiceId in sectionState.SpeechVoices) {
-                                                        <option value="@voiceId">@voiceId</option>
-                                                    }
-                                                </SelectInput>
-</FormField>
-                                                <p class="mt-2 text-sm leading-6 text-chrome-600">
-                                                    @(sectionState.SpeechVoices.Count == 0
-                                                        ? "Voice overrides are unavailable for the current workspace speech profile."
-                                                        : "This voice takes priority over the workspace default.")
-                                                </p>
-                                            </div>
-                                        </Grid>
+                                    <FormSection Title="Voice" Description="Choose a service for each task. Workspace settings follow changes to the general voice configuration.">
+                                        <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" data-testid="agents-catalog-voice-access">
+                                            @VoiceOption(sectionState)
+                                            <AgentVoiceRouteFields State="sectionState" Slot="AgentVoiceRouteFields.VoiceSlot.Microphone" />
+                                            <AgentVoiceRouteFields State="sectionState" Slot="AgentVoiceRouteFields.VoiceSlot.Files" />
+                                            <AgentVoiceRouteFields State="sectionState" Slot="AgentVoiceRouteFields.VoiceSlot.Speech" />
+                                            @if (sectionState.AreProvidersLoaded && sectionState.VoiceServices.Count == 0) {
+                                                <TextBlock TextStyle="TextStyle.Body2">Enable transcription or speech in Providers to choose a specific service for this agent.</TextBlock>
+                                            }
+                                        </Stack>
                                     </FormSection>
                                     break;
                             }

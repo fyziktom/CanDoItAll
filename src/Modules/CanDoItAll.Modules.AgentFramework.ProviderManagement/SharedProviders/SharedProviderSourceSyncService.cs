@@ -253,7 +253,7 @@ public sealed class SharedProviderSourceSyncService
             new SharedProviderSourceFailure(
                 ClassifyFailure(failure),
                 MapStatusCode(failure.Category),
-                failure.SanitizedMessage),
+                failure.SanitizedMessage) { RetryAfter = failure.RetryAfter },
             cancellationToken);
 
     private async Task<SharedProviderCatalogAccessToken> ResolveAccessTokenAsync(
@@ -337,6 +337,7 @@ public sealed class SharedProviderSourceSyncService
         SharedProviderSourceSnapshot source,
         SharedProviderSelectionStateSnapshot selection)
         => source.Status == SharedProviderSourceStatus.Available &&
+            source.LastStatusCode != (int)System.Net.HttpStatusCode.TooManyRequests &&
             selection.HasOnlyAuthoritativeAvailability;
 
     private static bool IsAuthoritativeAvailability(SharedProviderAvailabilityState availability)
@@ -370,6 +371,7 @@ public sealed class SharedProviderSourceSyncService
 
         return failure.Category switch
         {
+            SharedProviderFailureCategory.RateLimited => SharedProviderSourceFailureKind.RateLimited,
             SharedProviderFailureCategory.Unauthorized or
                 SharedProviderFailureCategory.InsufficientScope =>
                     SharedProviderSourceFailureKind.Authorization,

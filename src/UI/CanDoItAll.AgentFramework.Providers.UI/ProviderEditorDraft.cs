@@ -28,7 +28,26 @@ public sealed class ProviderEditorDraft {
     }
 
     public ProviderProfileEditorModel Model { get; }
+    public IReadOnlyList<string> DiscoveredModels { get; set; } = [];
     public string? DiscoverySummary { get; set; }
+    public bool HasExplicitServices {
+        get {
+            try {
+                return InferenceServices.Read(Model.ConfigurationJson) is not null;
+            } catch (JsonException) {
+                return false;
+            }
+        }
+    }
+    public string ServiceSummary {
+        get {
+            if (HasExplicitServices && InferenceServices.Read(Model.ConfigurationJson) is { } config) {
+                var models = config.Services.SelectMany(service => service.Models).Distinct(StringComparer.Ordinal).Count();
+                return $"{config.Services.Length} enabled services · {models} distinct models";
+            }
+            return Model.SuggestedModels.Count == 1 ? "1 suggested model" : $"{Model.SuggestedModels.Count} suggested models";
+        }
+    }
     public bool IsNativeDecisionCandidate(string name) =>
         Model.Kind == ProviderKind.Ollama && DetectedDecisionModels.Contains(name, StringComparer.Ordinal) ||
         Model.Kind == ProviderKind.OpenAi && name == OpenAiModelIds.Gpt6Luna;
@@ -78,6 +97,7 @@ public sealed class ProviderEditorDraft {
             return;
         }
         Model.Kind = kind;
+        DiscoveredModels = [];
         DetectedDecisionModels = [];
         DiscoverySummary = null;
         Model.BaseUrl = string.Empty;
@@ -151,6 +171,7 @@ public sealed class ProviderEditorDraft {
         validation.Clear();
         if (!string.IsNullOrWhiteSpace(Model.ConfigurationJson)) {
             try {
+                InferenceServices.Read(Model.ConfigurationJson);
                 using var document = JsonDocument.Parse(Model.ConfigurationJson);
                 if (document.RootElement.ValueKind != JsonValueKind.Object) {
                     validation.Add(new FieldIdentifier(Model, nameof(Model.ConfigurationJson)), "Configuration must be a JSON object.");

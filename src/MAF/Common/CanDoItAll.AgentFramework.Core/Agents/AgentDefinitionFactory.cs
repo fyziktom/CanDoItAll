@@ -12,7 +12,8 @@ internal static class AgentDefinitionFactory
         DateTimeOffset now,
         IProviderProfileService providerProfileService,
         string operationLabel,
-        ProviderProfile? decisionProvider = null)
+        ProviderProfile? decisionProvider = null,
+        IReadOnlyDictionary<Guid, ProviderProfile>? voiceProviders = null)
     {
         var normalizedTemplateKey = WorkspaceCatalogIdentityNormalizer.NormalizeTemplateKey(
             model.TemplateKey,
@@ -27,7 +28,24 @@ internal static class AgentDefinitionFactory
         configurationJson = AgentProcessAccessMetadata.Write(configurationJson, model.ProcessAccess);
         configurationJson = AgentWorkspaceToolAccessMetadata.Write(configurationJson, model.WorkspaceToolAccess);
         configurationJson = AgentImageGenerationAccessMetadata.Write(configurationJson, model.ImageGenerationAccess);
-        configurationJson = AgentVoiceAccessMetadata.Write(configurationJson, model.VoiceAccess);
+        var voiceAccess = AgentVoiceAccessMetadata.Normalize(model.VoiceAccess);
+        var previousVoice = existingAgent is null
+            ? new AgentVoiceAccessSettings()
+            : AgentVoiceAccessMetadata.Read(AgentDecisionDataPolicyMetadata.ProjectOrdinaryConfiguration(existingAgent.ConfigurationJson));
+        voiceAccess.Routing ??= previousVoice.Routing;
+        if (voiceAccess.Routing is { } routing &&
+            (routing != previousVoice.Routing || voiceAccess.CanUseVoiceMode && !previousVoice.CanUseVoiceMode)) {
+            foreach (var (route, operation) in routing.Selections()) {
+                var profile = voiceProviders is null
+                    ? catalog.Providers.FirstOrDefault(item => item.Id == route.ProviderProfileId)
+                    : voiceProviders.GetValueOrDefault(route.ProviderProfileId!.Value);
+                if (profile is null) {
+                    throw new InvalidOperationException("A selected voice provider is unavailable. Review the Voice tab.");
+                }
+                route.ResolveModel(profile, operation);
+            }
+        }
+        configurationJson = AgentVoiceAccessMetadata.Write(configurationJson, voiceAccess);
         configurationJson = AgentMemoryAccessMetadata.Write(configurationJson, model.MemoryAccess);
 
         var normalizedProviders = catalog.Providers

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Text;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.Modules.Prompts;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
@@ -14,10 +15,15 @@ internal static class DecisionHttpExecution {
     private const string KeyHeader = "Idempotency-Key";
     private static readonly TimeSpan MaximumPending = TimeSpan.FromMinutes(35);
 
-    internal static async Task<IResult> DecideAsync(DecisionApiRequest request, HttpContext context,
+    internal static Task<IResult> DecideAsync(DecisionApiRequest request, HttpContext context,
         [Description("Optional nonempty UUID in hyphenated D format for a single decision intent. Reuse with the same credential returns HTTP 409 without another inference or response replay. Omit for independent calls.")]
         [FromHeader(Name = KeyHeader)] string? idempotencyKey, WebCurrentPrincipalResolver principals,
-        IDecisionInvocationPort port, CancellationToken token) {
+        IDecisionInvocationPort port, CancellationToken token) =>
+        ExecuteRequestAsync(request, context, idempotencyKey, principals, port, token);
+
+    internal static async Task<IResult> ExecuteRequestAsync(DecisionApiRequest request, HttpContext context,
+        string? idempotencyKey, WebCurrentPrincipalResolver principals, IDecisionInvocationPort port,
+        CancellationToken token, SharedDecisionApi.Admission? shared = null) {
         context.Response.Headers.CacheControl = "no-store";
         if (request.Target is null || request.Target.ProviderProfileId == Guid.Empty || !Enum.IsDefined(request.Target.Protocol) ||
             !DecisionModelPolicy.ValidModel(request.Target.Model) ||
@@ -27,26 +33,47 @@ internal static class DecisionHttpExecution {
         }
         try {
             DecisionQuestionPolicy.Validate(request.Questions);
-            var principal = await principals.ResolveAsync(token);
+            var principal = shared is null ? await principals.ResolveAsync(token) : await principals.ResolveHttpAsync(token);
+            var profiles = context.RequestServices.GetRequiredService<IProviderRuntimeProfileSource>();
+            var initial = shared is null ? await profiles.GetProviderAsync(request.Target.ProviderProfileId, token) : null;
+            var runtime = Key(initial);
+            var direct = initial is not null && (initial.IsSourceManaged || InferenceServices.Read(initial.ConfigurationJson) is not null);
+            static ProviderRuntimeKey? Key(ProviderProfile? profile) => profile is null ? null :
+                ProviderRuntimeDescriptor.FromProfile(profile, secretReferenceIdentity: profile.ApiKeyEnvironmentVariable).Key;
+
             async ValueTask RevalidateAsync(CancellationToken cancellation) {
-                var current = await principals.ResolveAsync(cancellation);
+                var current = shared is null ? await principals.ResolveAsync(cancellation) : await principals.ResolveHttpAsync(cancellation);
                 if (current.Stamp != principal.Stamp) {
                     throw new UnauthorizedAccessException();
                 }
-                await principals.RequireScopeAsync(current, ApiAuthorizationPolicies.ExecuteLlmChats, ApiAccessScopeNames.ExecuteLlmChats, cancellation);
+                if (shared is null) {
+                    await principals.RequireScopeAsync(current, ApiAuthorizationPolicies.ExecuteLlmChats, ApiAccessScopeNames.ExecuteLlmChats, cancellation);
+                    if (direct) {
+                        await principals.RequireScopeAsync(current, ApiAccessScopeNames.InvokeProviders, ApiAccessScopeNames.InvokeProviders, cancellation);
+                    }
+                    var profile = await profiles.GetProviderAsync(request.Target.ProviderProfileId, cancellation);
+                    if (Key(profile) != runtime) {
+                        throw new UnauthorizedAccessException();
+                    }
+                } else {
+                    await shared.Revalidate(cancellation);
+                }
             }
             await RevalidateAsync(token);
-            if (!context.Request.Headers.TryGetValue(KeyHeader, out var keys)) {
+            var key = shared?.RequestId ?? Guid.Empty;
+            if (shared is null && !context.Request.Headers.ContainsKey(KeyHeader)) {
                 return await ExecuteAsync(Guid.CreateVersion7(), null);
             }
-            if (keys.Count != 1 || !Guid.TryParseExact(idempotencyKey, "D", out var key) || key == Guid.Empty) {
+            if (shared is null && (context.Request.Headers[KeyHeader].Count != 1 || !Guid.TryParseExact(idempotencyKey, "D", out key)) ||
+                key == Guid.Empty) {
                 return ApiEndpointResults.BadRequest("Supply one nonempty operation UUID.", "decisions.invalid-key");
             }
             if (principal.Credential is not { } credential) {
                 return ApiEndpointResults.Forbidden("A registered credential is required.", "decisions.denied");
             }
             var admissions = context.RequestServices.GetRequiredService<InferenceAdmissions>();
-            var identity = new { Key = key, Owner = credential.Id, principal.Stamp, Channel = PromptChannel.Decision, request };
+            var identity = new { Key = key, Owner = credential.Id, principal.Stamp,
+                Channel = shared is null ? PromptChannel.Decision : PromptChannel.ProviderRelay, request };
             var (admission, acquired) = await admissions.ClaimAsync(key, credential.Id, PromptChannel.Decision,
                 InferenceFingerprint.Protect(context, identity), token);
             if (!acquired) {
@@ -65,6 +92,23 @@ internal static class DecisionHttpExecution {
                 }
                 var caller = ProviderHistoryRequestContext.Caller(context);
                 var firewall = context.RequestServices.GetRequiredService<IPromptFirewall>();
+                PromptAuthorization? relay = null;
+                if (shared is not null) {
+                    var text = DecisionInput(request);
+                    if (text.Length > PromptInput.MaximumCharacters) {
+                        completion?.Record(InferenceAdmissionStatus.Denied, 0);
+                        return Results.BadRequest();
+                    }
+                    relay = await firewall.AuthorizeAsync(PromptChannel.ProviderRelay, () => new(PromptChannel.ProviderRelay, text) {
+                        OperationId = operationId, RevalidateAsync = RevalidateAsync, Credential = caller.ToPromptCredential()
+                    }, token);
+                    if (!relay.Value.Inspection.Allowed) {
+                        var denied = relay.Value.Inspection;
+                        completion?.Record(InferenceAdmissionStatus.Denied, relay.Value.Revision);
+                        return Failure(denied.StatusCode, denied.Code, denied.Message);
+                    }
+                    await relay.Value.RequireCurrentAsync(token);
+                }
                 var authorization = await firewall.AuthorizeAsync(PromptChannel.Decision, () => new(PromptChannel.Decision, DecisionInput(request)) {
                     OperationId = operationId, RevalidateAsync = RevalidateAsync, Credential = caller.ToPromptCredential()
                 }, token);
@@ -75,14 +119,17 @@ internal static class DecisionHttpExecution {
                 }
                 async ValueTask VerifyDispatchAsync(CancellationToken ct) {
                     await RevalidateAsync(ct);
+                    if (relay is { } permission) {
+                        await permission.RequireCurrentAsync(ct);
+                    }
                     await authorization.RequireCurrentAsync(ct);
                 }
                 var call = new DecisionRequest(operationId, request.Target, request.Input, request.Questions, request.Instructions) {
-                    RequireLocal = !request.AllowExternal, Caller = caller,
+                    RequireLocal = !request.AllowExternal, Caller = caller, ExpectedBinding = shared?.Binding,
                     RevalidateAsync = VerifyDispatchAsync, ConfirmPolicyAsync = VerifyDispatchAsync
                 };
                 try {
-                    var result = await InvokeAuthorizedAsync(context, port, authorization, call, token);
+                    var result = await InvokeAuthorizedAsync(context, port, authorization, call, token, shared, relay);
                     completion?.Record(result is GuardedDecisionResponse
                         ? InferenceAdmissionStatus.Completed : InferenceAdmissionStatus.Denied, authorization.Revision);
                     return result;

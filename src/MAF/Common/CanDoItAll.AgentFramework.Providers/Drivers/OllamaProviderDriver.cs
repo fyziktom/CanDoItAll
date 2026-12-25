@@ -138,6 +138,7 @@ public sealed class OllamaProviderDriver(
         CancellationToken cancellationToken = default)
     {
         request.SharedLease?.Preparing();
+        request.EnsureOperationAllowed();
         var payload = BuildChatPayload(request, stream: false);
 
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "api/chat")) {
@@ -230,6 +231,7 @@ public sealed class OllamaProviderDriver(
     {
         ArgumentNullException.ThrowIfNull(request);
         request.SharedLease?.Preparing();
+        request.EnsureOperationAllowed();
         var payload = BuildChatPayload(request, stream: true);
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, BuildEndpoint(request.Provider, "api/chat"))
         {

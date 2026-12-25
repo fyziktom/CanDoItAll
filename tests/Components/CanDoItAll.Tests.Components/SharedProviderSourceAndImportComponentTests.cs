@@ -11,6 +11,39 @@ namespace CanDoItAll.Tests.Components.AgentFramework;
 public sealed class SharedProviderSourceAndImportComponentTests
 {
     [Fact]
+    public async Task Verified_source_only_approves_the_media_service_selected_by_the_operator() {
+        var source = new SharedProviderSourceSnapshot(Guid.NewGuid(), "Office", new Uri("https://media.example.test/"),
+            Guid.NewGuid(), true, SharedProviderSourceNetworkPolicy.AllowPrivateNetwork, SharedProviderSourceStatus.Available,
+            SharedProviderSourceInstanceId.New(), null, DateTimeOffset.UtcNow, 200, "Verified", Guid.NewGuid());
+        var id = new SharedProviderPublicationId(Guid.NewGuid());
+        var speech = SharedProviderRoutingModelIdCodec.Create(id, "piper").Value;
+        var text = SharedProviderRoutingModelIdCodec.Create(id, "whisper").Value;
+        var published = new SharedMediaPublication(id.Value, new string('a', 64), "Team speech", true,
+            [new(SharedMediaOperation.TranscribeSpeech, [text], text, []),
+                new(SharedMediaOperation.SynthesizeSpeech, [speech], speech, ["jirka"])],
+            new() { [text] = "Whisper", [speech] = "Piper" });
+        var service = new RecordingSharedProviderManagementService(
+            SharedProviderPublicationPanelTests.CreateLocalState(Guid.NewGuid(), isPublished: false, isEligible: true),
+            [new SharedProviderSourceManagementSnapshot(source, [])]) {
+            MediaPreview = new(source.ConcurrencyToken, new(2, source.RemoteInstanceId!.Value.Value, [published]), [])
+        };
+        await using var harness = await ComponentTestHarness.CreateAsync(
+            services => services.AddSingleton<ISharedProviderManagementService>(service));
+        var cut = harness.Context.Render<SharedProviderSourcesDialog>();
+        await cut.WaitForElement("[data-testid='shared-provider-source-media']").ClickAsync();
+        var choices = cut.FindAll("[data-testid='shared-media-service']");
+        Assert.Equal(2, choices.Count);
+        Assert.Contains("Whisper", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("jirka", cut.Markup, StringComparison.Ordinal);
+        Assert.Null(service.MediaApproval);
+        choices[0].Change(true);
+        await cut.Find("[data-testid='shared-media-apply']").ClickAsync();
+        var selection = Assert.IsType<SharedMediaApproval>(service.MediaApproval);
+        Assert.Equal(text, selection.DefaultModel);
+        Assert.Equal(SharedMediaOperation.TranscribeSpeech, Assert.Single(selection.Enabled).Operation);
+    }
+
+    [Fact]
     public async Task Provider_empty_instance_can_add_a_shared_provider_source()
     {
         var service = new RecordingSharedProviderManagementService(

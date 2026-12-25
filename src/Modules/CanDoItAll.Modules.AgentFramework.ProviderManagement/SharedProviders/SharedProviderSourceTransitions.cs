@@ -161,6 +161,16 @@ public static class SharedProviderSourceTransitions
         return SharedProviderCatalogIdentityAcceptance.Accepted;
     }
 
+    public static void RecordRateLimit(SharedProviderSource source, TimeSpan? retryAfter, DateTimeOffset timestampUtc) {
+        Validate(source);
+        SharedProviderStateGuard.TransitionTimestamp(timestampUtc, source.UpdatedAtUtc, nameof(timestampUtc));
+        source.LastStatusCode = (int)System.Net.HttpStatusCode.TooManyRequests;
+        source.LastStatusMessage = retryAfter is { } delay
+            ? FormattableString.Invariant($"Catalog requests limited. Retry after {timestampUtc + delay:u}.")
+            : "Catalog requests limited. Retry later.";
+        source.UpdatedAtUtc = timestampUtc;
+    }
+
     public static void ApplyFailure(
         SharedProviderSource source,
         SharedProviderSourceStatus status,

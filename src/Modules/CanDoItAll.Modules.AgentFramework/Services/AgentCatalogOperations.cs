@@ -26,7 +26,8 @@ public interface IAgentCatalogOperations {
 public sealed class AgentCatalogOperations(
     IAgentFrameworkWorkspaceService workspace,
     IProviderRuntimeAdministrationService providers,
-    IAgentFrameworkOrganizationCatalogRepairService repair) : IAgentCatalogOperations {
+    IAgentFrameworkOrganizationCatalogRepairService repair,
+    IInferenceCatalog? availability = null) : IAgentCatalogOperations {
     public async Task<AgentTeamDefinition> ReadTeamAsync(Guid teamId, CancellationToken cancellationToken = default)
         => (await workspace.ListAgentTeamsAsync(cancellationToken)).Single(team => team.Id == teamId);
 
@@ -45,7 +46,16 @@ public sealed class AgentCatalogOperations(
             ? workspace.ListAgentTeamsAsync(cancellationToken)
             : Task.FromResult(request.Teams);
         await Task.WhenAll(agentsTask, providersTask, teamsTask);
-        return new((await agentsTask).ToArray(), (await teamsTask).ToArray(),
+        var agents = await agentsTask;
+        var teams = await teamsTask;
+        if (availability is { Filtering: true }) {
+            var selection = await availability.ReadAsync(cancellationToken);
+            agents = agents.Where(agent => !agent.IsTemplate && agent.Status == AgentLifecycleStatus.Active &&
+                selection.Includes(agent.ProviderProfileId, AgentProviderOperationKind.CompleteChat, agent.Model)).ToArray();
+            var visible = agents.Select(agent => agent.Id).ToHashSet();
+            teams = teams.Where(team => team.AgentIds.Count != 0 && team.AgentIds.All(visible.Contains)).ToArray();
+        }
+        return new(agents.ToArray(), teams.ToArray(),
             (await providersTask).ToDictionary(provider => provider.Id, provider => provider.IsPrivateProvider));
     }
 

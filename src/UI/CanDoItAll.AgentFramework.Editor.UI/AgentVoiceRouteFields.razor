@@ -1,0 +1,136 @@
+@{
+    var position = Position;
+    var choices = Voices;
+}
+<FormField Text="@Label">
+    <SelectInput TValue="int" Value="@position" ValueChanged="Choose" ValueExpression="@(() => position)"
+                 disabled="@Disabled" data-testid="@TestId">
+        <option value="0">Workspace · @(Inherited ?? "Settings unavailable")</option>
+        <option value="1">Off for this agent</option>
+        @if (position < 0) {
+            <option value="-1" disabled>Unavailable · @Current?.Model</option>
+        }
+        @for (var index = 0; index < options.Length; index++) {
+            var item = options[index];
+            <option value="@(index + 2)">@item.Provider · @(item.IsPrivate ? "Private" : "External") · @(item.Route.DriverKind == AgentVoiceDriverKind.OpenAiRealtime ? "Realtime" : "HTTP") · @item.Model@(item.Route.Model.Length == 0 ? " (default)" : "")</option>
+        }
+    </SelectInput>
+</FormField>
+@if (position < 0) {
+    <Alert AlertStyle="AlertStyle.Warning">The saved service is unavailable. Choose a different service or turn this option off.</Alert>
+}
+@if (Slot != VoiceSlot.Speech && Current is { IsEnabled: true } route) {
+    <FormField Text="Language code (optional)">
+        <TextInput Value="@route.Language" ValueChanged="value => Current = route with { Language = value?.Trim() ?? string.Empty }"
+                   ValueExpression="@(() => route.Language)" disabled="@Disabled" maxlength="32"
+                   placeholder="Automatic, or enter a code such as cs" data-testid="@($"{TestId}-language")" />
+    </FormField>
+}
+@if (Slot == VoiceSlot.Speech && Current is not { IsEnabled: false }) {
+    <FormField Text="Voice">
+        <SelectInput @bind-Value="Speaker" disabled="@(Disabled || choices.Count == 0 && Speaker.Length == 0)"
+                     data-testid="agents-catalog-voice-override">
+            <option value="">@(Current is null ? "Use workspace voice" : choices.Count == 0 ? "Provider voice" : "Choose a voice")</option>
+            @if (Speaker.Length > 0 && !choices.Contains(Speaker, StringComparer.Ordinal)) {
+                <option value="@Speaker">@Speaker (unavailable)</option>
+            }
+            @foreach (var id in choices) {
+                <option value="@id">@id</option>
+            }
+        </SelectInput>
+    </FormField>
+}
+
+@code {
+    public enum VoiceSlot { Microphone, Files, Speech }
+
+    [Parameter, EditorRequired]
+    public AgentEditorCoreState State { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public VoiceSlot Slot { get; set; }
+
+    private AgentVoiceServiceOption[] options = [];
+    private AgentVoiceAccessSettings Access => State.Draft.VoiceAccess;
+    private bool Disabled => !Access.CanUseVoiceMode || State.IsMutationBlocked;
+    private string? Inherited => Slot switch {
+        VoiceSlot.Microphone => State.VoiceDefaults?.Microphone,
+        VoiceSlot.Files => State.VoiceDefaults?.Files,
+        _ => State.VoiceDefaults?.Speech
+    };
+    private string TestId => $"agents-catalog-voice-{Slot.ToString().ToLowerInvariant()}";
+    private string Label => Slot switch {
+        VoiceSlot.Microphone => "Microphone",
+        VoiceSlot.Files => "Recording uploads (HTTP)",
+        _ => "Read replies aloud"
+    };
+
+    protected override void OnParametersSet() {
+        options = State.VoiceServices.Where(option => Slot switch {
+            VoiceSlot.Files => option.Operation == AgentProviderOperationKind.TranscribeSpeech,
+            VoiceSlot.Microphone => option.Operation is AgentProviderOperationKind.TranscribeSpeech or AgentProviderOperationKind.TranscribeRealtimeSpeech,
+            _ => option.Operation is AgentProviderOperationKind.SynthesizeSpeech or AgentProviderOperationKind.SynthesizeRealtimeSpeech
+        }).ToArray();
+    }
+
+    private AgentVoiceRoute? Current {
+        get => Slot switch {
+            VoiceSlot.Microphone => Access.Routing?.Microphone,
+            VoiceSlot.Files => Access.Routing?.Files,
+            _ => Access.Routing?.Speech
+        };
+        set {
+            var routing = Access.Routing ?? new AgentVoiceRouting();
+            Access.Routing = Slot switch {
+                VoiceSlot.Microphone => routing with { Microphone = value },
+                VoiceSlot.Files => routing with { Files = value },
+                _ => routing with { Speech = value }
+            };
+        }
+    }
+
+    private int Position {
+        get {
+            if (Current is not { } saved) {
+                return 0;
+            }
+            if (!saved.IsEnabled) {
+                return 1;
+            }
+            var index = Array.FindIndex(options, item => item.Route.ProviderProfileId == saved.ProviderProfileId &&
+                item.Route.DriverKind == saved.DriverKind && item.Route.Model == saved.Model);
+            return index < 0 ? -1 : index + 2;
+        }
+    }
+
+    private IReadOnlyList<string> Voices => Position switch {
+        0 => State.SpeechVoices,
+        >= 2 => options[Position - 2].Voices,
+        _ => []
+    };
+
+    private string Speaker {
+        get => Current?.VoiceId ?? Access.PreferredVoiceId;
+        set {
+            if (Current is { } route) {
+                Current = route with { VoiceId = value };
+            } else {
+                Access.PreferredVoiceId = value;
+            }
+        }
+    }
+
+    private void Choose(int index) {
+        if (Disabled || index < 0 || index > options.Length + 1) {
+            return;
+        }
+        Current = index switch {
+            0 => null,
+            1 => new AgentVoiceRoute(),
+            _ => options[index - 2].Route
+        };
+        if (Slot == VoiceSlot.Speech) {
+            Access.PreferredVoiceId = string.Empty;
+        }
+    }
+}

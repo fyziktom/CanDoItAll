@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261223223833_PreserveInferenceAdmissionsAndReceipts";
+        public override string LastMigrationId => "20261225040624_UnifiedProviderServices";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -2529,6 +2529,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("V2ConfigurationJson")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasAlternateKey("PublicId");
@@ -2613,6 +2616,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("V2ConfigurationJson")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
