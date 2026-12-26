@@ -53,6 +53,13 @@ public sealed class BusinessBootstrapOwnerIntegrationTests {
                 (await providers.Set<ProviderProfile>().Select(item => item.Id).ToListAsync()).Order());
             Assert.All(await providers.Set<ProviderProfile>().Where(item => item.ApiKeySecretId != null).ToListAsync(),
                 item => Assert.Equal(SecretId, item.ApiKeySecretId));
+            var starter = await providers.Set<ProviderProfile>().SingleAsync(item => item.Id == OpenAiId);
+            var services = InferenceServices.Read(starter.ExtraSettingsJson)!.Services;
+            Assert.Contains(services, item => item.Operation == AgentProviderOperationKind.GenerateImage);
+            Assert.Contains(services, item => item.Operation == AgentProviderOperationKind.TranscribeSpeech);
+            Assert.Contains(services, item => item.Operation == AgentProviderOperationKind.TranscribeRealtimeSpeech);
+            Assert.Contains(services, item => item.Operation == AgentProviderOperationKind.SynthesizeRealtimeSpeech && item.Voices is null);
+            Assert.Equal(DecisionProtocol.OpenAI, Assert.Single(DecisionModelPolicy.Read(starter.ExtraSettingsJson)).Protocol);
         }
         await using (var workspace = Workspace(targetProfile)) {
             Assert.Equal(OpenAiId, (await workspace.Set<WorkspaceSettings>().SingleAsync()).DefaultProviderProfileId);

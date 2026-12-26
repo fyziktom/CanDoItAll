@@ -34,7 +34,7 @@ public sealed class LocalSimpleChatBrowserAccessTests {
         };
         await SharedProviderMetadataUiChecks.OpenProviderAsync(page, url, providerName);
         var defaultModel = await page.GetByTestId("providers-model-input").InputValueAsync();
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(page);
         var models = (await page.GetByTestId("providers-suggested-models").InputValueAsync())
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Append(defaultModel).Distinct(StringComparer.Ordinal).ToArray();

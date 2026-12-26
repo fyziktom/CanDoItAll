@@ -52,14 +52,18 @@ public sealed class EditingUiAccessTests {
     }
 
     [Theory]
-    [InlineData(LlmChatConversationAccessKind.Execute, false)]
-    [InlineData(LlmChatConversationAccessKind.Execute, true)]
-    [InlineData(LlmChatConversationAccessKind.Metadata, false)]
-    [InlineData(LlmChatConversationAccessKind.Metadata, true)]
-    [InlineData(LlmChatConversationAccessKind.Recovery, false)]
-    [InlineData(LlmChatConversationAccessKind.Recovery, true)]
+    [InlineData(LlmChatConversationAccessKind.Execute, false, null, null)]
+    [InlineData(LlmChatConversationAccessKind.Execute, true, ApiAccessScopeNames.ExecuteLlmChats, null)]
+    [InlineData(LlmChatConversationAccessKind.Metadata, false, null, null)]
+    [InlineData(LlmChatConversationAccessKind.Metadata, true, ApiAccessScopeNames.ManageLlmChats, null)]
+    [InlineData(LlmChatConversationAccessKind.Recovery, false, null, null)]
+    [InlineData(LlmChatConversationAccessKind.Recovery, true, ApiAccessScopeNames.ManageLlmChats, null)]
+    [InlineData(LlmChatConversationAccessKind.Microphone, false, null, null)]
+    [InlineData(LlmChatConversationAccessKind.Microphone, false, ApiAccessScopeNames.ExecuteLlmChats, null)]
+    [InlineData(LlmChatConversationAccessKind.Microphone, false, ApiAccessScopeNames.InvokeProviders, null)]
+    [InlineData(LlmChatConversationAccessKind.Microphone, true, ApiAccessScopeNames.ExecuteLlmChats, ApiAccessScopeNames.InvokeProviders)]
     public async Task Original_conversation_opening_keeps_execute_and_manage_independent_and_rejects_actor_substitution(
-        LlmChatConversationAccessKind kind, bool canWrite) {
+        LlmChatConversationAccessKind kind, bool canWrite, string? firstScope, string? secondScope) {
         await using var host = await ApiTestHost.CreateAsync(true, useInMemoryDatabase: true);
         using var scope = host.App.Services.CreateScope();
         var services = scope.ServiceProvider;
@@ -70,9 +74,8 @@ public sealed class EditingUiAccessTests {
             new Claim("exp", DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)),
             new Claim("scope", ApiAccessScopeNames.ReadLlmChats)
         ], "Bearer");
-        if (canWrite) {
-            identity.AddClaim(new("scope", kind == LlmChatConversationAccessKind.Execute
-                ? ApiAccessScopeNames.ExecuteLlmChats : ApiAccessScopeNames.ManageLlmChats));
+        foreach (var grantedScope in new[] { firstScope, secondScope }.OfType<string>()) {
+            identity.AddClaim(new("scope", grantedScope));
         }
         source.Set(new(identity));
         using var access = Create(services, source);

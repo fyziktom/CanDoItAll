@@ -164,13 +164,16 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         Assert.Throws<ObjectDisposedException>(() => voice.Token.WaitHandle);
     }
 
-    public enum RecordingOutcome { Completed, AudioOff, Revoked }
+    public enum RecordingOutcome { Completed, AudioOff, Revoked, Cancelled, Disconnected, Minimized }
 
     [Theory]
     [InlineData(RecordingOutcome.Completed)]
     [InlineData(RecordingOutcome.AudioOff)]
     [InlineData(RecordingOutcome.Revoked)]
-    public async Task Live_voice_releases_the_stream_and_discards_a_late_transcript_on_audio_off_or_revocation(RecordingOutcome outcome) {
+    [InlineData(RecordingOutcome.Cancelled)]
+    [InlineData(RecordingOutcome.Disconnected)]
+    [InlineData(RecordingOutcome.Minimized)]
+    public async Task Live_voice_previews_separately_and_only_commits_the_authorized_final_transcript(RecordingOutcome outcome) {
         var harness = CreateHarness();
         var agent = harness.Agent with { ConfigurationJson = AgentVoiceAccessMetadata.Write(harness.Agent.ConfigurationJson,
             new AgentVoiceAccessSettings { CanUseVoiceMode = true }) };
@@ -195,9 +198,42 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         Assert.Equal(voice.Microphone.Key.ProviderProfileId, live.Settings?.LiveSpeechToText.ProviderProfileId);
         var sink = Assert.IsType<DotNetObjectReference<BrowserVoiceCapture.LiveAudioSource>>(start.Arguments[1]);
         Assert.True(sink.Value.Append(0, [1, 2]));
+        Assert.True(Chat().IsSendBlocked);
+        Assert.True(Chat().CancelRecordingRequested.HasDelegate);
+        Assert.NotNull(Chat().LiveMonitorId);
+        Assert.Contains("Stop to add to draft", Chat().VoiceStatusText);
+        await cut.InvokeAsync(() => live.Partial!("partial"));
+        cut.WaitForAssertion(() => Assert.Equal("partial", Chat().LiveTranscript));
+        Assert.Equal("keep", Chat().DraftPrompt);
+        if (outcome is RecordingOutcome.Cancelled or RecordingOutcome.Disconnected or RecordingOutcome.Minimized) {
+            if (outcome == RecordingOutcome.Cancelled) {
+                await cut.InvokeAsync(() => Chat().CancelRecordingRequested.InvokeAsync());
+            } else if (outcome == RecordingOutcome.Disconnected) {
+                await cut.InvokeAsync(() => sink.Value.Abort(BrowserVoiceCapture.Interruption.Device));
+                cut.WaitForAssertion(() => Assert.Contains("Mic disconnected", Chat().VoiceStatusText));
+            } else {
+                var window = cut.FindComponents<CanvasFloatingWindow>().Single(w => w.Instance.WindowId == "context-chat").Instance;
+                await cut.InvokeAsync(() => window.StateChanged.InvokeAsync(new() { IsVisible = true, IsMinimized = true }));
+                await cut.InvokeAsync(() => window.StateChanged.InvokeAsync(new() { IsVisible = true }));
+            }
+            Assert.True(live.Token.IsCancellationRequested);
+            Assert.Contains(context.JSInterop.Invocations["CanDoItAll.agentFramework.voice.disposeOwner"],
+                invocation => Equals(invocation.Arguments[0], start.Arguments[0]));
+            await cut.InvokeAsync(() => live.Partial!("late partial"));
+            Assert.False(Chat().IsVoiceRecording);
+            Assert.False(Chat().CancelRecordingRequested.HasDelegate);
+            Assert.Null(Chat().LiveMonitorId);
+            Assert.Empty(Chat().LiveTranscript);
+            Assert.Equal("keep", Chat().DraftPrompt);
+            Assert.Null(harness.Workspace.LastRequest);
+            return;
+        }
         var stopping = cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
         try {
             await live.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await cut.InvokeAsync(() => live.Partial!("late partial"));
+            Assert.Empty(Chat().LiveTranscript);
+            Assert.Null(Chat().LiveMonitorId);
             if (outcome == RecordingOutcome.Revoked) {
                 harness.Workspace.Agents = [agent with { ConfigurationJson = AgentVoiceAccessMetadata.Write(agent.ConfigurationJson,
                     new AgentVoiceAccessSettings { CanUseVoiceMode = false }) }];
@@ -225,6 +261,7 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         public TaskCompletionSource<AgentVoiceTranscriptionResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public CancellationToken Token { get; private set; }
         public Func<CancellationToken, ValueTask>? Verify { get; private set; }
+        public Action<string>? Partial { get; private set; }
         public ProviderRuntimeKey? ProviderKey { get; private set; }
         public AgentVoiceSettings? Settings { get; private set; }
 
@@ -233,6 +270,7 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
             CancellationToken token, ProviderRuntimeKey? previewKey = null, Action<string>? partial = null) {
             Token = token;
             Verify = verify;
+            Partial = partial;
             ProviderKey = previewKey;
             Settings = previewSettings;
             await verify(token);

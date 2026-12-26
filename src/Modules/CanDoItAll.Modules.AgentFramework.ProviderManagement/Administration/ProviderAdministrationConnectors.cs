@@ -442,7 +442,7 @@ internal sealed class VoiceHttpProviderAdministrationConnector : IProviderAdmini
             new(VoiceHttpConfiguration.PropertyName, "Voice settings", ConnectorConfigFieldType.Json, true, "Configure authentication, transcription, speech and voices in Providers.")
         ]),
         [new("apiKey", "Bearer token", false, "Required only for Bearer authentication.")],
-        new("Voice", "Test transcription and speech independently in Agents → Voice."),
+        new("Voice", "Test transcription and speech independently in Agents → Voice defaults."),
         new("voice", false, false, "Available for voice operations only."),
         null);
 }

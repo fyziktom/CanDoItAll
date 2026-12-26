@@ -1,21 +1,29 @@
 @using Op = CanDoItAll.AgentFramework.Models.AgentProviderOperationKind
 @using System.Text.Json
 
-<FormSection Title="Inference services" Description="Choose the models this connection can use for each operation. A listing alone does not confirm compatibility.">
-    @if (invalid) {
-        <TextBlock TextStyle="TextStyle.Muted">Check the service configuration in Advanced settings. The current text is retained.</TextBlock>
-    } else if (configuration is null) {
-        <TextBlock TextStyle="TextStyle.Muted">This profile uses its original purpose and workspace voice settings. Switching to explicit services limits access to the operations you enable. Check existing agents before saving.</TextBlock>
-        <Button Text="Choose services" Tone="ButtonTone.Primary" Click="@Start" data-testid="provider-services-start" />
-    } else {
-        <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+@if (invalid) {
+    <Alert AlertStyle="AlertStyle.Warning">Check the service configuration on the Advanced tab. The current text is retained.</Alert>
+} else if (configuration is null) {
+    <FormSection Title="Choose services for this provider" Description="This profile uses its original purpose and workspace voice defaults. Once you save a service list, only enabled operations will be available.">
+        <Cluster>
+            <Button Text="Choose services" Tone="ButtonTone.Primary" Click="@Start" data-testid="provider-services-start" />
+        </Cluster>
+    </FormSection>
+} else {
+    <Grid Gap="LayoutGap.Medium" AlignItems="AlignItems.Start" Class="provider-services-layout">
+        <FormSection Title="Enabled services">
+            @if (configuration.Services.Length == 0) {
+                <TextBlock TextStyle="TextStyle.Muted">Enable a model to add a service. Decision models are managed separately.</TextBlock>
+            }
             @foreach (var service in configuration.Services) {
                 <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" @key="service.Operation">
                     @foreach (var id in service.Models) {
-                        <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" @key="id">
-                            <TextBlock Value="@Label(service.Operation)" />
-                            <Cluster Gap="LayoutGap.Small">
-                                <TextBlock TextStyle="TextStyle.Muted" Value="@(service.DefaultModel == id ? $"{id} · default" : id)" />
+                        <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap" @key="id">
+                            <Stack GapScale="LayoutGap.Tiny" Class="min-w-0">
+                                <TextBlock Value="@Label(service.Operation)" />
+                                <TextBlock TextStyle="TextStyle.Muted" Class="break-all" Value="@(service.DefaultModel == id ? $"{id} · default" : id)" />
+                            </Stack>
+                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                                 @if (service.DefaultModel != id) {
                                     <Button Text="Make default" Size="ButtonSize.Small" Tone="ButtonTone.Default"
                                             aria-label="@($"Make {id} the default for {Label(service.Operation)}")"
@@ -28,28 +36,48 @@
                             </Cluster>
                         </Cluster>
                     }
+                    @if (Model.Kind == ProviderKind.OpenAi && InferenceServices.IsSpeech(service.Operation)) {
+                        var speakers = service.Models.SelectMany(model => InferenceServices.OpenAiVoices(service.Operation, model, null))
+                            .Distinct(StringComparer.Ordinal).ToArray();
+                        var showChoices = service.Voices is not null || expanded.Contains(service.Operation);
+                        var testId = $"provider-voices-{service.Operation}";
+                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                            @if (service.Voices is null) {
+                                <TextBlock TextStyle="TextStyle.Caption" data-testid="@($"{testId}-summary")">All @speakers.Length voices enabled</TextBlock>
+                                <Button Size="ButtonSize.Small" Text="@(showChoices ? "Hide voices" : "Customize voices")" Tone="ButtonTone.Default"
+                                        aria-expanded="@(showChoices ? "true" : "false")" data-testid="@($"{testId}-toggle")"
+                                        Click="@(() => ToggleVoices(service.Operation))" />
+                            } else {
+                                <TextBlock TextStyle="TextStyle.Caption" data-testid="@($"{testId}-summary")">@speakers.Intersect(service.Voices, StringComparer.Ordinal).Count() of @speakers.Length voices enabled</TextBlock>
+                                <Button Size="ButtonSize.Small" Text="Use all driver voices" Tone="ButtonTone.Default"
+                                        data-testid="@($"{testId}-all")" Click="@(() => EnableAllVoices(service))" />
+                            }
+                        </Cluster>
+                        @if (showChoices) {
+                            <ProviderVoiceChoices Choices="@speakers" Selected="@(service.Voices ?? speakers)"
+                                                  Label="Choose at least one voice. Each model offers its supported subset." RequireSelection="true"
+                                                  TestId="@testId" SelectedChanged="@((string[] voices) => SetVoices(service, speakers, voices))" />
+                        }
+                    }
                 </Stack>
             }
-            @if (configuration.Services.Length == 0) {
-                <TextBlock TextStyle="TextStyle.Muted">No chat, image or audio service is enabled. Decision targets are managed separately.</TextBlock>
-            }
-            <FormRow Split="true">
-                <FormField Text="Service">
-                    <SelectInput TValue="Op" Value="@operation" ValueChanged="ChangeOperation" ValueExpression="@(() => operation)" data-testid="provider-service-operation">
-                        @foreach (var candidate in Operations) {
-                            <option value="@candidate">@Label(candidate)</option>
-                        }
-                    </SelectInput>
-                </FormField>
-                <FormField Text="Model">
-                    <SelectInput TValue="string" @bind-Value="selected" data-testid="provider-service-model">
-                        <option value="">Enter a model ID…</option>
-                        @foreach (var id in Candidates) {
-                            <option value="@id">@id</option>
-                        }
-                    </SelectInput>
-                </FormField>
-            </FormRow>
+        </FormSection>
+        <FormSection Title="Add a model" Description="Choose a compatible model for each service. The first model you enable becomes its default.">
+            <FormField Text="Service">
+                <SelectInput TValue="Op" Value="@operation" ValueChanged="ChangeOperation" ValueExpression="@(() => operation)" data-testid="provider-service-operation">
+                    @foreach (var candidate in Operations) {
+                        <option value="@candidate">@Label(candidate)</option>
+                    }
+                </SelectInput>
+            </FormField>
+            <FormField Text="Model">
+                <SelectInput TValue="string" @bind-Value="selected" data-testid="provider-service-model" style="padding-inline-end: 2.25rem; text-overflow: ellipsis">
+                    <option value="">Enter a model ID…</option>
+                    @foreach (var id in Candidates) {
+                        <option value="@id">@id</option>
+                    }
+                </SelectInput>
+            </FormField>
             @if (selected.Length == 0) {
                 <FormField Text="Exact model ID">
                     <TextInput Immediate="true" @bind-Value="manual" data-testid="provider-service-model-id" />
@@ -58,10 +86,10 @@
             <Cluster>
                 <Button Text="Enable model" Tone="ButtonTone.Primary" Disabled="@(!CanAdd)" Click="@Add" data-testid="provider-service-add" />
             </Cluster>
-            <TextBlock TextStyle="TextStyle.Caption">The first model enabled for a service becomes its default. Removing the last model disables the service. No requests are sent when you edit this list.</TextBlock>
-        </Stack>
-    }
-</FormSection>
+            <TextBlock TextStyle="TextStyle.Caption">Removing the last model disables its service. Save the provider to apply changes.</TextBlock>
+        </FormSection>
+    </Grid>
+}
 
 @code {
     [Parameter, EditorRequired] public required ProviderEditorDraft Editor { get; set; }
@@ -70,6 +98,7 @@
     private InferenceServiceConfiguration? configuration;
     private bool invalid;
     private Op operation;
+    private readonly HashSet<Op> expanded = [];
     private string selected = string.Empty;
     private string manual = string.Empty;
     private string ModelId => string.IsNullOrWhiteSpace(selected) ? manual.Trim() : selected;
@@ -115,6 +144,21 @@
         selected = string.Empty;
         manual = string.Empty;
     }
+
+    private void ToggleVoices(Op service) {
+        if (!expanded.Add(service)) {
+            expanded.Remove(service);
+        }
+    }
+
+    private Task EnableAllVoices(InferenceService service) {
+        expanded.Remove(service.Operation);
+        return Replace(service with { Voices = null });
+    }
+
+    private Task SetVoices(InferenceService service, string[] speakers, string[] selected) =>
+        Replace(service with { Voices = selected.Length == speakers.Length && !selected.Except(speakers, StringComparer.Ordinal).Any()
+            ? null : selected });
 
     private Task Start() {
         Editor.DiscoveredModels = Editor.DiscoveredModels.Concat(Model.SuggestedModels).Distinct(StringComparer.Ordinal).ToArray();

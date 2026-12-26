@@ -30,6 +30,10 @@ public sealed partial class OpenAiProviderDriver {
             .ConfigureAwait(false);
         var sessions = new Uri(open.RequestUri!.AbsoluteUri + "/sessions", UriKind.Absolute);
         open.RequestUri = sessions;
+        if (request.PartialTranscript is not null && sessions.Scheme == Uri.UriSchemeHttps) {
+            open.Version = HttpVersion.Version20;
+            open.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
+        }
         await request.RevalidateAsync(token).ConfigureAwait(false);
         using var ticket = await client.SendAsync(open, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
         await ticket.Content.LoadIntoBufferAsync(4096, token).ConfigureAwait(false);
@@ -40,29 +44,83 @@ public sealed partial class OpenAiProviderDriver {
         }
 
         using var upload = new HttpRequestMessage(HttpMethod.Post, $"{sessions.AbsoluteUri}/{session.SessionId:D}/audio");
+        // HTTP/1.1 finishes the upload before exposing the response to HttpClient.
+        var duplex = request.PartialTranscript is not null && ticket.Version.Major >= 2;
+        if (duplex) {
+            upload.Version = ticket.Version;
+            upload.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
+            upload.Headers.Accept.Add(new(VoiceRealtimeEvent.ContentType));
+        }
         upload.Headers.Authorization = open.Headers.Authorization;
         upload.Headers.Add(SharedMediaRoute.ModelHeader, request.Model);
         upload.Headers.Add(SharedMediaRoute.RevisionHeader, provider.SharedMedia.Revision);
         if (request.Language.Length != 0) {
             upload.Headers.Add(SharedMediaRoute.LanguageHeader, request.Language);
         }
-        upload.Content = new PcmContent(request.LivePcmFrames, request.RevalidateAsync, token);
-        upload.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var content = new PcmContent(request.LivePcmFrames, request.RevalidateAsync, lifetime.Token);
+        upload.Content = content;
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         await request.RevalidateAsync(token).ConfigureAwait(false);
-        using var response = await client.SendAsync(upload, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-        await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, token).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, "Shared live transcription", provider, token).ConfigureAwait(false);
-        var result = JsonSerializer.Deserialize<LiveTranscript>(await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false), MediaResponse);
-        if (result is null || result.Model != request.Model || string.IsNullOrWhiteSpace(result.Text)) {
-            throw new InvalidOperationException("Invalid shared live transcript.");
+        try {
+            using var response = await client.SendAsync(upload, HttpCompletionOption.ResponseHeadersRead, lifetime.Token).ConfigureAwait(false);
+            await EnsureSuccessAsync(response, "Shared live transcription", provider, token).ConfigureAwait(false);
+            if (duplex && response.Content.Headers.ContentType?.MediaType == VoiceRealtimeEvent.ContentType) {
+                await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                return await ReadSharedTranscriptAsync(stream, request.Model, request.PartialTranscript!, request.RevalidateAsync,
+                    () => content.Completed, token).ConfigureAwait(false);
+            }
+            await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, token).ConfigureAwait(false);
+            var result = JsonSerializer.Deserialize<LiveTranscript>(await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false), MediaResponse);
+            if (!content.Completed || result is null || result.Model != request.Model || string.IsNullOrWhiteSpace(result.Text)) {
+                throw new InvalidOperationException("Invalid shared live transcript.");
+            }
+            await request.RevalidateAsync(token).ConfigureAwait(false);
+            return new(request.Model, result.Text);
+        } finally {
+            await lifetime.CancelAsync().ConfigureAwait(false);
+            await content.WaitForUploadAsync().ConfigureAwait(false);
         }
-        await request.RevalidateAsync(token).ConfigureAwait(false);
-        return new(request.Model, result.Text);
+    }
+
+    internal static async Task<ProviderSpeechToTextResult> ReadSharedTranscriptAsync(Stream stream, string model, Action<string> preview,
+        Func<CancellationToken, ValueTask> verify, Func<bool> uploaded, CancellationToken token) {
+        string? transcript = null;
+        var remaining = 4 * 1024 * 1024;
+        await foreach (var line in ProviderStreamingProtocol.ReadNdjsonAsync(stream, true, token).ConfigureAwait(false)) {
+            if (transcript is not null || line.Length > remaining) {
+                throw new InvalidOperationException("Unexpected shared transcription event.");
+            }
+            remaining -= line.Length;
+            var update = JsonSerializer.Deserialize<VoiceRealtimeEvent>(line, MediaResponse);
+            switch (update) {
+                case { Type: VoiceRealtimeEvent.Partial, Text: { Length: > 0 and <= 1024 } text, Model: null, Status: null }:
+                    await verify(token).ConfigureAwait(false);
+                    preview(text);
+                    break;
+                case { Type: VoiceRealtimeEvent.Final, Status: null } when uploaded() && update.Model == model && !string.IsNullOrWhiteSpace(update.Text):
+                    transcript = update.Text;
+                    break;
+                case { Type: VoiceRealtimeEvent.Error, Status: >= 400 and <= 599 }:
+                    throw new HttpRequestException("Shared live transcription failed.", null, (HttpStatusCode)update.Status.Value);
+                default:
+                    throw new InvalidOperationException("Invalid shared live transcription event.");
+            }
+        }
+        if (transcript is null) {
+            throw new InvalidOperationException("Incomplete shared live transcription.");
+        }
+        await verify(token).ConfigureAwait(false);
+        return new(model, transcript);
     }
 
     private sealed class PcmContent(IAsyncEnumerable<byte[]> frames, Func<CancellationToken, ValueTask> verify,
         CancellationToken requestToken) : HttpContent {
+        private readonly TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int started;
+        public bool Completed { get; private set; }
+
+        public Task WaitForUploadAsync() => Interlocked.Exchange(ref started, 1) == 0 ? Task.CompletedTask : finished.Task;
 
         protected override bool TryComputeLength(out long length) {
             length = 0;
@@ -73,10 +131,19 @@ public sealed partial class OpenAiProviderDriver {
             SerializeToStreamAsync(stream, context, requestToken);
 
         protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken) {
-            const int bytesPerSecond = 24000 * sizeof(short);
             if (Interlocked.Exchange(ref started, 1) != 0) {
                 throw new InvalidOperationException("Live microphone input cannot be replayed.");
             }
+            try {
+                await UploadAsync(stream, cancellationToken).ConfigureAwait(false);
+                Completed = true;
+            } finally {
+                finished.TrySetResult();
+            }
+        }
+
+        private async Task UploadAsync(Stream stream, CancellationToken cancellationToken) {
+            const int bytesPerSecond = 24000 * sizeof(short);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, requestToken);
             var token = linked.Token;
             var total = 0;

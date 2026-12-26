@@ -4,6 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Modules/CanDoItAll.Modules.Prompts.Contracts/CanDoItAll.Modules.Prompts.Contracts.csproj" />
-    <PackageReference Include="CanDoItAll.AgentFramework.SemanticCompletion.Driver" Version="0.1.15" />
+    <PackageReference Include="CanDoItAll.AgentFramework.SemanticCompletion.Driver" Version="0.5.0" />
   </ItemGroup>
 </Project>

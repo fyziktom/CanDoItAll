@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace CanDoItAll.Web.Api;
 
 internal static partial class AgentVoiceApi {
+    internal const string StreamContentType = VoiceRealtimeEvent.ContentType;
     private const int FrameSize = 4800;
     internal const int LiveLimit = 1200 * FrameSize;
     internal const string PcmContentType = "application/octet-stream";
@@ -40,12 +42,15 @@ internal static partial class AgentVoiceApi {
         static void Stream(RouteHandlerBuilder route, string scope) => route.WithApiPermission(scope)
             .WithMetadata(new RequestSizeLimitAttribute(LiveLimit))
             .Accepts<byte[]>(PcmContentType).Produces<AgentVoiceTranscriptionApiResponse>()
+            .Produces<VoiceRealtimeEvent>(StatusCodes.Status200OK, StreamContentType)
             .ProducesApiErrors(400, 401, 403, 409, 413, 415, 429, 503)
             .DescribeApi("Stream live microphone frames and receive the final transcript.",
                 $"Requires {scope}. Uses one live session on the issuing host. Upload raw 24 kHz mono signed 16-bit " +
                 "little-endian PCM without a container, from 100 ms to 120 seconds. A 10-second read timeout applies. " +
                 "Provider charges may apply to frames sent before interruption. No retries or chat submission.",
-                "Only the final transcript and selected model.", "Contiguous raw PCM samples in playback order.");
+                "JSON returns the final transcript and model. Request application/x-ndjson to receive replaceable partial previews " +
+                "followed by one final or error event. An interrupted stream without a final event must be discarded. " +
+                "Use a duplex HTTP/2 client to display previews during upload.", "Contiguous raw PCM samples in playback order.");
     }
 
     private static Task<IResult> StartAgentRealtimeAsync(
@@ -156,30 +161,67 @@ internal static partial class AgentVoiceApi {
                 }
                 approved = inspected;
             }
+            var previews = context.Request.GetTypedHeaders().Accept?.Any(item =>
+                item.Quality is not 0 && item.MediaType.Equals(StreamContentType, StringComparison.OrdinalIgnoreCase)) == true;
+            string? pending = null;
+            // Coalesce deltas between authorized frames. The live service serializes revalidation for both directions.
+            void Preview(string text) => Interlocked.Exchange(ref pending, text);
             async ValueTask VerifyAsync(CancellationToken cancellation) {
                 await VerifyVoiceAsync(workspace, context, agent, access, cancellation);
                 if (approved is not null) {
                     await approved.Revalidate(cancellation);
                 }
+                if (!previews || Interlocked.Exchange(ref pending, null) is not { Length: > 0 } text) {
+                    return;
+                }
+                if (approved is not null) {
+                    var (_, rejection) = await InferenceApi.InspectMediaAsync(context, approved, text, false, cancellation);
+                    if (rejection is not null) {
+                        throw new AgentVoiceException(AgentVoiceFailureKind.AccessDenied, "Live preview rejected.");
+                    }
+                }
+                await WriteEventAsync(context.Response, new(VoiceRealtimeEvent.Partial, text), cancellation);
             }
             var result = await services.GetRequiredService<IAgentLiveTranscriptionService>().TranscribeAsync(
                 ReadFramesAsync(context.Request.Body, timeout.Token), VerifyAsync,
-                caller, target.Settings, timeout.Token, target.Key);
+                caller, target.Settings, timeout.Token, target.Key, previews ? Preview : null);
             await VerifyAsync(token);
             if (approved is not null) {
                 var (_, blocked) = await InferenceApi.InspectMediaAsync(context, approved, result.Text, false, token);
                 if (blocked is not null) {
-                    return blocked;
+                    return await FailureAsync(blocked);
                 }
             }
-            return Results.Ok(new AgentVoiceTranscriptionApiResponse(result.Text, publication?.Model ?? result.Model));
+            var publicModel = publication?.Model ?? result.Model;
+            if (!previews) {
+                return Results.Ok(new AgentVoiceTranscriptionApiResponse(result.Text, publicModel));
+            }
+            await WriteEventAsync(context.Response, new(VoiceRealtimeEvent.Final, result.Text, publicModel), token);
+            return Results.Empty;
         } catch (Exception error) when (error is UnauthorizedAccessException or WebCurrentPrincipalDeniedException) {
-            return Results.StatusCode(StatusCodes.Status403Forbidden);
+            return await FailureAsync(Results.StatusCode(StatusCodes.Status403Forbidden));
         } catch (BadHttpRequestException error) when (error.StatusCode == StatusCodes.Status413PayloadTooLarge) {
-            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            return await FailureAsync(Results.StatusCode(StatusCodes.Status413PayloadTooLarge));
         } catch (Exception error) when (IsVoiceFailure(error, token)) {
-            return VoiceFailure(context, error, services.GetRequiredService<ILoggerFactory>(), operation, agentId);
+            return await FailureAsync(VoiceFailure(context, error, services.GetRequiredService<ILoggerFactory>(), operation, agentId));
         }
+
+        async Task<IResult> FailureAsync(IResult result) {
+            if (!context.Response.HasStarted) {
+                return result;
+            }
+            var status = (result as IStatusCodeHttpResult)?.StatusCode ?? StatusCodes.Status503ServiceUnavailable;
+            await WriteEventAsync(context.Response, new(VoiceRealtimeEvent.Error, Status: status), token);
+            return Results.Empty;
+        }
+    }
+
+    private static async Task WriteEventAsync(HttpResponse response, VoiceRealtimeEvent message, CancellationToken token) {
+        if (!response.HasStarted) {
+            response.ContentType = StreamContentType;
+        }
+        await response.WriteAsync(JsonSerializer.Serialize(message, JsonSerializerOptions.Web) + "\n", token);
+        await response.Body.FlushAsync(token);
     }
 
     private static async IAsyncEnumerable<byte[]> ReadFramesAsync(Stream stream, [EnumeratorCancellation] CancellationToken token) {

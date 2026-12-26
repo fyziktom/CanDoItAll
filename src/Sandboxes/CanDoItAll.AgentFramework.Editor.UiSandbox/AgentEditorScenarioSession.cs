@@ -77,6 +77,8 @@ public sealed class AgentEditorScenarioSession(object receiver, AgentEditorScena
         Tags = Draft.Tags.Where(tag => tag != "Favorite").ToArray(), TagSuggestions = ["Fixture", "Review", "東京"],
         PendingTagInput = pendingTagInput,
         AreProvidersLoaded = scenario != AgentEditorScenario.ProviderFailure,
+        VoiceDefaults = new("Off", "Off", "Fixture speech · HTTP · marin"),
+        SpeechVoices = AgentVoiceDefaults.OpenAiVoiceIds,
         ProviderLoadError = scenario == AgentEditorScenario.ProviderFailure ? "Injected provider catalog failure." : null,
         RuntimeProviders = scenario == AgentEditorScenario.ProviderFailure ? [] : providers,
         RuntimeProviderKey = providerKey, RuntimeProvider = providers.SingleOrDefault(item => item.Key == providerKey),

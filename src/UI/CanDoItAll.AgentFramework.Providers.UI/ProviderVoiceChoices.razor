@@ -1,0 +1,30 @@
+<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+    <TextBlock TextStyle="TextStyle.Caption" Value="@Label" />
+    <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap">
+        @foreach (var speaker in Choices.Concat(Selected).Distinct(StringComparer.Ordinal)) {
+            var allowed = Selected.Contains(speaker, StringComparer.Ordinal);
+            var available = Choices.Contains(speaker, StringComparer.Ordinal);
+            <Button Size="ButtonSize.Small" Text="@(available ? speaker : $"{speaker} (not listed)")"
+                    Tone="@(allowed ? ButtonTone.Primary : ButtonTone.Default)" Icon="@(allowed ? "check" : "add")"
+                    aria-pressed="@(allowed ? "true" : "false")" Disabled="@(Disabled || RequireSelection && allowed && Selected.Count == 1)"
+                    Click="@(() => ToggleAsync(speaker, allowed))" data-testid="@($"{TestId}-{speaker}")" />
+        }
+    </Cluster>
+</Stack>
+
+@code {
+    [Parameter, EditorRequired] public required IReadOnlyList<string> Choices { get; set; }
+    [Parameter, EditorRequired] public required IReadOnlyList<string> Selected { get; set; }
+    [Parameter, EditorRequired] public required string Label { get; set; }
+    [Parameter, EditorRequired] public required string TestId { get; set; }
+    [Parameter] public bool RequireSelection { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<string[]> SelectedChanged { get; set; }
+
+    private Task ToggleAsync(string speaker, bool allowed) {
+        if (Disabled || RequireSelection && allowed && Selected.Count == 1) {
+            return Task.CompletedTask;
+        }
+        return SelectedChanged.InvokeAsync(allowed ? Selected.Where(id => id != speaker).ToArray() : [.. Selected, speaker]);
+    }
+}

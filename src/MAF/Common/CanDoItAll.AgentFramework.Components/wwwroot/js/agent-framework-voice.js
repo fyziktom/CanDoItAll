@@ -461,21 +461,44 @@ window.CanDoItAll.agentFramework.voice = (function () {
         }
     }
 
+    function showMicrophoneInput(live, frame) {
+        const samples = new Int16Array(frame);
+        live.samples += samples.length;
+        const monitor = document.getElementById(live.monitorId);
+        if (!monitor || live.stopping) {
+            return;
+        }
+        let peak = 0;
+        for (const sample of samples) {
+            peak = Math.max(peak, Math.abs(sample));
+        }
+        const level = monitor.querySelector("meter");
+        const clock = monitor.querySelector("time");
+        if (level && clock) {
+            level.value = Math.sqrt(peak / 32768);
+            const seconds = Math.floor(live.samples / 24000);
+            const elapsed = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+            if (clock.textContent !== elapsed) {
+                clock.textContent = elapsed;
+            }
+        }
+    }
+
     async function startLiveForOwner(ownerId, sink) {
         const state = getOrCreateOwnerState(ownerId);
         if (state.live || state.mediaRecorder || state.pendingRecordingStop) {
             throw new Error("Another recording is active.");
         }
-        const live = { sink, next: 0, pending: Promise.resolve(), stopping: false };
+        const live = { sink, next: 0, pending: Promise.resolve(), stopping: false, samples: 0, monitorId: "live-mic-" + ownerId };
         state.live = live;
         state.recordingFailure = null;
         const current = () => !state.disposed && state.live === live;
-        const abort = () => {
+        const abort = (reason) => {
             if (!current()) {
                 return;
             }
             state.recordingFailure = new Error("Live recording stopped. Check microphone access and connectivity.");
-            releaseLive(state, true);
+            releaseLive(state, true, reason);
         };
         try {
             live.context = new AudioContext({ sampleRate: 24000 });
@@ -496,49 +519,54 @@ window.CanDoItAll.agentFramework.voice = (function () {
             live.node = new AudioWorkletNode(live.context, "candoitall-voice-pcm", {
                 channelCount: 1, channelCountMode: "explicit", numberOfOutputs: 0
             });
-            live.node.onprocessorerror = abort;
+            live.node.onprocessorerror = () => abort("Device");
             live.node.port.onmessage = ({ data }) => {
                 if (!current()) {
                     return;
                 }
                 if (data === "end") {
-                    live.pending.then(() => live.finish?.(), abort);
+                    live.pending.then(() => live.finish?.(), () => abort("Connection"));
                     return;
                 }
-                if (!(data instanceof ArrayBuffer) || data.byteLength > 4800) {
-                    abort();
+                if (data === "overflow") {
+                    abort("Backlog");
                     return;
                 }
+                if (!(data instanceof ArrayBuffer) || !data.byteLength || data.byteLength > 4800 || data.byteLength % 2) {
+                    abort("Device");
+                    return;
+                }
+                showMicrophoneInput(live, data);
                 const sequence = live.next++;
                 live.pending = live.pending.then(async () => {
                     if (!current()) {
                         return;
                     }
                     if (!await sink.invokeMethodAsync("Append", sequence, new Uint8Array(data))) {
-                        abort();
+                        abort("Connection");
                         return;
                     }
                     if (current()) {
                         live.node.port.postMessage("ack");
                     }
-                }).catch(abort);
+                }).catch(() => abort("Connection"));
             };
             for (const track of stream.getTracks()) {
-                track.onended = abort;
+                track.onended = () => abort("Device");
             }
-            live.timer = window.setTimeout(abort, maximumRecordingMilliseconds);
+            live.timer = window.setTimeout(() => abort("Duration"), maximumRecordingMilliseconds);
             await live.context.resume();
             if (!current()) {
                 throw new Error("Live owner was closed.");
             }
             live.source.connect(live.node);
         } catch (error) {
-            abort();
+            abort("Device");
             throw error;
         }
     }
 
-    function releaseLive(state, interrupted) {
+    function releaseLive(state, interrupted, reason = "Connection") {
         const live = state.live;
         if (!live) {
             return;
@@ -551,7 +579,7 @@ window.CanDoItAll.agentFramework.voice = (function () {
         live.context?.close().catch(() => {});
         if (interrupted) {
             live.reject?.(state.recordingFailure || new Error("Recording cancelled."));
-            live.sink.invokeMethodAsync("Abort").catch(() => {});
+            live.sink.invokeMethodAsync("Abort", reason).catch(() => {});
         }
     }
 

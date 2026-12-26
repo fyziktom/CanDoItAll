@@ -7,6 +7,8 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.Security;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedProviders.Abstractions;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
 using Inventory = CanDoItAll.Modules.AgentFramework.ProviderManagement;
@@ -30,7 +32,7 @@ public sealed partial class SharedMediaIntegrationTests(ITestOutputHelper output
     private const string Whisper = "Systran/faster-whisper-small";
     private const string Voice = "jirka";
     private const string Sentence = "Dnes je středa. Zelené kolo stojí před domem.";
-    private enum Scenario { Permissions, Voice, Image, Edit, RealtimePermissions, Realtime }
+    private enum Scenario { Permissions, Voice, Image, Edit, RealtimePermissions, Realtime, Duplex }
 
     [Fact]
     public Task Shared_media_requires_exact_scopes_assignment_local_approval_and_current_revision() =>
@@ -43,6 +45,10 @@ public sealed partial class SharedMediaIntegrationTests(ITestOutputHelper output
     [LiveRouteFact(true)]
     [Trait("Category", "LiveProcess")]
     public Task Shared_media_live_realtime_voice_on_two_instances() => ExerciseAsync(Scenario.Realtime);
+
+    [LiveRouteFact(true, requireHttps: true)]
+    [Trait("Category", "LiveProcess")]
+    public Task Shared_media_live_captions_arrive_before_the_two_instance_upload_finishes() => ExerciseAsync(Scenario.Duplex);
 
     [LiveRouteFact(false)]
     [Trait("Category", "LiveProcess")]
@@ -125,7 +131,8 @@ public sealed partial class SharedMediaIntegrationTests(ITestOutputHelper output
     private async Task ExerciseAsync(Scenario scenario) {
         var image = scenario is Scenario.Image or Scenario.Edit;
         var imageOperation = scenario == Scenario.Edit ? Operation.EditImage : Operation.GenerateImage;
-        var realtime = scenario is Scenario.Realtime or Scenario.RealtimePermissions;
+        var duplex = scenario == Scenario.Duplex;
+        var realtime = scenario is Scenario.Realtime or Scenario.RealtimePermissions or Scenario.Duplex;
         var synthesis = realtime ? Operation.SynthesizeRealtimeSpeech : Operation.SynthesizeSpeech;
         var transcription = realtime ? Operation.TranscribeRealtimeSpeech : Operation.TranscribeSpeech;
         var transcribe = realtime ? AgentProviderOperationKind.TranscribeRealtimeSpeech : AgentProviderOperationKind.TranscribeSpeech;
@@ -133,24 +140,33 @@ public sealed partial class SharedMediaIntegrationTests(ITestOutputHelper output
         var textModel = realtime ? AgentVoiceDefaults.OpenAiLiveTranscriptionModel : Whisper;
         var voice = realtime ? AgentVoiceDefaults.OpenAiVoiceId : Voice;
         var password = Password();
-        await using var publisher = await CreateHostAsync(password, useInMemoryDatabase: false);
-        await using var consumer = await CreateHostAsync(password, useInMemoryDatabase: false);
+        static void Https(IServiceCollection services) => services.Configure<KestrelServerOptions>(server =>
+            server.Listen(IPAddress.Loopback, 0, endpoint => endpoint.UseHttps()));
+        await using var publisher = await CreateHostAsync(password, useInMemoryDatabase: false, configureServices: duplex ? Https : null);
+        await using var consumer = await CreateHostAsync(password, useInMemoryDatabase: false, configureServices: duplex ? Https : null);
         await using var producerScope = publisher.App.Services.CreateAsyncScope();
         await using var clientScope = consumer.App.Services.CreateAsyncScope();
         var a = producerScope.ServiceProvider;
         var b = clientScope.ServiceProvider;
         var upstream = publisher.Client;
         var client = consumer.Client;
+        if (duplex) {
+            upstream.BaseAddress = new UriBuilder(upstream.BaseAddress!) { Host = "localhost" }.Uri;
+            client.BaseAddress = new UriBuilder(client.BaseAddress!) { Host = "localhost" }.Uri;
+        }
         client.Timeout = TimeSpan.FromMinutes(4);
         var administrator = (await LoginAsync(upstream, "admin", password)).Token;
         SetToken(upstream, administrator);
         SetToken(client, (await LoginAsync(client, "admin", password)).Token);
+        if (scenario == Scenario.RealtimePermissions) {
+            await VerifyVoiceContractAsync(upstream);
+        }
         var issuer = a.GetRequiredService<IApiTokenService>();
         var machine = issuer.IssueToken(new() {
             Subject = "paired-consumer", Scopes = [ApiAccessScopeNames.ReadSharedProviderCatalog, ApiAccessScopeNames.InvokeSharedProviderServices]
         });
         var profile = await a.GetRequiredService<IProviderProfileRegistry>().SaveProviderAsync(
-            image ? await ImageAsync(a) : realtime ? await RealtimeAsync(a, scenario == Scenario.Realtime) : Local(scenario == Scenario.Voice));
+            image ? await ImageAsync(a) : realtime ? await RealtimeAsync(a, scenario == Scenario.Realtime || duplex) : Local(scenario == Scenario.Voice));
         var grantPath = $"/api/access/shared-providers/{profile:D}/media";
         var assignments = (await upstream.GetFromJsonAsync<Inventory.SharedMediaAssignments>(grantPath))!;
         Assert.False(assignments.LegacySharingActive);
@@ -205,6 +221,15 @@ public sealed partial class SharedMediaIntegrationTests(ITestOutputHelper output
         });
         SetToken(client, invoke.Token);
         var prefix = $"/api/inference/{receipt.ProviderId:D}";
+        if (scenario is Scenario.Permissions or Scenario.RealtimePermissions) {
+            var options = await client.GetFromJsonAsync<JsonElement[]>($"/api/inference/options?operation={synthesis}");
+            var option = Assert.Single(options!, item => item.GetProperty("providerId").GetGuid() == receipt.ProviderId);
+            Assert.Equal(primary.DefaultModel, option.GetProperty("model").GetString());
+            Assert.Equal(voice, Assert.Single(option.GetProperty("voices").EnumerateArray()).GetString());
+            var path = realtime ? SharedMediaRoute.RealtimeSpeech : "/audio/speech";
+            using var denied = await client.PostAsJsonAsync(prefix + path, new { model = primary.DefaultModel, input = Sentence, voice = "echo" });
+            Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
+        }
         if (scenario == Scenario.Voice) {
             await SpeakAsync(client, prefix, primary.DefaultModel, publication.Services.Single(item => item.Operation == Operation.TranscribeSpeech).DefaultModel);
         }
@@ -213,8 +238,8 @@ public sealed partial class SharedMediaIntegrationTests(ITestOutputHelper output
             Assert.False(InferenceServices.Supports(imported, AgentProviderOperationKind.TranscribeSpeech));
             Assert.Equal([voice], InferenceServices.Voices(imported, AgentProviderOperationKind.SynthesizeRealtimeSpeech, primary.DefaultModel));
             await VerifyReservationAsync(upstream, machine.Token, model, publication.Revision);
-            if (scenario == Scenario.Realtime) {
-                await StreamAsync(client, prefix, primary.DefaultModel, model);
+            if (scenario == Scenario.Realtime || duplex) {
+                await StreamAsync(client, prefix, primary.DefaultModel, model, duplex);
             }
         }
         if (scenario == Scenario.Edit) {
@@ -303,7 +328,28 @@ public sealed partial class SharedMediaIntegrationTests(ITestOutputHelper output
         Assert.Equal(HttpStatusCode.Forbidden, replay.StatusCode);
     }
 
-    private async Task StreamAsync(HttpClient client, string prefix, string speech, string transcription) {
+    private static async Task VerifyVoiceContractAsync(HttpClient client) {
+        var document = await client.GetFromJsonAsync<System.Text.Json.Nodes.JsonObject>("/openapi/v1.json");
+        Assert.NotNull(document);
+        var paths = document["paths"]!;
+        var sessions = SharedMediaRoute.Route + SharedMediaRoute.RealtimeTranscriptions + "/sessions";
+        Assert.NotNull(paths[SharedProviderRoutes.ServicesCatalog]?["get"]);
+        Assert.NotNull(paths["/api/access/shared-providers/{id}/media"]?["put"]);
+        Assert.NotNull(paths["/api/access/shared-sources/{id}/media"]?["put"]);
+        foreach (var suffix in new[] { "/audio/transcriptions", "/audio/speech", SharedMediaRoute.RealtimeSpeech }) {
+            Assert.NotNull(paths[SharedMediaRoute.Route + suffix]?["post"]);
+        }
+        Assert.NotNull(paths[sessions]?["post"]);
+        var upload = paths[sessions + "/{sessionId}/audio"]?["post"];
+        Assert.NotNull(upload);
+        var content = upload["responses"]!["200"]!["content"]!;
+        Assert.NotNull(content["application/json"]);
+        Assert.NotNull(content[VoiceRealtimeEvent.ContentType]);
+        var gaps = Api.OpenApiDescriptionCoverage.FindGaps(document, SharedMediaRoute.Route);
+        Assert.True(gaps.Count == 0, string.Join(Environment.NewLine, gaps));
+    }
+
+    private async Task StreamAsync(HttpClient client, string prefix, string speech, string transcription, bool duplex) {
         using var audio = await client.PostAsJsonAsync(prefix + SharedMediaRoute.RealtimeSpeech,
             new { model = speech, input = Sentence, voice = AgentVoiceDefaults.OpenAiVoiceId, response_format = "wav" });
         Assert.Equal(HttpStatusCode.OK, audio.StatusCode);
@@ -313,6 +359,10 @@ public sealed partial class SharedMediaIntegrationTests(ITestOutputHelper output
         using var ticket = await client.PostAsync($"{sessions}?model={Uri.EscapeDataString(transcription)}", null);
         Assert.Equal(HttpStatusCode.OK, ticket.StatusCode);
         var session = (await ticket.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("sessionId").GetGuid();
+        if (duplex) {
+            await VerifyDuplexAsync(client, $"{sessions}/{session:D}/audio", pcm, transcription);
+            return;
+        }
         using var content = new ByteArrayContent(pcm);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         using var result = await client.PostAsync($"{sessions}/{session:D}/audio", content);
@@ -323,6 +373,57 @@ public sealed partial class SharedMediaIntegrationTests(ITestOutputHelper output
         output.WriteLine($"Shared Realtime transcription: {text}");
         Assert.Contains("kolo", text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("domem", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task VerifyDuplexAsync(HttpClient client, string path, byte[] pcm, string model) {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var content = new PacedAudio(pcm, timeout.Token);
+        using var upload = new HttpRequestMessage(HttpMethod.Post, path) {
+            Version = HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionExact, Content = content
+        };
+        upload.Headers.Accept.Add(new(VoiceRealtimeEvent.ContentType));
+        content.Headers.ContentType = new("application/octet-stream");
+        using var response = await client.SendAsync(upload, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(VoiceRealtimeEvent.ContentType, response.Content.Headers.ContentType?.MediaType);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(timeout.Token));
+        var partials = 0;
+        string? text = null;
+        while (await reader.ReadLineAsync(timeout.Token) is { } line) {
+            var update = JsonSerializer.Deserialize<VoiceRealtimeEvent>(line, JsonSerializerOptions.Web)!;
+            Assert.Null(text);
+            if (update.Type == VoiceRealtimeEvent.Partial) {
+                Assert.False(string.IsNullOrWhiteSpace(update.Text));
+                partials++;
+                content.ReceivedPreview.TrySetResult();
+            } else {
+                Assert.Equal(VoiceRealtimeEvent.Final, update.Type);
+                Assert.Equal(model, update.Model);
+                text = update.Text;
+            }
+        }
+        Assert.True(partials > 0);
+        Assert.Contains("kolo", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("domem", text, StringComparison.OrdinalIgnoreCase);
+        output.WriteLine($"Shared live events: {partials} previews including one before upload completion. Transcript: {text}");
+    }
+
+    private sealed class PacedAudio(byte[] pcm, CancellationToken token) : HttpContent {
+        public TaskCompletionSource ReceivedPreview { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override bool TryComputeLength(out long length) {
+            length = 0;
+            return false;
+        }
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context) {
+            foreach (var frame in pcm.Chunk(4800)) {
+                await stream.WriteAsync(frame, token);
+                await stream.FlushAsync(token);
+                await Task.Delay(100, token);
+            }
+            await ReceivedPreview.Task.WaitAsync(TimeSpan.FromSeconds(6), token);
+        }
     }
 
     private async Task SpeakAsync(HttpClient client, string prefix, string speech, string transcription) {

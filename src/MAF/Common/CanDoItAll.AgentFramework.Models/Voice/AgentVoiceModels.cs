@@ -254,7 +254,15 @@ public static class AgentVoiceDefaults
     public const string SampleText = "This is the selected voice for CanDoItAll agent audio mode.";
     public const string DisclosureText = "Voice output is AI-generated.";
 
-    public static IReadOnlyList<string> OpenAiRealtimeVoiceIds { get; } = [OpenAiVoiceId];
+    public static IReadOnlyList<string> OpenAiRealtimeVoiceIds { get; } =
+        [OpenAiVoiceId, "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"];
+
+    private static readonly IReadOnlyList<string> LegacySpeechVoices =
+        ["alloy", "ash", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer"];
+
+    public static IReadOnlyList<string> OpenAiSpeechVoices(string model) =>
+        OpenAiThinkingEffortModelRegistry.MatchesModelOrSnapshot(model, "tts-1") ||
+        OpenAiThinkingEffortModelRegistry.MatchesModelOrSnapshot(model, "tts-1-hd") ? LegacySpeechVoices : OpenAiVoiceIds;
 
     public static IReadOnlyList<string> OpenAiVoiceIds { get; } =
     [

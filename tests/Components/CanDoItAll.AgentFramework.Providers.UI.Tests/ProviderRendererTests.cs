@@ -12,6 +12,29 @@ namespace CanDoItAll.Tests.Components.ProviderProfilesUi;
 
 public sealed class ProviderRendererTests {
     [Fact]
+    public void Discovery_prepares_only_a_blank_public_OpenAI_profile_once() {
+        var model = new ProviderProfileEditorModel {
+            Kind = ProviderKind.OpenAi, BaseUrl = ManagedSeedProviderFallbacks.OpenAiBaseUrl,
+            Transport = ProviderTransportKind.Responses, ConfigurationJson = "{}"
+        };
+        var editor = ProviderEditorDraft.For(new EditContext(model));
+        editor.DiscoveredModels = [OpenAiModelIds.Gpt6Luna, AgentVoiceDefaults.OpenAiRealtimeSpeechModel];
+        Assert.True(editor.TryPrepareOpenAiStarter());
+        Assert.Equal(OpenAiModelIds.Gpt6Luna, model.DefaultModel);
+        Assert.Contains(InferenceServices.Read(model.ConfigurationJson)!.Services, service =>
+            service.Operation == AgentProviderOperationKind.SynthesizeRealtimeSpeech);
+        var original = model.ConfigurationJson;
+        editor.DiscoveredModels = [OpenAiModelIds.Gpt6Luna];
+        Assert.False(editor.TryPrepareOpenAiStarter());
+        Assert.Equal(original, model.ConfigurationJson);
+        model.DefaultModel = "";
+        model.SuggestedModels.Clear();
+        model.ConfigurationJson = "{}";
+        model.Id = Guid.NewGuid();
+        Assert.False(editor.TryPrepareOpenAiStarter());
+    }
+
+    [Fact]
     public async Task Legacy_voice_profile_keeps_both_operations_until_the_user_clears_speech_and_voice_ids() {
         using var context = Context();
         var view = new ProviderScenarioSession();
@@ -40,6 +63,90 @@ public sealed class ProviderRendererTests {
         Assert.Contains(VoiceHttpProtocols.Get(VoiceHttpProtocol.WhisperCpp).Description, cut.Markup, StringComparison.Ordinal);
         Assert.Empty(cut.FindAll("[data-testid='providers-voice-speech'], [data-testid='providers-voice-ids']"));
         Assert.Equal(0, view.SaveCount);
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Fact]
+    public async Task Choosing_a_new_voice_http_model_enables_all_listed_speakers_but_reopening_preserves_limits() {
+        using var context = Context();
+        var view = new ProviderScenarioSession();
+        var editor = view.Editor;
+        editor.ChangeKind(ProviderKind.VoiceHttp);
+        editor.SpeechModels = [new("multi", ["A", "B"]), new("server-default", [])];
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
+
+        await cut.Find("[data-testid='providers-voice-speech']").ChangeAsync(new() { Value = "multi" });
+        Assert.Equal(["A", "B"], editor.VoiceHttp!.Voices);
+        await cut.Find("[data-testid='providers-speaker-B']").ClickAsync();
+        await Tab(cut, ProviderEditorSection.Runtime);
+        Assert.Empty(cut.FindAll("[data-testid='provider-runtime-tab-services'], [data-testid='provider-runtime-tab-decisions']"));
+        await Tab(cut, ProviderEditorSection.Connection);
+        Assert.Equal(["A"], editor.VoiceHttp!.Voices);
+        await cut.Find("[data-testid='providers-voice-speech']").ChangeAsync(new() { Value = "server-default" });
+        Assert.Empty(editor.VoiceHttp!.Voices);
+        Assert.Equal(0, view.SaveCount);
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Theory]
+    [InlineData(AgentProviderOperationKind.SynthesizeSpeech, "tts-1")]
+    [InlineData(AgentProviderOperationKind.SynthesizeRealtimeSpeech, AgentVoiceDefaults.OpenAiRealtimeSpeechModel)]
+    public async Task New_services_offer_all_compatible_voices_and_allow_explicit_limits_across_tabs(AgentProviderOperationKind operation, string model) {
+        using var context = Context();
+        var view = new ProviderScenarioSession();
+        var editor = view.Editor;
+        editor.ChangeKind(ProviderKind.OpenAi);
+        editor.Model.BaseUrl = "https://api.openai.com/v1";
+        editor.Model.DefaultModel = "chat";
+        editor.Model.Purpose = ProviderProfilePurpose.Chat;
+        editor.Model.ConfigurationJson = "{}";
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
+        var prefix = $"provider-voices-{operation}";
+        var speakers = InferenceServices.OpenAiVoices(operation, model, null);
+        InferenceService Service() => InferenceServices.Read(editor.Model.ConfigurationJson)!.Services.Single(item => item.Operation == operation);
+        await Tab(cut, ProviderEditorSection.Runtime);
+        Assert.Equal("true", cut.Find("[data-testid='provider-runtime-tab-services']").GetAttribute("aria-selected"));
+        await cut.Find("[data-testid='provider-services-start']").ClickAsync();
+        await cut.Find("[data-testid='provider-service-operation']").ChangeAsync(new() { Value = operation.ToString() });
+        cut.Find("[data-testid='provider-service-model-id']").Input(model);
+        await cut.Find("[data-testid='provider-runtime-tab-decisions']").ClickAsync();
+        await cut.Find("[data-testid='provider-runtime-tab-services']").ClickAsync();
+        Assert.Equal(model, cut.Find("[data-testid='provider-service-model-id']").GetAttribute("value"));
+        await cut.Find("[data-testid='provider-service-add']").ClickAsync();
+
+        Assert.Null(Service().Voices);
+        Assert.Contains($"All {speakers.Count} voices enabled", cut.Find($"[data-testid='{prefix}-summary']").TextContent, StringComparison.Ordinal);
+        await cut.Find($"[data-testid='{prefix}-toggle']").ClickAsync();
+        Assert.Equal(speakers.Count, cut.FindAll($"[data-testid^='{prefix}-'][aria-pressed='true']").Count);
+        await cut.Find($"[data-testid='{prefix}-echo']").ClickAsync();
+        Assert.DoesNotContain("echo", Service().Voices!);
+        await cut.Find("[data-testid='provider-runtime-tab-advanced']").ClickAsync();
+        await Tab(cut, ProviderEditorSection.Connection);
+        await cut.Find("[data-testid='providers-go-models']").ClickAsync();
+        Assert.Equal("true", cut.Find("[data-testid='provider-runtime-tab-services']").GetAttribute("aria-selected"));
+        Assert.Equal("false", cut.Find($"[data-testid='{prefix}-echo']").GetAttribute("aria-pressed"));
+        await cut.Find($"[data-testid='{prefix}-echo']").ClickAsync();
+        Assert.Null(Service().Voices);
+        await cut.Find($"[data-testid='{prefix}-echo']").ClickAsync();
+        await cut.Find($"[data-testid='{prefix}-all']").ClickAsync();
+        Assert.Null(Service().Voices);
+        Assert.Equal(0, view.SaveCount);
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Fact]
+    public async Task Source_managed_profiles_keep_runtime_navigation_enabled_and_configuration_read_only() {
+        using var context = Context();
+        var view = new ProviderScenarioSession(ProviderScenario.ReadOnly);
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
+        await Tab(cut, ProviderEditorSection.Runtime);
+        Assert.Equal("true", cut.Find("[data-testid='provider-runtime-tab-runtime']").GetAttribute("aria-selected"));
+        Assert.Empty(cut.FindAll("[data-testid='provider-runtime-tab-services'], [data-testid='provider-runtime-tab-decisions']"));
+        Assert.Empty(cut.FindAll("fieldset[disabled] [data-testid='provider-runtime-tabs']"));
+        await cut.Find("[data-testid='provider-runtime-tab-advanced']").ClickAsync();
+        Assert.Equal("true", cut.Find("[data-testid='provider-runtime-tab-advanced']").GetAttribute("aria-selected"));
+        Assert.NotNull(cut.Find("fieldset[disabled] [data-testid='providers-config-json']"));
+        Assert.Empty(cut.FindAll("[data-testid='providers-save']"));
         await context.DisposeRenderedComponentsAsync();
     }
 
@@ -138,6 +245,7 @@ public sealed class ProviderRendererTests {
         var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
         await Tab(cut, ProviderEditorSection.Runtime);
         Assert.NotNull(cut.Find("[data-testid='providers-load-models']"));
+        await cut.Find("[data-testid='provider-runtime-tab-decisions']").ClickAsync();
         await cut.Find("[data-testid='providers-decision-suggestion']").ClickAsync();
         Assert.Empty(DecisionModelPolicy.Read(editor.Model.ConfigurationJson));
         await cut.Find("[data-testid='providers-decision-enable']").ClickAsync();
@@ -162,6 +270,7 @@ public sealed class ProviderRendererTests {
         editor.Model.ConfigurationJson = """{"otherSetting":42}""";
         var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
         await Tab(cut, ProviderEditorSection.Runtime);
+        await cut.Find("[data-testid='provider-runtime-tab-decisions']").ClickAsync();
         Assert.Contains("native (detected)", cut.Markup, StringComparison.Ordinal);
         Assert.Empty(DecisionModelPolicy.Read(editor.Model.ConfigurationJson));
         await cut.Find("[data-testid='providers-decision-enable']").ClickAsync();
@@ -172,6 +281,7 @@ public sealed class ProviderRendererTests {
         Assert.Equal(binding with { LocalOnly = true, SupportsImages = true }, Assert.Single(DecisionModelPolicy.Read(editor.Model.ConfigurationJson)));
         await Tab(cut, ProviderEditorSection.Connection);
         await Tab(cut, ProviderEditorSection.Runtime);
+        Assert.Equal("true", cut.Find("[data-testid='provider-runtime-tab-decisions']").GetAttribute("aria-selected"));
         await cut.Find("[data-testid='providers-decision-remove']").ClickAsync();
         Assert.Equal("""{"otherSetting":42}""", editor.Model.ConfigurationJson);
         await context.DisposeRenderedComponentsAsync();
@@ -247,12 +357,14 @@ public sealed class ProviderRendererTests {
         var view = new ProviderScenarioSession();
         var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
         var editor = view.Editor;
-        Assert.Equal(6, cut.FindAll("[role='tab']").Count);
+        Assert.Equal(6, cut.FindAll("[role='tab'][data-testid^='provider-editor-tab-']").Count);
         cut.Find("[data-testid='providers-name-input']").Input("Žluťoučký 東京 🧭");
         cut.Find("[data-testid='providers-model-input']").Input("raw-model");
         await Tab(cut, ProviderEditorSection.Runtime);
+        await cut.Find("[data-testid='provider-runtime-tab-advanced']").ClickAsync();
         cut.Find("[data-testid='providers-config-json']").Input("{\"extension\": [1,2]}");
         cut.Find("[data-testid='providers-notes']").Input("Unblurred notes");
+        await cut.Find("[data-testid='provider-runtime-tab-runtime']").ClickAsync();
         cut.Find("[data-testid='providers-suggested-models']").Input("one\ntwo,");
         foreach (var section in ProviderEditorSections.All) {
             await Tab(cut, section.Section);
@@ -278,6 +390,7 @@ public sealed class ProviderRendererTests {
         cut.Find("[data-testid='provider-pricing-input-0']").Input("1e-");
         Assert.Equal(1.25m, view.Editor.Model.ModelPrices[0].InputPerMillionTokensUsd);
         await Tab(cut, ProviderEditorSection.Runtime);
+        await cut.Find("[data-testid='provider-runtime-tab-advanced']").ClickAsync();
         cut.Find("[data-testid='providers-config-json']").Input("{unclosed");
         await Tab(cut, ProviderEditorSection.Thinking);
         await Tab(cut, ProviderEditorSection.Prices);
@@ -288,6 +401,7 @@ public sealed class ProviderRendererTests {
         Assert.Equal("{unclosed", view.Editor.Model.ConfigurationJson);
         cut.Find("[data-testid='provider-pricing-input-0']").Input("0");
         await Tab(cut, ProviderEditorSection.Runtime);
+        await cut.Find("[data-testid='provider-runtime-tab-advanced']").ClickAsync();
         cut.Find("[data-testid='providers-config-json']").Input("{}");
         await cut.InvokeAsync(async () => Assert.True(await view.Editor.ValidateAsync()));
         await context.DisposeRenderedComponentsAsync();
@@ -491,7 +605,7 @@ public sealed class ProviderRendererTests {
 
     private static ProviderEditorTarget Target(ProviderScenarioSession view) => new(view.State.ProviderId, view.Activation, view.Editor.Context);
     private static Task Tab(IRenderedComponent<ProviderProfilesSurface> cut, ProviderEditorSection section) =>
-        cut.FindAll("[role='tab']")[ProviderEditorSections.IndexOf(section)].ClickAsync();
+        cut.Find($"[data-testid='provider-editor-tab-{ProviderEditorSections.Token(section)}']").ClickAsync();
     private static BunitContext Context() {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;

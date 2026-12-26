@@ -407,7 +407,7 @@ else {
                                     </FormSection>
                                     break;
                                 case AgentEditorSection.Voice:
-                                    <FormSection Title="Voice" Description="Choose a service for each task. Workspace settings follow changes to the general voice configuration.">
+                                    <FormSection Title="Voice" Description="Workspace follows your voice settings. Realtime transcribes as you speak. After stop transcribes the completed recording.">
                                         <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" data-testid="agents-catalog-voice-access">
                                             @VoiceOption(sectionState)
                                             <AgentVoiceRouteFields State="sectionState" Slot="AgentVoiceRouteFields.VoiceSlot.Microphone" />

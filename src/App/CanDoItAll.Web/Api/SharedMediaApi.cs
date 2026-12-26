@@ -77,7 +77,8 @@ internal static class SharedMediaApi {
             .RequireAuthorization(ApiAuthorizationPolicies.ReadSharedProviderServices)
             .DescribeApi("Read assigned media services", "Requires an active managed machine credential with the exact catalog read scope. The private ETag covers only this credential's projection.",
                 "Assigned version two services and routing identifiers.")
-            .Produces<SharedMediaCatalog>().Produces(304).ProducesApiErrors(401, 403, 503);
+            .Produces<SharedMediaCatalog>().Produces(304).ProducesApiErrors(401, 403, 503)
+            .DescribeApiResponse(304, "The assigned catalog has not changed since the supplied If-None-Match value. Reuse this machine's cached catalog.");
     }
 
     private static async Task<IResult> CatalogAsync(HttpContext context, WebCurrentPrincipalResolver principals,
@@ -108,7 +109,11 @@ internal static class SharedMediaApi {
 
         void Map(string path, SharedMediaOperation operation, AgentProviderOperationKind kind) {
             RouteHandlerBuilder Protect(RouteHandlerBuilder route) => route.WithTags("Shared Providers")
-                .RequireAuthorization(ApiAuthorizationPolicies.InvokeSharedProviderServices);
+                .RequireAuthorization(ApiAuthorizationPolicies.InvokeSharedProviderServices)
+                .DescribeApiResponse(415, "Use the request media type documented for this shared operation.")
+                .DescribeApiResponse(422, "The configured policy or provider rejected this inference input.")
+                .DescribeApiResponse(429, "The shared service is at capacity. Wait before submitting a new request.")
+                .DescribeApiResponse(502, "The shared provider failed to complete the request. Check its operation history before retrying.");
             RouteHandlerBuilder Register(string method, string suffix = "") => Protect(endpoints.MapMethods(SharedMediaRoute.Route + path + suffix, [method], (
                     [FromHeader(Name = SharedMediaRoute.ModelHeader), Description("Opaque model identifier from the version two catalog.")] string model,
                     [FromHeader(Name = SharedMediaRoute.RevisionHeader), Description("Current public revision of the target publication.")] string revision,
@@ -128,10 +133,13 @@ internal static class SharedMediaApi {
                     .WithName("StreamSharedMediaRealtimeTranscription")
                     .WithMetadata(new RequestSizeLimitAttribute(AgentVoiceApi.LiveLimit))
                     .Accepts<byte[]>(AgentVoiceApi.PcmContentType).Produces<AgentVoiceTranscriptionApiResponse>()
+                    .Produces<VoiceRealtimeEvent>(StatusCodes.Status200OK, AgentVoiceApi.StreamContentType)
                     .ProducesApiErrors(400, 401, 403, 409, 413, 415, 429, 502, 503)
                     .DescribeApi("Upload audio for a shared live transcription",
                         "Requires api.shared-providers.v2.invoke and the original machine assignment. Send 100 ms to 120 seconds of mono 24 kHz signed 16-bit little-endian PCM. Charges may apply on interruption. Do not retry.",
-                        "Final transcript and public model ID.", "Raw contiguous mono PCM samples in playback order.");
+                        "JSON returns the final transcript and public model ID. With Accept: application/x-ndjson, previews replace the previous text. " +
+                        "Only a final event confirms success. Discard the preview on error or an incomplete stream. Use HTTP/2 for simultaneous upload and preview.",
+                        "Raw contiguous mono PCM samples in playback order.");
                 return;
             }
             if (operation == SharedMediaOperation.Decide) {

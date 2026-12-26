@@ -1,4 +1,5 @@
 using System.Globalization;
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Installer.Contracts;
 using CanDoItAll.Installer.Core;
 
@@ -82,6 +83,10 @@ public sealed partial class WizardDraft {
             throw new InvalidOperationException("The connection changed. Load the model list again.");
         }
         Models = models;
+        if (kind == ProductProviderKind.OpenAi && ProviderLifecycleRules.IsPublicEndpoint(endpoint.AbsoluteUri) &&
+            OpenAiStarterServices.RecommendChat(models) is { } recommended) {
+            Model = recommended;
+        }
         if (models.Count == 0) {
             throw new InvalidOperationException("The provider reported no models. Choose another provider or configure it later.");
         }

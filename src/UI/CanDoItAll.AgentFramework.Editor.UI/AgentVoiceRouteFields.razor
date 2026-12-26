@@ -2,43 +2,36 @@
     var position = Position;
     var choices = Voices;
 }
-<FormField Text="@Label">
-    <SelectInput TValue="int" Value="@position" ValueChanged="Choose" ValueExpression="@(() => position)"
-                 disabled="@Disabled" data-testid="@TestId">
-        <option value="0">Workspace · @(Inherited ?? "Settings unavailable")</option>
-        <option value="1">Off for this agent</option>
-        @if (position < 0) {
-            <option value="-1" disabled>Unavailable · @Current?.Model</option>
-        }
-        @for (var index = 0; index < options.Length; index++) {
-            var item = options[index];
-            <option value="@(index + 2)">@item.Provider · @(item.IsPrivate ? "Private" : "External") · @(item.Route.DriverKind == AgentVoiceDriverKind.OpenAiRealtime ? "Realtime" : "HTTP") · @item.Model@(item.Route.Model.Length == 0 ? " (default)" : "")</option>
-        }
-    </SelectInput>
-</FormField>
-@if (position < 0) {
-    <Alert AlertStyle="AlertStyle.Warning">The saved service is unavailable. Choose a different service or turn this option off.</Alert>
-}
-@if (Slot != VoiceSlot.Speech && Current is { IsEnabled: true } route) {
-    <FormField Text="Language code (optional)">
-        <TextInput Value="@route.Language" ValueChanged="value => Current = route with { Language = value?.Trim() ?? string.Empty }"
-                   ValueExpression="@(() => route.Language)" disabled="@Disabled" maxlength="32"
-                   placeholder="Automatic, or enter a code such as cs" data-testid="@($"{TestId}-language")" />
-    </FormField>
-}
-@if (Slot == VoiceSlot.Speech && Current is not { IsEnabled: false }) {
-    <FormField Text="Voice">
-        <SelectInput @bind-Value="Speaker" disabled="@(Disabled || choices.Count == 0 && Speaker.Length == 0)"
-                     data-testid="agents-catalog-voice-override">
-            <option value="">@(Current is null ? "Use workspace voice" : choices.Count == 0 ? "Provider voice" : "Choose a voice")</option>
-            @if (Speaker.Length > 0 && !choices.Contains(Speaker, StringComparer.Ordinal)) {
-                <option value="@Speaker">@Speaker (unavailable)</option>
+<Grid Gap="LayoutGap.Small" AlignItems="AlignItems.Start" ColumnTemplate="repeat(auto-fit,minmax(min(100%,23rem),1fr))">
+    <FormField Text="@Label">
+        <SelectInput TValue="int" Value="@position" ValueChanged="Choose" ValueExpression="@(() => position)"
+                     Disabled="@Disabled" data-testid="@TestId" title="@ServiceLabel(position)"
+                     style="padding-inline-end: 2.25rem; text-overflow: ellipsis">
+            <option value="0">@ServiceLabel(0)</option>
+            <option value="1">@ServiceLabel(1)</option>
+            @if (position < 0) {
+                <option value="-1" disabled>@ServiceLabel(-1)</option>
             }
-            @foreach (var id in choices) {
-                <option value="@id">@id</option>
+            @for (var index = 0; index < options.Length; index++) {
+                <option value="@(index + 2)">@ServiceLabel(index + 2)</option>
             }
         </SelectInput>
     </FormField>
+    @if (Slot != VoiceSlot.Speech && Current is { IsEnabled: true } route) {
+        <ConversationLanguagePicker @key="(route.ProviderProfileId, route.DriverKind, route.Model)"
+                                    Value="@route.Language" ValueChanged="value => Current = route with { Language = value }"
+                                    Label="@(Slot == VoiceSlot.Microphone ? "Spoken language" : "Recording language")"
+                                    Disabled="@Disabled" TestId="@($"{TestId}-language")" />
+    }
+    @if (Slot == VoiceSlot.Speech && Current is not { IsEnabled: false }) {
+        <ConversationVoicePicker Choices="@choices" @bind-Value="Speaker" Inherit="@(Current is null)"
+                                 Disabled="@(Disabled || position < 0)" TestId="agents-catalog-voice-override" />
+    }
+</Grid>
+@if (position < 0) {
+    <Alert AlertStyle="AlertStyle.Warning">The saved service is unavailable. Choose a different service or turn this option off.</Alert>
+} else if (Slot == VoiceSlot.Speech && Current is not { IsEnabled: false } && Speaker.Length > 0 && !choices.Contains(Speaker, StringComparer.Ordinal)) {
+    <Alert AlertStyle="AlertStyle.Warning">The saved voice is unavailable. Choose another voice or use the service default.</Alert>
 }
 
 @code {
@@ -64,6 +57,21 @@
         VoiceSlot.Files => "Recording uploads (HTTP)",
         _ => "Read replies aloud"
     };
+
+    private string ServiceLabel(int position) {
+        if (position <= 1) {
+            return position switch {
+                0 => $"Workspace · {Inherited ?? "Settings unavailable"}",
+                1 => "Off for this agent",
+                _ => $"Unavailable · {Current?.Model}"
+            };
+        }
+        var item = options[position - 2];
+        var mode = item.Route.DriverKind == AgentVoiceDriverKind.OpenAiRealtime ? "Realtime"
+            : Slot == VoiceSlot.Microphone ? "After stop" : "HTTP";
+        var model = item.Route.Model.Length == 0 ? $"{item.Model} (default)" : item.Model;
+        return $"{mode} · {item.Provider} · {(item.IsPrivate ? "Private" : "External")} · {model}";
+    }
 
     protected override void OnParametersSet() {
         options = State.VoiceServices.Where(option => Slot switch {
@@ -127,10 +135,19 @@
         Current = index switch {
             0 => null,
             1 => new AgentVoiceRoute(),
-            _ => options[index - 2].Route
+            _ => NewSelection(options[index - 2])
         };
         if (Slot == VoiceSlot.Speech) {
             Access.PreferredVoiceId = string.Empty;
         }
+    }
+
+    private AgentVoiceRoute NewSelection(AgentVoiceServiceOption option) {
+        if (Slot != VoiceSlot.Speech) {
+            return option.Route with { Language = Current?.Language ?? string.Empty };
+        }
+        var speaker = option.Voices.Contains(Speaker, StringComparer.Ordinal) ? Speaker :
+            option.Voices.Count == 1 ? option.Voices[0] : string.Empty;
+        return option.Route with { VoiceId = speaker };
     }
 }

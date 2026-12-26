@@ -1,0 +1,50 @@
+@using System.Globalization
+
+<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+    <FormField Text="@Label">
+        <SelectInput TValue="string" Value="@Selection" ValueChanged="ChooseAsync" ValueExpression="@(() => Selection)"
+                     Disabled="@Disabled" aria-label="@Label" data-testid="@TestId">
+            <option value="">Automatic</option>
+            @foreach (var language in Languages) {
+                <option value="@language.Name">@language.EnglishName · @language.Name</option>
+            }
+            <option value="@Other">Other language code…</option>
+        </SelectInput>
+    </FormField>
+    @if (Selection == Other) {
+        <FormField Text="Custom language code">
+            <TextInput Value="@Value" ValueChanged="SetCustomAsync" ValueExpression="@(() => Value)"
+                       disabled="@Disabled" maxlength="32" placeholder="For example, pt-BR"
+                       data-testid="@($"{TestId}-custom")" />
+        </FormField>
+    }
+</Stack>
+
+@code {
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string Label { get; set; } = "Language";
+    [Parameter, EditorRequired] public string TestId { get; set; } = string.Empty;
+
+    private const string Other = "__other__";
+    private static readonly CultureInfo[] Languages = CultureInfo.GetCultures(CultureTypes.NeutralCultures)
+        .Where(culture => culture.Name.Length == 2)
+        .OrderBy(culture => culture.EnglishName, StringComparer.Ordinal)
+        .ToArray();
+
+    private bool enteringCode;
+    private string Selection => enteringCode || Value.Length > 0 && !Languages.Any(item => item.Name == Value)
+        ? Other : Value;
+
+    private Task ChooseAsync(string? code) {
+        if (Disabled) {
+            return Task.CompletedTask;
+        }
+        enteringCode = code == Other;
+        return enteringCode ? Task.CompletedTask : ValueChanged.InvokeAsync(code ?? string.Empty);
+    }
+
+    private Task SetCustomAsync(string? code) =>
+        Disabled ? Task.CompletedTask : ValueChanged.InvokeAsync(code?.Trim() ?? string.Empty);
+}

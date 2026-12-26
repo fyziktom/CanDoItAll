@@ -20,7 +20,9 @@ public partial class SharedAgentWindowContent {
     private bool canUseSpeech;
     private bool voiceEnabled;
     private bool recording;
-    private bool liveRecording;
+    private bool starting;
+    private string liveTranscript = string.Empty;
+    private string voiceNotice = string.Empty;
     private readonly BrowserVoiceCapture microphone = new();
     private HistoryCaller? voiceCaller;
     private DateTimeOffset? voiceRevision;
@@ -33,8 +35,13 @@ public partial class SharedAgentWindowContent {
     private bool voiceStarted;
     private bool wasHidden;
     private string voiceOwner = Guid.NewGuid().ToString("N");
-    private string VoiceStatus => !canUseVoice ? "Voice disabled for this agent" : recording && liveRecording ? "Streaming to OpenAI" : recording ? "Recording" : transcribing ? "Transcribing" :
-        speaking ? "Speaking" : voiceEnabled ? "Audio mode on" : string.Empty;
+    private string VoiceStatus => !canUseVoice ? "Voice disabled for this agent"
+        : starting ? "Starting microphone · Wait before speaking"
+        : recording ? microphone.RecordingStatus(voiceDraft.CanSend(draft, attachments.Count, draftRevision))
+        : transcribing ? "Mic off · Finishing transcript"
+        : speaking ? "Mic off · Playing reply"
+        : voiceNotice.Length > 0 ? voiceNotice
+        : voiceEnabled ? "Read replies aloud · Mic off" : string.Empty;
 
     [Inject] private IJSRuntime Js { get; set; } = default!;
     [Inject] private IAgentVoiceService Voice { get; set; } = default!;
@@ -119,8 +126,14 @@ public partial class SharedAgentWindowContent {
         if (!access.CanUseVoiceMode || voiceCaller is not null && (voiceCaller != caller ||
             voiceRevision != revision || !access.Matches(voiceSelection) || voiceChatProviderId != chatProviderId)) {
             canUseVoice = false;
-            await StopVoiceAsync();
             error = "Voice access for this agent has changed.";
+            await StopVoiceAsync();
+            if (!lifetime.IsCancellationRequested) {
+                await InvokeAsync(() => {
+                    NotifyWindow();
+                    StateHasChanged();
+                });
+            }
             return null;
         }
         voiceCaller = caller;
@@ -131,6 +144,7 @@ public partial class SharedAgentWindowContent {
     }
 
     private Task SetVoiceModeAsync(bool enabled) => ActAsync(async () => {
+        voiceNotice = string.Empty;
         if (!enabled) {
             await StopVoiceAsync();
         } else if (await CheckVoiceAsync(voiceOwner) is not null) {
@@ -138,13 +152,21 @@ public partial class SharedAgentWindowContent {
         }
     });
 
+    private async Task CancelRecordingAsync() {
+        if (!starting && !recording) {
+            return;
+        }
+        await StopVoiceAsync();
+        voiceNotice = "Cancelled · Mic off · No message sent";
+        NotifyWindow();
+    }
+
     private async Task ToggleRecordingAsync() {
         var send = false;
         var owner = voiceOwner;
         await ActAsync(async () => {
-            if (await CheckVoiceAsync(owner) is not { } selectedVoice) {
-                return;
-            }
+            starting = !recording;
+            voiceNotice = string.Empty;
             try {
                 async ValueTask VerifyAsync(CancellationToken token) {
                     token.ThrowIfCancellationRequested();
@@ -153,20 +175,40 @@ public partial class SharedAgentWindowContent {
                     }
                 }
                 if (!recording) {
+                    if (await CheckVoiceAsync(owner) is not { } selectedVoice) {
+                        return;
+                    }
                     voiceDraft = VoiceDraft.Capture(draft, attachments.Count, draftRevision);
                     voiceStarted = true;
-                    liveRecording = await microphone.StartAsync(Js, owner, Voice, LiveTranscription.SingleOrDefault(),
+                    var live = await microphone.StartAsync(Js, owner, Voice, LiveTranscription.SingleOrDefault(),
                         VerifyAsync, lifetime.Token, voiceCaller ?? throw new UnauthorizedAccessException(),
+                        partial: text => _ = InvokeAsync(() => {
+                            if (VoiceCurrent(owner) && recording) {
+                                liveTranscript = text;
+                                StateHasChanged();
+                            }
+                        }),
                         access: selectedVoice, chatProviderId: voiceChatProviderId);
                     if (!VoiceCurrent(owner)) {
                         return;
                     }
                     recording = true;
                     voiceEnabled = canUseSpeech;
+                    if (live) {
+                        _ = microphone.ObserveLiveFailureAsync(failure => InvokeAsync(async () => {
+                            if (VoiceCurrent(owner) && recording) {
+                                await RecordingFailedAsync(failure);
+                                NotifyWindow();
+                                StateHasChanged();
+                            }
+                        }));
+                    }
                     return;
                 }
                 recording = false;
+                liveTranscript = string.Empty;
                 transcribing = true;
+                StateHasChanged();
                 var result = await microphone.StopAsync(Js, owner, Voice, VerifyAsync,
                     lifetime.Token, voiceCaller ?? throw new UnauthorizedAccessException());
                 if (!VoiceCurrent(owner)) {
@@ -181,21 +223,32 @@ public partial class SharedAgentWindowContent {
                 draftRevision++;
                 composerKey++;
                 send = merged.Send && !result.RequiresReview;
-            } catch (JSException) when (!VoiceCurrent(owner)) {
+                if (!send) {
+                    voiceNotice = result.RequiresReview ? "Private transcription · Review the chat destination before sending" : "Added to draft";
+                }
+            } catch (Exception) when (!VoiceCurrent(owner)) {
                 return;
             } catch (OperationCanceledException) when (!transcribing && !lifetime.IsCancellationRequested) {
-                return;
-            } catch (Exception failure) when (failure is not UnauthorizedAccessException && !lifetime.IsCancellationRequested) {
-                Log.LogWarning("Agent {AgentId} recording failed ({Failure}).", Agent.Id, failure.GetType().Name);
-                error = transcribing ? "Transcription failed. Check the voice provider." : "Recording failed. Check microphone access.";
+                voiceNotice = "Recording cancelled";
+            } catch (UnauthorizedAccessException) {
                 await StopVoiceAsync();
+                throw;
+            } catch (Exception failure) {
+                await RecordingFailedAsync(failure);
             } finally {
+                starting = false;
                 transcribing = false;
             }
         });
         if (send && VoiceCurrent(owner)) {
             await SendAsync();
         }
+    }
+
+    private async Task RecordingFailedAsync(Exception failure) {
+        Log.LogWarning("Agent {AgentId} recording failed ({Failure}).", Agent.Id, failure.GetType().Name);
+        error = BrowserVoiceCapture.ErrorMessage(failure, starting);
+        await StopVoiceAsync();
     }
 
     private Task SpeakAsync() => ActAsync(async () => {
@@ -214,6 +267,7 @@ public partial class SharedAgentWindowContent {
             return;
         }
         speaking = true;
+        voiceNotice = string.Empty;
         voiceStarted = true;
         try {
             await Js.InvokeVoidAsync(VoiceJs + "clearAudioQueueForOwner", lifetime.Token, owner);
@@ -250,8 +304,11 @@ public partial class SharedAgentWindowContent {
 
     private async Task StopVoiceAsync() {
         var owner = voiceOwner;
-        microphone.Release(owner);
         voiceOwner = Guid.NewGuid().ToString("N");
+        microphone.Release(owner);
+        liveTranscript = string.Empty;
+        voiceNotice = string.Empty;
+        starting = false;
         voiceCaller = null;
         voiceSelection = null;
         voiceChatProviderId = null;

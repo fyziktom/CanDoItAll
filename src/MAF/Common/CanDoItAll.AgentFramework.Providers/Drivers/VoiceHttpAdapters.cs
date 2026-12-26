@@ -20,6 +20,8 @@ internal interface IVoiceRecordingAdapter : IVoiceHttpAdapter {
 
 internal interface IVoiceSpeechAdapter : IVoiceHttpAdapter {
     string SpeechPath { get; }
+    string VoiceCatalogPath { get; }
+    IEnumerable<VoiceCatalogModel> ReadVoiceCatalog(JsonElement root);
     HttpContent Encode(VoiceSpeech request);
 }
 
@@ -52,6 +54,28 @@ internal sealed class OpenAiAudioAdapter : IVoiceRecordingAdapter, IVoiceSpeechA
     public VoiceHttpProtocol Protocol => VoiceHttpProtocol.OpenAiAudio;
     public string TranscriptionPath => "audio/transcriptions";
     public string SpeechPath => "audio/speech";
+    public string VoiceCatalogPath => "audio/models";
+
+    public IEnumerable<VoiceCatalogModel> ReadVoiceCatalog(JsonElement root) {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("models", out var models) ||
+            models.ValueKind != JsonValueKind.Array) {
+            throw new JsonException("Expected an audio model catalog.");
+        }
+        foreach (var model in models.EnumerateArray()) {
+            if (model.ValueKind != JsonValueKind.Object || !model.TryGetProperty("id", out var id) || id.ValueKind != JsonValueKind.String) {
+                throw new JsonException("Invalid model in the audio catalog.");
+            }
+            if (!model.TryGetProperty("voices", out var voices)) {
+                continue;
+            }
+            if (voices.ValueKind != JsonValueKind.Array || voices.GetArrayLength() > 256) {
+                throw new JsonException("Invalid speaker list.");
+            }
+            yield return new(id.GetString()!, voices.EnumerateArray().Select(speaker =>
+                speaker.ValueKind == JsonValueKind.Object && speaker.TryGetProperty("id", out var key) && key.ValueKind == JsonValueKind.String
+                    ? key.GetString()! : throw new JsonException("Expected a speaker ID.")).ToArray());
+        }
+    }
 
     public HttpContent Encode(VoiceRecording request) => RecordingMultipart.Encode(request, "model", request.Model);
 
@@ -84,6 +108,28 @@ internal sealed class WhisperCppAdapter : IVoiceRecordingAdapter {
 internal sealed class PiperSpeechAdapter : IVoiceSpeechAdapter {
     public VoiceHttpProtocol Protocol => VoiceHttpProtocol.Piper;
     public string SpeechPath => "synthesize";
+    public string VoiceCatalogPath => "voices";
+
+    public IEnumerable<VoiceCatalogModel> ReadVoiceCatalog(JsonElement root) {
+        if (root.ValueKind != JsonValueKind.Object) {
+            throw new JsonException("Expected a Piper voice catalog.");
+        }
+        foreach (var voice in root.EnumerateObject()) {
+            if (voice.Value.ValueKind != JsonValueKind.Object) {
+                throw new JsonException("Invalid Piper voice.");
+            }
+            if (!voice.Value.TryGetProperty("speaker_id_map", out var speakers)) {
+                yield return new(voice.Name, []);
+                continue;
+            }
+            if (speakers.ValueKind != JsonValueKind.Object) {
+                throw new JsonException("Invalid Piper speaker map.");
+            }
+            yield return new(voice.Name, speakers.EnumerateObject().Select(speaker =>
+                speaker.Value.ValueKind == JsonValueKind.Number && speaker.Value.TryGetInt32(out var id) && id >= 0
+                    ? speaker.Name : throw new JsonException("Invalid Piper speaker.")).Take(257).ToArray());
+        }
+    }
 
     public HttpContent Encode(VoiceSpeech request) {
         var body = new Dictionary<string, string> { ["text"] = request.Text, ["voice"] = request.Model };

@@ -193,6 +193,17 @@
             </MiddleContent>
             <Composer>
                 @if (Presentation.Selected is not null) {
+                @if (rendered.Dictation is { } voice) {
+                    @if (voice.ShowLanguage) {
+                        <ConversationLanguagePicker @key="(rendered.Generation, voice.Selected)" Label="Spoken language"
+                                                    Value="@voice.Language" TestId="llm-chat-microphone-language"
+                                                    ValueChanged="@((string code) => Intent.InvokeAsync(new(rendered.Generation, ConversationWorkspaceAction.SelectLanguage, Text: code, MicrophoneId: voice.Selected)))" />
+                    }
+                    <ConversationVoiceFeedback TestId="llm-chat-voice" Recording="@voice.Recording" Status="@voice.Status"
+                                               Tone="@voice.Tone" LiveMonitorId="@voice.MonitorId" LiveTranscript="@voice.Transcript"
+                                               CanCancel="@(voice.Phase != DictationPhase.Idle)"
+                                               Cancel="@(() => Emit(rendered, ConversationWorkspaceAction.CancelRecording))" />
+                }
                 <ConversationComposer @key="Presentation.Generation" DraftPrompt="@Presentation.DraftPrompt"
                                       DraftPromptChanged="value => Emit(rendered, ConversationWorkspaceAction.DraftChanged, text: value ?? string.Empty)"
                                       SendRequested="@(() => Emit(rendered, ConversationWorkspaceAction.Send))"
@@ -205,7 +216,39 @@
                                       SendAriaLabel="Send Simple Chat message">
                     <LeadingActions>
                         @ComposerActions
+                        @if (rendered.Dictation is { Current: not null } language) {
+                            <Button Icon="translate" Tone="@(language.ShowLanguage ? ButtonTone.Primary : ButtonTone.Default)"
+                                    Size="ButtonSize.Small" Disabled="@(language.Phase != DictationPhase.Idle || rendered.IsMutating)"
+                                    title="@($"Spoken language · {(language.Language.Length == 0 ? "Automatic" : language.Language)}")"
+                                    aria-label="Spoken language" aria-expanded="@(language.ShowLanguage ? "true" : "false")"
+                                    Click="@(() => Emit(rendered, ConversationWorkspaceAction.ToggleLanguage))"
+                                    data-testid="llm-chat-language-toggle" />
+                        }
                     </LeadingActions>
+                    <TrailingActions>
+                        @if (rendered.Dictation is { Choices.Length: > 0 } mic) {
+                            <SelectInput TValue="Guid?" Value="@mic.Selected" ValueExpression="@(() => mic.Selected)"
+                                         ValueChanged="@((Guid? id) => Intent.InvokeAsync(new(rendered.Generation, ConversationWorkspaceAction.SelectMicrophone, MicrophoneId: id)))"
+                                         Class="llm-chat-microphone" Disabled="@(mic.Phase != DictationPhase.Idle || rendered.IsMutating)"
+                                         title="@(mic.Current?.Label ?? "Choose a transcription service")" aria-label="Transcription service"
+                                         data-testid="llm-chat-microphone-service">
+                                @if (!mic.Choices.Any(choice => choice.Key is null)) {
+                                    <option value="" disabled>Choose microphone</option>
+                                }
+                                @foreach (var choice in mic.Choices) {
+                                    <option value="@(choice.Key?.ToString() ?? string.Empty)">@choice.Label</option>
+                                }
+                            </SelectInput>
+                            <Button Icon="@(mic.Recording ? "stop" : "mic")" Text="@(mic.Recording ? "Stop" : "Record")"
+                                    Tone="@(mic.Recording ? ButtonTone.Danger : ButtonTone.Default)" Size="ButtonSize.Small"
+                                    Class="chat-composer__icon-button chat-composer__optional-label" IsBusy="@mic.Busy"
+                                    Disabled="@(mic.Busy || !mic.Recording && (mic.Current is null || rendered.IsMutating))"
+                                    Click="@(() => Emit(rendered, ConversationWorkspaceAction.ToggleRecording))"
+                                    aria-label="@(mic.Recording ? "Stop voice recording" : "Start voice recording")"
+                                    title="@(mic.Recording ? "Stop and add to draft" : "Record a draft")"
+                                    data-testid="llm-chat-voice-record" />
+                        }
+                    </TrailingActions>
                 </ConversationComposer>
                 }
             </Composer>

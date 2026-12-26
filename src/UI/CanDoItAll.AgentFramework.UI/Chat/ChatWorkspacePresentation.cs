@@ -10,7 +10,7 @@ public sealed record ChatExecutionStep(Guid Id, string State, string Tone, strin
 
 public enum ChatWorkspaceAction {
     DraftChanged, Send, Approvals, ApproveRemaining, AttachArtifacts, SessionTitleChanged,
-    VoiceModeChanged, ToggleRecording, SpeakLatest, ExecutionEntry, ExecutionHistory, RemoveAttachment
+    VoiceModeChanged, ToggleRecording, SpeakLatest, ExecutionEntry, ExecutionHistory, RemoveAttachment, CancelRecording
 }
 
 public sealed record ChatWorkspaceIntent(long Revision, ChatWorkspaceAction Action, string? Text = null,
@@ -49,6 +49,9 @@ public sealed record ChatWorkspacePresentation {
     public bool IsVoiceRecording { get; init; }
     public bool IsVoiceTranscribing { get; init; }
     public bool IsVoiceSpeaking { get; init; }
+    public bool CanCancelRecording { get; init; }
+    public string? LiveMonitorId { get; init; }
+    public string LiveTranscript { get; init; } = "";
     public string VoiceStatusText { get; init; } = "";
     public string VoiceStatusTone { get; init; } = "neutral";
 }

@@ -81,10 +81,12 @@
                             AttachmentFilesSelected="SelectImagesAsync" PromptFilesSelected="SelectDocumentsAsync"
                             PromptFilesDisabled="@(!CanSendDocument)" CanUseVoiceMode="canUseVoice"
                             CanUseMicrophone="canUseMicrophone" CanUseSpeech="canUseSpeech"
-                            IsVoiceRecording="recording" IsVoiceTranscribing="transcribing" IsVoiceSpeaking="speaking"
+                            IsVoiceRecording="recording" IsVoiceTranscribing="@(starting || transcribing)" IsVoiceSpeaking="speaking"
+                            LiveTranscript="@liveTranscript" LiveMonitorId="@(recording ? microphone.LiveMonitorId : null)"
+                            CancelRecordingRequested="@(starting || recording ? EventCallback.Factory.Create(this, CancelRecordingAsync) : default)"
                             IsVoiceModeEnabled="voiceEnabled" VoiceModeChanged="SetVoiceModeAsync"
                             VoiceRecordingToggled="ToggleRecordingAsync" SpeakLatestAssistantMessageRequested="SpeakAsync"
-                            VoiceStatusText="@VoiceStatus" VoiceStatusTone="@(recording ? "warning" : "info")"
+                            VoiceStatusText="@VoiceStatus" VoiceStatusTone="@(recording ? "danger" : "info")"
                             SendRequested="SendAsync" SessionTitleChanged="RenameAsync">
             <HeaderContext>
                 <AgentConversationContextSurface State="Context">
@@ -487,6 +489,7 @@
         if (session is null || SendBlocked) {
             return;
         }
+        voiceNotice = string.Empty;
         var previous = thread;
         await ActAsync(async () => {
             var share = CanUpload && RequestedOutput.HasValue && ShareNext;

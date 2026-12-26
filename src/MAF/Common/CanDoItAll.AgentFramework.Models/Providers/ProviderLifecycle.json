@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "authority": "OpenAI",
-  "revision": 2026122401,
+  "revision": 2026122601,
   "verifiedOn": "2026-12-24",
   "validThrough": "2027-03-31",
   "source": "https://developers.openai.com/api/docs/deprecations",
@@ -34,7 +34,7 @@
       ],
       "shutdown": "2027-01-06",
       "replacement": null,
-      "description": "Review a compatible speech service in Voice. Realtime requires a separate connection."
+      "description": "Choose a supported speech service in Voice defaults. You can enable Realtime on the same OpenAI profile in Providers."
     },
     {
       "operations": [

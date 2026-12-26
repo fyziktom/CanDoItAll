@@ -155,6 +155,10 @@
     </MiddleContent>
 
     <Composer>
+        <ConversationVoiceFeedback TestId="chat-voice" Recording="@IsVoiceRecording"
+                                   Status="@VoiceStatusText" Tone="@VoiceStatusTone"
+                                   LiveMonitorId="@Presentation.LiveMonitorId" LiveTranscript="@Presentation.LiveTranscript"
+                                   CanCancel="@Presentation.CanCancelRecording" Cancel="@(() => EmitAsync(ChatWorkspaceAction.CancelRecording))" />
         <ConversationComposer DraftPrompt="@DraftPrompt"
                               IsDraftReadOnly="@Presentation.IsDraftReadOnly"
                               DraftPromptChanged="@(value => EmitAsync(ChatWorkspaceAction.DraftChanged, value))"
@@ -178,35 +182,36 @@
                     }
             </LeadingActions>
             <TrailingActions>
-                    <Button Icon="@(IsVoiceRecording ? "stop" : "mic")"
-                            Tone="@(IsVoiceModeEnabled ? ButtonTone.Primary : ButtonTone.Default)"
-                            Size="ButtonSize.Small"
-                            Disabled="@(!CanUseVoiceMode || !Presentation.CanUseMicrophone || IsBusy || IsVoiceTranscribing || HasPendingApprovals)"
-                            IsBusy="@IsVoiceTranscribing"
-                            Class="chat-composer__icon-button"
-                            Click="ToggleVoiceRecordingAsync"
-                            aria-label="@ResolveVoiceRecordingLabel()"
-                            title="@ResolveVoiceRecordingLabel()"
-                            data-testid="chat-voice-record-button" />
-                    <Button Icon="volume_up"
+                    <Button Icon="play_arrow"
                             Tone="ButtonTone.Default"
                             Size="ButtonSize.Small"
-                            Disabled="@(!CanUseVoiceMode || !Presentation.CanUseSpeech || IsBusy || IsVoiceSpeaking)"
+                            Disabled="@(SpeechControlsDisabled || IsVoiceSpeaking)"
                             IsBusy="@IsVoiceSpeaking"
                             Class="chat-composer__icon-button"
                             Click="@(async () => await EmitAsync(ChatWorkspaceAction.SpeakLatest))"
                             aria-label="Speak latest assistant message"
                             title="@(Presentation.CanUseSpeech ? "Speak latest assistant message" : "Speech is off for this agent")"
                             data-testid="chat-voice-speak-button" />
-                    <Button Icon="hearing"
-                            Tone="@(IsVoiceModeEnabled ? ButtonTone.Primary : ButtonTone.Default)"
+                    <Button Icon="@(IsVoiceModeEnabled ? "volume_up" : "volume_off")" Text="@(Compact ? null : "Read replies")"
+                            Tone="@(IsVoiceModeEnabled ? ButtonTone.Info : ButtonTone.Default)"
                             Size="ButtonSize.Small"
-                            Disabled="@(!CanUseVoiceMode || !Presentation.CanUseSpeech || IsBusy)"
-                            Class="chat-composer__icon-button"
+                            Disabled="@SpeechControlsDisabled"
+                            Class="chat-composer__icon-button chat-composer__optional-label"
                             Click="ToggleVoiceModeAsync"
-                            aria-label="Toggle audio mode"
-                            title="@(Presentation.CanUseSpeech ? "Toggle audio mode" : "Speech is off for this agent")"
+                            aria-pressed="@(IsVoiceModeEnabled ? "true" : "false")"
+                            aria-label="Read replies aloud automatically"
+                            title="@(Presentation.CanUseSpeech ? "Read replies aloud automatically" : "Speech is off for this agent")"
                             data-testid="chat-voice-mode-button" />
+                    <Button Icon="@(IsVoiceRecording ? "stop" : "mic")" Text="@(IsVoiceRecording ? "Stop" : "Record")"
+                            Tone="@(IsVoiceRecording ? ButtonTone.Danger : ButtonTone.Default)"
+                            Size="ButtonSize.Small"
+                            Disabled="@(!IsVoiceRecording && (!CanUseVoiceMode || !Presentation.CanUseMicrophone || IsBusy || IsVoiceSpeaking || IsVoiceTranscribing || HasPendingApprovals))"
+                            IsBusy="@IsVoiceTranscribing"
+                            Class="chat-composer__icon-button" Style="min-inline-size: 5.75rem"
+                            Click="ToggleVoiceRecordingAsync"
+                            aria-label="@ResolveVoiceRecordingLabel()"
+                            title="@ResolveVoiceRecordingLabel()"
+                            data-testid="chat-voice-record-button" />
             </TrailingActions>
             <Footer>
 
@@ -238,16 +243,12 @@
             </div>
         }
 
-        @if (ShouldRenderComposerStatusRow()) {
+        @if (HasPendingApprovals) {
             <div class="chat-composer-status">
-            <TextBlock TextStyle="TextStyle.Eyebrow"
-                       Value="@ResolveComposerGuidance()" />
+                <TextBlock TextStyle="TextStyle.Eyebrow"
+                           Value="@ResolveComposerGuidance()" />
 
-            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                @if (!string.IsNullOrWhiteSpace(VoiceStatusText)) {
-                    <StatusBadge Tone="@VoiceStatusTone" Text="@VoiceStatusText" />
-                }
-                @if (HasPendingApprovals) {
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                     @if (!IsAutoApprovalActive()) {
                         <Button Text="Approve remaining in this run"
                                 Disabled="@IsBusy"
@@ -266,8 +267,7 @@
                             Disabled="@IsBusy"
                             Click="@(() => SubmitUniformDecisionAsync(false))"
                             data-testid="chat-reject-button" />
-                }
-            </Cluster>
+                </Cluster>
             </div>
         }
             </Footer>
@@ -315,6 +315,7 @@
     private bool IsVoiceRecording => Presentation.IsVoiceRecording;
     private bool IsVoiceTranscribing => Presentation.IsVoiceTranscribing;
     private bool IsVoiceSpeaking => Presentation.IsVoiceSpeaking;
+    private bool SpeechControlsDisabled => !CanUseVoiceMode || !Presentation.CanUseSpeech || IsBusy || IsVoiceRecording || IsVoiceTranscribing;
     private string VoiceStatusText => Presentation.VoiceStatusText;
     private string VoiceStatusTone => Presentation.VoiceStatusTone;
     private bool HasPendingApprovals => !Presentation.Approvals.IsEmpty;
@@ -369,7 +370,6 @@
         => Session is null || editor.Title.Trim() == Session.Title ? Task.CompletedTask : EmitAsync(ChatWorkspaceAction.SessionTitleChanged, editor.Title.Trim());
     private bool IsAutoApprovalActive() => Presentation.AutoApproval;
     private string ResolveComposerGuidance() => Presentation.ComposerGuidance;
-    private bool ShouldRenderComposerStatusRow() => HasPendingApprovals || !string.IsNullOrWhiteSpace(VoiceStatusText);
     private string ResolveVoiceRecordingLabel() => !Presentation.CanUseMicrophone ? "Microphone is off for this agent"
         : IsVoiceRecording ? "Stop voice recording" : "Start voice recording";
     private Task ToggleVoiceModeAsync() => EmitAsync(ChatWorkspaceAction.VoiceModeChanged, enabled: !IsVoiceModeEnabled);

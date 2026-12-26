@@ -187,7 +187,7 @@ public partial class AgentsHomePage : IDisposable {
         new(AgentWorkspaceTabs.SimpleChats, "Simple Chats"),
         new(AgentWorkspaceTabs.Providers, "Providers", ResolveSummaryValue(providerCount)),
         new(AgentWorkspaceTabs.RequestHistory, "Request history"),
-        new(AgentWorkspaceTabs.Voice, "Voice"),
+        new(AgentWorkspaceTabs.Voice, "Voice defaults"),
         new(AgentWorkspaceTabs.FloatingChat, "Floating chat"),
         new(AgentWorkspaceTabs.Chat, "Chat"),
         new(AgentWorkspaceTabs.Capabilities, "Capabilities", ResolveSummaryValue(capabilityCount)),

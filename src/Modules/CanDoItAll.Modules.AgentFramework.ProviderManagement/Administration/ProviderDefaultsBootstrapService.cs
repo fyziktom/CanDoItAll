@@ -97,11 +97,12 @@ public sealed class ProviderDefaultsBootstrapService(DatasetActivationService ac
                 SupportsStreaming = true,
                 SupportsToolCalling = true,
                 SupportsStructuredOutput = true,
-                SupportsVision = false,
+                SupportsVision = true,
                 LastHealthStatus = "OpenAI active",
                 LastHealthCheckAtUtc = null,
                 ExtraSettingsJson = ProviderSeedOrigin.RecordCreation(
-                    BuildRuntimeBootstrapOpenAiProviderConfigurationJson(openAiSecretId),
+                    OpenAiStarterServices.Configure(BuildRuntimeBootstrapOpenAiProviderConfigurationJson(openAiSecretId),
+                        RuntimeBootstrapOpenAiBaseUrl, RuntimeBootstrapOpenAiModel),
                     RuntimeBootstrapOpenAiProviderId, RuntimeBootstrapOpenAiModel)
             };
             dbContext.Set<ProviderProfile>().Add(openAiProvider);

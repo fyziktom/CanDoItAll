@@ -13,7 +13,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="$(MicrosoftAspNetCoreComponentsVersion)" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="$(MicrosoftExtensionsAIPackageVersion)" />
-    <PackageReference Include="Quartz.Extensions.Hosting" Version="4.10.0" />
+    <PackageReference Include="Quartz.Extensions.Hosting" Version="4.10.1" />
   </ItemGroup>
 
   <ItemGroup>

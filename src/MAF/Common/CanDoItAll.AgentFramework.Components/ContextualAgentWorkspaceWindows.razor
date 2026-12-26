@@ -217,6 +217,7 @@
                                 DraftPrompt="@draftPrompt"
                                 DraftPromptChanged="HandleDraftPromptChangedAsync"
                                 IsBusy="@isChatBusy"
+                                IsSendBlocked="@IsCapturingVoice"
                                 ComposerKey="@composerKey"
                                 RunStateText="@runStateText"
                                 RunStateTone="@runStateTone"
@@ -228,9 +229,12 @@
                                 CanUseSpeech="@(SelectedAgentVoiceAccess.Routing?.Speech?.IsEnabled != false)"
                                 IsVoiceModeEnabled="@isVoiceModeEnabled"
                                 IsVoiceRecording="@isVoiceRecording"
-                                IsVoiceTranscribing="@isVoiceTranscribing"
+                                IsVoiceTranscribing="@(isVoiceStarting || isVoiceTranscribing)"
+                                CancelRecordingRequested="@(isVoiceStarting || isVoiceRecording ? EventCallback.Factory.Create(this, CancelRecording) : default)"
+                                LiveMonitorId="@(isVoiceRecording ? microphone.LiveMonitorId : null)"
+                                LiveTranscript="@liveTranscript"
                                 IsVoiceSpeaking="@isVoiceSpeaking"
-                                VoiceStatusText="@voiceStatusText"
+                                VoiceStatusText="@CurrentVoiceStatus"
                                 VoiceStatusTone="@voiceStatusTone"
                                 SendRequested="SendMessageAsync"
                                 ApprovalDecisionsRequested="HandleApprovalDecisionsAsync"
@@ -363,6 +367,8 @@
         voiceLifetime = new();
         previousLifetime.Cancel();
         previousLifetime.Dispose();
+        liveTranscript = string.Empty;
+        isVoiceStarting = false;
         isVoiceRecording = false;
         isVoiceTranscribing = false;
         isVoiceSpeaking = false;
@@ -371,6 +377,7 @@
 
     private void RenewTarget() {
         ResetVoiceOwner();
+        SetVoiceStatus(string.Empty, "neutral");
         targetGeneration++;
         Interlocked.Increment(ref workspaceLoadGeneration);
         targetCancellation.Cancel();
@@ -397,6 +404,8 @@
     private bool isChatBusy;
     private bool isDownloadingThreadHistory;
     private bool isVoiceModeEnabled;
+    private string liveTranscript = string.Empty;
+    private bool isVoiceStarting;
     private bool isVoiceRecording;
     private bool isVoiceTranscribing;
     private bool isVoiceSpeaking;
@@ -448,6 +457,11 @@
 
     private bool CanUseSelectedAgentVoiceMode
         => SelectedAgentVoiceAccess.CanUseVoiceMode;
+
+    private bool IsCapturingVoice => isVoiceStarting || isVoiceRecording || isVoiceTranscribing;
+    private string CurrentVoiceStatus => isVoiceRecording
+        ? microphone.RecordingStatus(voiceDraft.CanSend(draftPrompt, draftAttachmentPaths.Count, draftRevision))
+        : voiceStatusText;
 
     protected override async Task OnInitializedAsync()
     {
@@ -703,7 +717,7 @@
 
     private async Task SendMessageAsync()
     {
-        if (disposed || isChatBusy) {
+        if (disposed || isChatBusy || IsCapturingVoice) {
             return;
         }
         if (!selectedAgentId.HasValue)
@@ -1662,8 +1676,17 @@ Use these workspace artifacts as input:
     }
 
     private readonly BrowserVoiceCapture microphone = new();
+    private void CancelRecording() {
+        if (!isVoiceStarting && !isVoiceRecording) {
+            return;
+        }
+        ResetVoiceOwner();
+        SetVoiceStatus("Cancelled · Mic off · No message sent", "neutral");
+    }
+
     private async Task ToggleVoiceRecordingAsync() {
-        if (disposed || isVoiceTranscribing || isChatBusy) {
+        if (disposed || !chatWindowState.IsVisible || chatWindowState.IsMinimized ||
+            isVoiceStarting || isVoiceTranscribing || isVoiceSpeaking || isChatBusy) {
             return;
         }
         if (!CanUseSelectedAgentVoiceMode) {
@@ -1678,23 +1701,49 @@ Use these workspace artifacts as input:
             return;
         }
         var voiceOwner = browserVoiceOwnerId;
+        isVoiceStarting = true;
+        SetVoiceStatus("Starting microphone · Wait before speaking", "info");
         try {
             voiceDraft = VoiceDraft.Capture(draftPrompt, draftAttachmentPaths.Count, draftRevision);
             var live = await microphone.StartAsync(JsRuntime, voiceOwner, VoiceService, LiveTranscription.SingleOrDefault(),
                 token => VerifyVoiceAsync(voiceOwner, token), voiceLifetime.Token,
+                partial: text => _ = InvokeAsync(() => {
+                    if (IsCurrentVoiceOwner(voiceOwner) && isVoiceRecording) {
+                        liveTranscript = text;
+                        StateHasChanged();
+                    }
+                }),
                 access: SelectedAgentVoiceAccess, chatProviderId: selectedAgent?.ProviderProfileId);
             if (!IsCurrentVoiceOwner(voiceOwner)) {
                 return;
             }
             isVoiceModeEnabled = SelectedAgentVoiceAccess.Routing?.Speech?.IsEnabled != false;
             isVoiceRecording = true;
-            SetVoiceStatus(live ? "Streaming to OpenAI" : "Recording", "danger");
+            SetVoiceStatus(string.Empty, "danger");
+            if (live) {
+                _ = microphone.ObserveLiveFailureAsync(error => InvokeAsync(() => {
+                    if (IsCurrentVoiceOwner(voiceOwner) && isVoiceRecording) {
+                        ResetVoiceOwner();
+                        ReportVoiceFailure(error);
+                        StateHasChanged();
+                    }
+                }));
+            }
         } catch (Exception) when (!IsCurrentVoiceOwner(voiceOwner)) {
         } catch (OperationCanceledException) {
             SetVoiceStatus("Recording cancelled", "neutral");
-        } catch (Exception) {
-            SetVoiceStatus("Record failed", "danger", "Recording could not be started. Check microphone access and retry.");
+        } catch (Exception error) {
+            ReportVoiceFailure(error, starting: true);
+        } finally {
+            if (IsCurrentVoiceOwner(voiceOwner)) {
+                isVoiceStarting = false;
+            }
         }
+    }
+
+    private void ReportVoiceFailure(Exception error, bool starting = false) {
+        Logger.LogWarning("Contextual voice failed for agent {AgentId} ({FailureType}).", selectedAgentId, error.GetType().Name);
+        SetVoiceStatus(BrowserVoiceCapture.ErrorMessage(error, starting), "danger");
     }
 
     private async Task StopRecordingAndSendAsync() {
@@ -1704,12 +1753,17 @@ Use these workspace artifacts as input:
         var voiceOwner = browserVoiceOwnerId;
         using var request = CancellationTokenSource.CreateLinkedTokenSource(voiceLifetime.Token);
         isVoiceRecording = false;
+        liveTranscript = string.Empty;
         isVoiceTranscribing = true;
-        SetVoiceStatus("Transcribing", "info");
+        SetVoiceStatus("Mic off · Finishing transcript", "info");
         try {
             var transcription = await microphone.StopAsync(JsRuntime, voiceOwner, VoiceService,
                 token => VerifyVoiceAsync(voiceOwner, token), request.Token);
             if (!IsCurrentVoiceOwner(voiceOwner)) {
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(transcription.Text)) {
+                SetVoiceStatus("Mic off · No speech detected", "warning");
                 return;
             }
             var merged = voiceDraft.Append(draftPrompt, draftAttachmentPaths.Count, draftRevision, transcription.Text);
@@ -1720,11 +1774,12 @@ Use these workspace artifacts as input:
                 SetVoiceStatus("Review draft", "info", transcription.RequiresReview ? "Private transcription. Review the chat destination before sending." : null);
                 return;
             }
-            SetVoiceStatus("Sending", "info");
+            isVoiceTranscribing = false;
+            SetVoiceStatus("Mic off · Sending transcript", "info");
             await SendMessageAsync();
         } catch (Exception) when (!IsCurrentVoiceOwner(voiceOwner)) {
-        } catch (Exception) {
-            SetVoiceStatus("Voice failed", "danger", "The recording could not be transcribed. Retry or enter your message as text.");
+        } catch (Exception error) {
+            ReportVoiceFailure(error);
         } finally {
             if (IsCurrentVoiceOwner(voiceOwner)) {
                 isVoiceTranscribing = false;

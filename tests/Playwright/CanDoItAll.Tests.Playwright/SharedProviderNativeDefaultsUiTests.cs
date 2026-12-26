@@ -62,14 +62,15 @@ public sealed class SharedProviderNativeDefaultsUiTests {
             await central.GetByTestId("providers-purpose-select").SelectOptionAsync(source.Purpose.ToString());
             await central.GetByTestId("providers-model-input").FillAsync(source.DefaultModel);
             await central.GetByTestId("providers-model-input").PressAsync("Tab");
-            await central.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+            await SharedProviderMetadataUiChecks.OpenRuntimeAsync(central);
             await central.GetByTestId("providers-transport-select").SelectOptionAsync(source.Transport.ToString());
             await central.GetByTestId("providers-suggested-models").FillAsync(string.Join('\n', source.SuggestedModels));
-            await central.GetByTestId("providers-config-json").FillAsync(source.ConfigurationJson);
             await central.GetByLabel("Streaming", new() { Exact = true }).SetCheckedAsync(source.SupportsStreaming);
             await central.GetByLabel("Tool calling", new() { Exact = true }).SetCheckedAsync(source.SupportsTools);
             await central.GetByLabel("Framework-managed history", new() { Exact = true }).SetCheckedAsync(source.PreferFrameworkManagedChatHistory);
             await central.GetByLabel("Background responses", new() { Exact = true }).SetCheckedAsync(source.SupportsBackgroundResponses);
+            await SharedProviderMetadataUiChecks.SelectAdvancedAsync(central);
+            await central.GetByTestId("providers-config-json").FillAsync(source.ConfigurationJson);
             await central.GetByTestId("provider-editor-tab-prices").ClickAsync();
             await CopyPricesAsync(central, source.ModelPrices);
             await central.GetByTestId("provider-editor-tab-connection").ClickAsync();
@@ -175,7 +176,7 @@ public sealed class SharedProviderNativeDefaultsUiTests {
         var remaining = changing.SuggestedModels.Where(model => model != changing.DefaultModel).Append("pp2-added-model").ToArray();
         await OpenAsync(central, settings.Central, changing.Name);
         await central.GetByTestId("providers-model-input").FillAsync(nextDefault);
-        await central.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(central);
         await central.GetByTestId("providers-suggested-models").FillAsync(string.Join('\n', remaining));
         await central.GetByTestId("providers-save").ClickAsync();
         await central.GetByText("Provider saved", new() { Exact = true }).WaitForAsync();
@@ -213,7 +214,7 @@ public sealed class SharedProviderNativeDefaultsUiTests {
             Assert.DoesNotContain("sp1.", await node.GetAttributeAsync("aria-description"), StringComparison.Ordinal);
             Assert.True(await page.GetByTestId("providers-model-input").IsDisabledAsync());
         }
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(page);
         var models = (await page.GetByTestId("providers-suggested-models").InputValueAsync()).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(profile.SuggestedModels.Select(profile.GetModelDisplayName).Order(StringComparer.Ordinal), models.Order(StringComparer.Ordinal));
     }

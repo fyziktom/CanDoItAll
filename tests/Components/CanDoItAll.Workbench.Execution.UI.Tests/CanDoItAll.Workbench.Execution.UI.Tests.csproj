@@ -8,7 +8,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
-    <PackageReference Include="bunit" Version="2.15.2" />
+    <PackageReference Include="bunit" Version="2.16.3" />
     <ProjectReference Include="../../../src/UI/CanDoItAll.Workbench.Execution.UI/CanDoItAll.Workbench.Execution.UI.csproj" />
     <ProjectReference Include="../../../src/Sandboxes/CanDoItAll.Workbench.Execution.UiSandbox/CanDoItAll.Workbench.Execution.UiSandbox.csproj" />
     <Using Include="Xunit" />

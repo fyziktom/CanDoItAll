@@ -5,11 +5,11 @@
     <CopyRepositoryTemplatesToOutput>false</CopyRepositoryTemplatesToOutput>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="AngleSharp" Version="1.11.2" PrivateAssets="all" />
+    <PackageReference Include="AngleSharp" Version="1.11.4" PrivateAssets="all" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
-    <PackageReference Include="bunit" Version="2.15.2" />
+    <PackageReference Include="bunit" Version="2.16.3" />
     <ProjectReference Include="../../../src/Sandboxes/CanDoItAll.Memory.UiSandbox/CanDoItAll.Memory.UiSandbox.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>

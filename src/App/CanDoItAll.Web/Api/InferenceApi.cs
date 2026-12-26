@@ -37,7 +37,13 @@ internal static partial class InferenceApi {
     internal sealed record Inventory(
         [property: Description("Catalog completeness or reason for failure.")] string Status,
         [property: Description("Listed model identifiers. Listing does not enable a model.")] string[] Models,
-        [property: Description("UTC time at which the inventory was collected.")] DateTimeOffset CheckedAtUtc);
+        [property: Description("UTC time at which the inventory was collected.")] DateTimeOffset CheckedAtUtc,
+        [property: Description("Discovered speech models with available speakers. These are suggestions and do not grant access.")] SpeechInventory[] SpeechModels);
+
+    [Description("Speech model and speakers reported by a Voice HTTP server.")]
+    internal sealed record SpeechInventory(
+        [property: Description("Model ID or Piper voice name.")] string Id,
+        [property: Description("Speaker identifiers for this model. An empty array means the server chooses.")] IReadOnlyList<string> Voices);
 
     internal static void MapInferenceApi(this RouteGroupBuilder api) {
         var direct = api.MapGroup("/inference").WithTags("Inference")
@@ -183,7 +189,8 @@ internal static partial class InferenceApi {
             var check = await AuthorityAsync(context, ApiAccessScopeNames.ManageProviders, token);
             var inventory = await inspector.InspectAsync(providerId, request.ExpectedConcurrencyToken, check, token);
             await check(token);
-            return Results.Ok(new Inventory(inventory.Status.ToString(), inventory.Models.Select(item => item.Id).ToArray(), inventory.CheckedAtUtc));
+            return Results.Ok(new Inventory(inventory.Status.ToString(), inventory.Models.Select(item => item.Id).ToArray(), inventory.CheckedAtUtc,
+                inventory.SpeechModels.Select(item => new SpeechInventory(item.Id, item.Voices)).ToArray()));
         } catch (Exception error) when (error is UnauthorizedAccessException or WebCurrentPrincipalDeniedException) {
             return Results.StatusCode(403);
         } catch (InvalidOperationException) {

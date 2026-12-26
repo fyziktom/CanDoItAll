@@ -64,8 +64,30 @@ public sealed class VoiceHttpProviderDriver(HttpClient client, IProviderDriverCr
         }
     }
 
+    public async Task<IReadOnlyList<VoiceCatalogModel>> ListSpeechModelsAsync(ProviderProfile provider,
+        Func<CancellationToken, ValueTask> revalidate, CancellationToken token) {
+        var settings = VoiceHttpConfiguration.Read(provider);
+        var adapter = VoiceHttpAdapters.BuiltIn.Resolve<IVoiceSpeechAdapter>(settings.Protocol);
+        using var response = await SendAsync(provider, settings, adapter.VoiceCatalogPath, null, revalidate, token);
+        if (response.Content.Headers.ContentType?.MediaType != "application/json") {
+            throw new JsonException("Expected a JSON voice catalog.");
+        }
+        await response.Content.LoadIntoBufferAsync(MaximumTranscriptBytes, token);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token),
+            new JsonDocumentOptions { AllowDuplicateProperties = false, MaxDepth = 32 });
+        var models = adapter.ReadVoiceCatalog(document.RootElement).Take(513).ToArray();
+        if (models.Length > 512 || models.DistinctBy(item => item.Id, StringComparer.Ordinal).Count() != models.Length ||
+            models.Any(item => !VoiceHttpConfiguration.ValidId(item.Id) || item.Voices.Count > 256 ||
+                item.Voices.Any(id => !VoiceHttpConfiguration.ValidId(id) || id.Contains(',')) ||
+                item.Voices.Distinct(StringComparer.Ordinal).Count() != item.Voices.Count)) {
+            throw new JsonException("Invalid voice catalog entries.");
+        }
+        await revalidate(token);
+        return models;
+    }
+
     private async Task<HttpResponseMessage> SendAsync(ProviderProfile provider, VoiceHttpConfiguration settings,
-        string route, HttpContent content, Func<CancellationToken, ValueTask>? revalidate, CancellationToken token) {
+        string route, HttpContent? content, Func<CancellationToken, ValueTask>? revalidate, CancellationToken token) {
         if (route.Split('/').Any(segment => segment.Length == 0 ||
             segment.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))) {
             throw new InvalidOperationException("A voice driver must use a relative API path.");
@@ -73,7 +95,7 @@ public sealed class VoiceHttpProviderDriver(HttpClient client, IProviderDriverCr
         if (!provider.IsEnabled || client.DefaultRequestHeaders.Authorization is not null) {
             throw new InvalidOperationException("Voice HTTP requires an enabled profile and a dedicated client.");
         }
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{provider.BaseUrl.TrimEnd('/')}/{route}") { Content = content };
+        using var request = new HttpRequestMessage(content is null ? HttpMethod.Get : HttpMethod.Post, $"{provider.BaseUrl.TrimEnd('/')}/{route}") { Content = content };
         if (settings.Authentication == VoiceHttpAuthentication.Bearer) {
             var credential = credentials.Resolve(provider);
             if (!credential.IsResolved || string.IsNullOrWhiteSpace(credential.ApiKey) ||

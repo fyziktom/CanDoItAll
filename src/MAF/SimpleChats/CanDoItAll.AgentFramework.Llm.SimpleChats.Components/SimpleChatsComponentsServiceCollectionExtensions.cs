@@ -10,6 +10,7 @@ public static class SimpleChatsComponentsServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddConversationShell();
+        services.TryAddScoped<CanDoItAll.AgentFramework.Components.ChatDictationServices>();
         services.TryAddScoped<ILlmChatUiAuthorizationFacade, LlmChatUiAuthorizationFacade>();
         services.TryAddScoped<ILlmChatDefinitionEditorAccess, UnavailableLlmChatDefinitionEditorAccess>();
         services.TryAddScoped<ILlmChatConversationEditorAccess, UnavailableLlmChatConversationEditorAccess>();

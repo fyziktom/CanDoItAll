@@ -40,8 +40,9 @@ internal static class ProviderProfilesUiJourney {
         await page.GetByTestId("providers-tags-input").PressAsync("Enter");
         await Assertions.Expect(page.GetByTestId("providers-tags").GetByRole(AriaRole.Button, new() { Name = "pp1", Exact = true })).ToBeVisibleAsync();
         Assert.False(await ExistsAsync(), "Adding a tag must not submit the provider form.");
-        await Tab("runtime");
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(page);
         await page.GetByTestId("providers-suggested-models").FillAsync($"{model}\n{alternate}\n");
+        await SharedProviderMetadataUiChecks.SelectAdvancedAsync(page);
         await page.GetByTestId("providers-config-json").FillAsync("{\"timeoutSeconds\":90,\"pp1Extension\":{\"retained\":true}}");
         await page.GetByTestId("providers-notes").FillAsync("Draft notes before blur");
         await Tab("prices");
@@ -57,6 +58,7 @@ internal static class ProviderProfilesUiJourney {
         }
         await page.GetByTestId("provider-pricing-input-0").FillAsync("1e-");
         await Tab("runtime");
+        await SharedProviderMetadataUiChecks.SelectAdvancedAsync(page);
         await page.GetByTestId("providers-config-json").FillAsync("{invalid");
         await Tab("prices");
         await Assertions.Expect(page.GetByTestId("provider-pricing-input-0")).ToHaveValueAsync("1e-");
@@ -64,6 +66,7 @@ internal static class ProviderProfilesUiJourney {
         Assert.False(await ExistsAsync());
         await page.GetByTestId("provider-pricing-input-0").FillAsync("1.25");
         await Tab("runtime");
+        await SharedProviderMetadataUiChecks.SelectAdvancedAsync(page);
         await Assertions.Expect(page.GetByTestId("providers-config-json")).ToHaveValueAsync("{invalid");
         await page.GetByTestId("providers-config-json").FillAsync("{\"timeoutSeconds\":90,\"pp1Extension\":{\"retained\":true}}");
         await Assertions.Expect(page.GetByTestId("providers-notes")).ToHaveValueAsync("Draft notes before blur");
@@ -120,6 +123,7 @@ internal static class ProviderProfilesUiJourney {
         await Assertions.Expect(page.GetByTestId("provider-pricing-long-output-0")).ToHaveValueAsync("7");
         await page.ScreenshotAsync(new() { Path = host.Artifact("provider-pp1-prices.png") });
         await Tab("runtime");
+        await SharedProviderMetadataUiChecks.SelectAdvancedAsync(page);
         await Assertions.Expect(page.GetByTestId("providers-config-json")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("pp1Extension"));
         await page.ScreenshotAsync(new() { Path = host.Artifact("provider-pp1-runtime.png") });
         await Tab("sharing");

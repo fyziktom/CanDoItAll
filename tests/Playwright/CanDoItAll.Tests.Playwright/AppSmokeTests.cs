@@ -236,7 +236,7 @@ public sealed partial class AppSmokeTests
         var response = await page.GotoAsync($"{fixture.BaseUrl}/agents?tab=providers");
         Assert.NotNull(response);
         Assert.True(response!.Ok, $"Expected /agents?tab=providers to return 2xx, got {(int)response.Status}.");
-        await DismissStartupModalIfPresentAsync(page);
+        await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await Assertions.Expect(page.GetByTestId("agents-hr-agent-open-header")).ToBeEnabledAsync();
         await page.GetByTestId("providers-new").WaitForAsync();
         await page.GetByTestId("providers-new").ClickAsync();
@@ -246,7 +246,10 @@ public sealed partial class AppSmokeTests
         await page.GetByTestId("providers-kind-select").SelectOptionAsync("Ollama");
         await Assertions.Expect(page.GetByTestId("providers-base-url-input")).ToHaveValueAsync(string.Empty);
         await Assertions.Expect(page.GetByTestId("providers-model-input")).ToHaveValueAsync(string.Empty);
+        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.SelectAdvancedAsync(page);
         await Assertions.Expect(page.GetByTestId("providers-config-json")).ToHaveValueAsync("{}");
+        await page.GetByTestId("provider-editor-tab-connection").ClickAsync();
         await page.GetByTestId("providers-name-input").FillAsync("Playwright Ollama");
         await page.GetByTestId("providers-base-url-input").FillAsync("http://127.0.0.1:11434");
         await page.GetByTestId("providers-model-input").FillAsync("llama3.1");

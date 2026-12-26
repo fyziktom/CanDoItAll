@@ -27,6 +27,9 @@ internal sealed class ProviderModelInspector(IProviderProfileRegistry registry, 
             profile is null || !SameRoute(initial.Profile, profile)) {
             throw Changed();
         }
+        if (profile is { Kind: RuntimeKind.VoiceHttp, IsEnabled: true, IsSourceManaged: false, CredentialBinding: null }) {
+            return await InspectSpeechAsync(profile, Check, token);
+        }
         var openAi = ProviderLifecycleRules.IsPublicOpenAi(profile);
         if (!profile.IsEnabled || profile.IsSourceManaged || profile.CredentialBinding is not null ||
             !openAi && (profile.Kind != RuntimeKind.Ollama || profile.NetworkAccessPolicy == ProviderNetworkAccessPolicy.PublicOnly ||
@@ -94,6 +97,32 @@ internal sealed class ProviderModelInspector(IProviderProfileRegistry registry, 
         }
         await Check(token);
         return result;
+    }
+
+    private async Task<ProviderInventory> InspectSpeechAsync(RuntimeProfile profile,
+        Func<CancellationToken, ValueTask> revalidate, CancellationToken token) {
+        if (!VoiceHttpProtocols.Get(VoiceHttpConfiguration.Read(profile).Protocol).Speech) {
+            return new(ProviderInventoryStatus.Unsupported, [], DateTimeOffset.UtcNow);
+        }
+        using var client = VoiceHttpProviderDriver.CreateClient();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        try {
+            var models = await new VoiceHttpProviderDriver(client, credentials).ListSpeechModelsAsync(profile, revalidate, timeout.Token);
+            // A speech catalog gives no evidence about missing transcription models.
+            return new(ProviderInventoryStatus.Partial, models.Select(item => new ProviderInventoryModel(item.Id)).ToArray(),
+                DateTimeOffset.UtcNow) { SpeechModels = models };
+        } catch (Exception failure) when (failure is HttpRequestException or IOException or JsonException ||
+            failure is OperationCanceledException && !token.IsCancellationRequested && timeout.IsCancellationRequested) {
+            await revalidate(token);
+            var status = (failure as HttpRequestException)?.StatusCode switch {
+                HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed => ProviderInventoryStatus.Unsupported,
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => ProviderInventoryStatus.AccessDenied,
+                HttpStatusCode.TooManyRequests => ProviderInventoryStatus.Throttled,
+                _ => ProviderInventoryStatus.Unavailable
+            };
+            return new(status, [], DateTimeOffset.UtcNow);
+        }
     }
 
     private static bool SameRoute(RuntimeProfile a, RuntimeProfile b) => a.Id == b.Id && a.IsEnabled == b.IsEnabled &&

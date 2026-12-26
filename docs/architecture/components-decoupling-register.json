@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1408 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1418 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -5040,7 +5040,8 @@
         "src/UI/CanDoItAll.Conversations.Components/ConversationThreadHistoryList.razor.css",
         "src/UI/CanDoItAll.Conversations.Components/ConversationThreadListItem.razor.css",
         "src/UI/CanDoItAll.Conversations.Components/ConversationThreadRail.razor.css",
-        "src/UI/CanDoItAll.Conversations.Components/ConversationTranscript.razor.css"
+        "src/UI/CanDoItAll.Conversations.Components/ConversationTranscript.razor.css",
+        "src/UI/CanDoItAll.Conversations.Components/ConversationVoiceFeedback.razor.css"
       ],
       "evaluated_evidence": "8136eb7e95310705eb574f789c0f5a0859215b5dbe26618ca1432b991c51e2c0",
       "evaluated_project_references": [
@@ -6378,7 +6379,7 @@
     {
       "identity": "Directory.Build.props",
       "path": "Directory.Build.props",
-      "sha256_lf": "a466dd182741c32e97cd6499ac48fee5445f1839ba8bb898d418ac4812139646",
+      "sha256_lf": "776112b7de684bdfc2ccd83a6679a92aea5f59708a03ab261c098736f0deffc3",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -6768,7 +6769,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
-      "sha256_lf": "df15d9c8059f8a34f48405cad1c3b382baa2693403503adf6250058736ef45b5",
+      "sha256_lf": "2d3ba56f7d6887723050573d09091ca88b2a8adb222842a3bef24ac2d80800c5",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -6805,7 +6806,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
-      "sha256_lf": "622fb93687c900c1d0f5d5703b27590b3aba54e045221a8540bb633882239946",
+      "sha256_lf": "d75b96fde7769e50fd3c98834cadb9b50206dc4128fb519d0dbb69392586d7b4",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -8367,7 +8368,7 @@
     {
       "identity": "src/Installer/CanDoItAll.Installer.Ui/WorkspaceOptions.razor",
       "path": "src/Installer/CanDoItAll.Installer.Ui/WorkspaceOptions.razor",
-      "sha256_lf": "5eee78963b38881dc33618b3283071b1e41bd7e931c1665141091f31d6e0b58e",
+      "sha256_lf": "911081609d386b4bf3b91e4d30460dc30df19201883a2229c1854b0413672216",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "WorkspaceOptions",
@@ -8576,7 +8577,7 @@
     {
       "identity": "src/Integration/CanDoItAll.PromptSemantics/CanDoItAll.PromptSemantics.csproj",
       "path": "src/Integration/CanDoItAll.PromptSemantics/CanDoItAll.PromptSemantics.csproj",
-      "sha256_lf": "016f169d82fd06e198a99f41c26997c50ec7be4c798b13bf15b26787441335dd",
+      "sha256_lf": "bba2aee92fc1a7caa0b54526b713b2ea2439f6250e077a59de0d259736226039",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -9034,7 +9035,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ChatWorkspacePanel.razor",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ChatWorkspacePanel.razor",
-      "sha256_lf": "20da8c92ff1eb0e3d3d4c5c6bb55320849c706cac9e538eb44423b53005c6e71",
+      "sha256_lf": "a96e044c289a191851385050f39ebeaba0d5c11831a0b08affb79db5bc259805",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Components.ChatWorkspacePanel",
@@ -9070,7 +9071,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ContextualAgentWorkspaceWindows.razor",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ContextualAgentWorkspaceWindows.razor",
-      "sha256_lf": "eb5b7a76fa917ddd5ef8eaf12eb74fc496a9f34416df0912657cc4d3fbe9ad2e",
+      "sha256_lf": "4539b88f6d151ebaa3cbb6a82b22efad234ed72f03abb228e8e4ac6c89c39b18",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Components.ContextualAgentWorkspaceWindows",
@@ -9256,7 +9257,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/agent-framework-voice.js",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/agent-framework-voice.js",
-      "sha256_lf": "cf6ee2e22cd5056ccdc9ec3df1b507184b7d15b4d84c313cadf9c17dfb6dbd62",
+      "sha256_lf": "1dedad8716236ac07892658f89a63628a7083e42a2316584960cf16a5fc35ef6",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -9276,7 +9277,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/voice-pcm-worklet.js",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/voice-pcm-worklet.js",
-      "sha256_lf": "634c1d8e4961db7904672b021eefbfb4969a89e4d56cd4e9da808b17d282efdc",
+      "sha256_lf": "998804559f9f1cdf5d0a41c8c6d720e46bd03ba7bde316b63fa8a487a3e835df",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -9396,7 +9397,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/CanDoItAll.AgentFramework.Maf.csproj",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Maf/CanDoItAll.AgentFramework.Maf.csproj",
-      "sha256_lf": "d3125fc649725ba7a4f30978c452037f7444f865eaf4036a71ea581c67a19248",
+      "sha256_lf": "924ce62b2cf91bd4165c0c9128b066a5a8d0c4ad730aff55dbd626b49852bf3e",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -9796,9 +9797,29 @@
       "rationale": "Reviewed native route, read/write admission, context publication or dialog-result adapter. Composes the listed extracted descendants; no reusable form remains in this host."
     },
     {
+      "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.Dictation.cs",
+      "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.Dictation.cs",
+      "sha256_lf": "991dc6f83bb15501ef5377ac9622073a24ff7f11b0f07304457bb6f880e8fa9c",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.LlmChatConversationWorkspace",
+      "project": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/CanDoItAll.AgentFramework.Llm.SimpleChats.Components.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.razor"
+      ],
+      "native_owner": "LlmChatConversationWorkspace",
+      "visual_owner": "LlmChatConversationSurface",
+      "descendants": [],
+      "assets": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components",
+      "scenario": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components",
+      "evidence": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components",
+      "rationale": "Owns the microphone session and language hint for one authorized chat selection. A completed transcript can update its draft. The renderer receives transient preview text."
+    },
+    {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.razor",
-      "sha256_lf": "613f42db2a98b5d8aefa90b05cfde5383fcc664d15a1cc44be534f24b82ee873",
+      "sha256_lf": "8c6bacac7fa1ec9e952a6acd682666a2ba5f8fb27649ec5b596ee97d253b021b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.LlmChatConversationWorkspace",
@@ -9808,7 +9829,7 @@
         "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatFloatingConversationContent.razor",
         "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/SimpleChatsWorkspace.razor"
       ],
-      "native_owner": "Native conversation gateway, authorization, operation follower, attachments and contributor lifecycle; LlmChatConversationSurface and LlmChatConversationDialogSurface render",
+      "native_owner": "The workspace owns conversation access, operation following, attachments, contributors, dictation and draft changes.",
       "visual_owner": "ComposerActions; LlmChatConversationDialogSurface; LlmChatConversationSurface",
       "descendants": [
         "LlmChatConversationDialogSurface",
@@ -9818,7 +9839,7 @@
       "assets": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components",
       "scenario": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components",
       "evidence": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components",
-      "rationale": "Route/effect/context or exact dialog-result adapter; inspect linked descendants and code-behind. No exemption for a substantial form. Current source delta reviewed against the actual descendant/owner seam; historical result is not re-labelled as new execution."
+      "rationale": "The conversation host forwards draft and microphone state to the surface. It blocks sends during capture and ends dictation on a target change, lost access, window hiding or disposal."
     },
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatDefinitionCatalogPanel.razor",
@@ -9974,7 +9995,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/SimpleChatsComponentsServiceCollectionExtensions.cs",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/SimpleChatsComponentsServiceCollectionExtensions.cs",
-      "sha256_lf": "942f433b72b1b0e966030b4ec26f613f52299ad7517f198925789e4ff59b5ba2",
+      "sha256_lf": "5b7d27374205bbdfff4e4ae5272294e7acae8355bb6b6a9f6058dbd2b8d20baf",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.SimpleChatsComponentsServiceCollectionExtensions",
@@ -10210,7 +10231,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
-      "sha256_lf": "5bdf508c94c3638a52f08042320dfced67673aa2d44f02ff3fb0bbc8daed4e06",
+      "sha256_lf": "3e1e5c7791cc799a3205778a0556b068839f3ead4875add2393cc104bbd1d9cb",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI.LlmChatConversationSurface",
@@ -10227,18 +10248,20 @@
         "ConversationHeader",
         "ConversationThreadRail",
         "ConversationTranscript",
+        "ConversationVoiceFeedback",
         "ConversationWorkspacePanel",
-        "ConfirmActionButton"
+        "ConfirmActionButton",
+        "ConversationLanguagePicker"
       ],
       "assets": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI",
       "scenario": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI",
       "evidence": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI",
-      "rationale": "Existing light value/intent or controlled-operation seam; no re-extraction."
+      "rationale": "Renders microphone choices, language hints, recording status and the partial transcript. The controls send intents to the workspace for the current conversation generation."
     },
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor.css",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor.css",
-      "sha256_lf": "f89c6aa85f6e2f1501b5fe9bcbff69a0d164cae5c577cb6ef7bc33a97bfcf5f9",
+      "sha256_lf": "d903ecc651b101344de79a292d47e827a250c3007b659ed3914d8bd1c739d22a",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -10253,7 +10276,7 @@
       "assets": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI",
       "scenario": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI",
       "evidence": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI",
-      "rationale": "CSS/JS asset input; host/static-web-asset and browser proof determine consumption."
+      "rationale": "Sizes the service selector to fit the composer alongside the language, microphone and send controls."
     },
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatDefinitionCatalogSurface.razor",
@@ -10470,7 +10493,7 @@
     {
       "identity": "src/MAF/Tools/CanDoItAll.Tools.Documents/CanDoItAll.Tools.Documents.csproj",
       "path": "src/MAF/Tools/CanDoItAll.Tools.Documents/CanDoItAll.Tools.Documents.csproj",
-      "sha256_lf": "9d7b64ab0052c6627c8f82708719569b7e4007ec7dcf8c2d7ed7375bdf9a147b",
+      "sha256_lf": "890b32dcd5313098a14ce0c989a4fb8b4d86b8252b8fabca2581d0604fe8917f",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -11380,7 +11403,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/AgentsHomePage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/AgentsHomePage.razor.cs",
-      "sha256_lf": "381a6fee3481fa41bd8308b1c8f0102469e5dd606cd735181d997ce92b6be1e3",
+      "sha256_lf": "839cca5696c2de46114daf03053f7bb9df293203ca144d9c440d43f98b803a55",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.AgentsHomePage",
@@ -11567,7 +11590,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor",
-      "sha256_lf": "1e52b6ecb11f1c34d36d5883c55b114bf7052c4b641cf2d4097afb032f7d6a08",
+      "sha256_lf": "cb74dcf47982695d82e1d155cae5759fc9f04e83e7f8e1e734d2831d957fbdb5",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentChatPanel",
@@ -11596,7 +11619,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatComposerActions.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatComposerActions.razor",
-      "sha256_lf": "f186544b562b9c6dd9ce4229c3e60a5ef9d24a08b784b820f65352089a3532f7",
+      "sha256_lf": "96b8225c344f15f7d2a46f133927afa6f3fc0672fb662390ad1fddd042e58c1f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentChatComposerActions",
@@ -11620,7 +11643,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor.cs",
-      "sha256_lf": "926ddde3608be49b3881b3caa9e228e9f9f034f61c48ec12ac7b77041ab51188",
+      "sha256_lf": "278b886afabb3a9eeb59c4aa16d4ead7be4a09e5b1e9071bab8fb3717608d805",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentChatPanel, CanDoItAll.Modules.AgentFramework.Pages.Components.VoiceOperation",
@@ -11811,7 +11834,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
-      "sha256_lf": "e29447a1776f667043e3fadde4b789b59f089face350f6a5188c4ff4d72952a6",
+      "sha256_lf": "1a342f54f1396c114dc23dac27d9892e5ee885d65083251174970149979b3ca0",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDetailsDialogResult, CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDetailsDialog, CanDoItAll.Modules.AgentFramework.Pages.Components.AgentWorkspaceRiskRequest",
@@ -11826,7 +11849,7 @@
       "assets": "CanDoItAll.Modules.AgentFramework",
       "scenario": "CanDoItAll.Modules.AgentFramework",
       "evidence": "CanDoItAll.Modules.AgentFramework",
-      "rationale": "Owns the editor opening, admitted reads and writes, and dialog results. Catalog delivery gaps require comparison once the draft has a saved identity."
+      "rationale": "Owns the editor opening, admitted reads and writes, and dialog results. Catalog delivery gaps require comparison once the draft has a saved identity. A provider refresh recomputes the inherited voice choices and labels from the authorized catalog."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDiagnosticsPanel.razor",
@@ -12045,7 +12068,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentProviderProfilesPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentProviderProfilesPanel.razor.cs",
-      "sha256_lf": "1cf1c198e05c0f8bab4a191a1c0f9a370af214d71edadb0d1a309997e0bc3538",
+      "sha256_lf": "f34d8d3760d68866ee9684750baa575989f0b38b9b08ad6b5a2f7726f47bce50",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentProviderProfilesPanel",
@@ -12060,7 +12083,7 @@
       "assets": "CanDoItAll.Modules.AgentFramework",
       "scenario": "CanDoItAll.Modules.AgentFramework",
       "evidence": "CanDoItAll.Modules.AgentFramework",
-      "rationale": "Reviewed native route, read/write admission, context publication or dialog-result adapter. Composes the listed extracted descendants; no reusable form remains in this host."
+      "rationale": "Owns the provider editor opening, read and write authorization, context publication and discovery operations. Speaker discovery revalidates the current editor opening."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentTeamDetailsDialog.razor",
@@ -15524,7 +15547,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.SchedulerPlanner/CanDoItAll.Modules.SchedulerPlanner.csproj",
       "path": "src/Modules/CanDoItAll.Modules.SchedulerPlanner/CanDoItAll.Modules.SchedulerPlanner.csproj",
-      "sha256_lf": "3ae344202ea09671f434e32d462aa74cb2a888bb7a7921a1221ac296eeb4aa96",
+      "sha256_lf": "62181071405e72ad86cba18bf4332e506c9eba1198d83e1ee9b4bd9a2e34511b",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -27248,7 +27271,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorCoreSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentEditorCoreSurface.razor",
-      "sha256_lf": "d6857a7bc177efb03fe0ba2b193d3a33a534804f043a57feb5faa9b28f2c87a7",
+      "sha256_lf": "a31a57e2018cbc82a61a619b60df06f3bc3e029241a57e9fe5770fea7f7275b4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Editor.UI.AgentEditorCoreSurface",
@@ -27490,7 +27513,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentVoiceRouteFields.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentVoiceRouteFields.razor",
-      "sha256_lf": "aa3025dd1ed91112e26852712e57550fcb2c121052dd1f570888a313271188db",
+      "sha256_lf": "38aaef283befe9d97054e97862236c58714f11b056aef82feac2fef76b8a9d7d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Editor.UI.AgentVoiceRouteFields",
@@ -27501,11 +27524,14 @@
       ],
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.Editor.UI",
-      "descendants": [],
+      "descendants": [
+        "ConversationLanguagePicker",
+        "ConversationVoicePicker"
+      ],
       "assets": "CanDoItAll.AgentFramework.Editor.UI",
       "scenario": "CanDoItAll.AgentFramework.Editor.UI",
       "evidence": "CanDoItAll.AgentFramework.Editor.UI",
-      "rationale": "Edits one of the agent microphone, file and playback routes. The editor owns state and persistence."
+      "rationale": "Pairs each enabled transcription or speech route with the corresponding language or model-specific voice choices. The editor owns the draft and persistence."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentWorkspaceRiskConfirmation.razor",
@@ -27730,7 +27756,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor",
-      "sha256_lf": "0cc93cad9d7268de6e7d6b43f37614e052fc7929ba5225833224c8981e364c1c",
+      "sha256_lf": "2e38660287df7f8d8dbfab482b91ab66dc690c59cf15779bcee6d1bfe3460b80",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Providers.UI.ProviderProfilesSurface",
@@ -27748,12 +27774,13 @@
         "ProviderThinkingSurface",
         "ProviderDecisionSettings",
         "ProviderDeploymentEditor",
-        "ProviderInferenceServicesEditor"
+        "ProviderInferenceServicesEditor",
+        "ProviderVoiceChoices"
       ],
       "assets": "CanDoItAll.AgentFramework.Providers.UI",
       "scenario": "CanDoItAll.AgentFramework.Providers.UI",
       "evidence": "CanDoItAll.AgentFramework.Providers.UI",
-      "rationale": "Existing light value/intent or controlled-operation seam; no re-extraction."
+      "rationale": "Requests a catalog through a provider editor intent. The current draft displays the selected speech model, available speakers and retained manual values."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ModelReviewSurface.razor",
@@ -27784,7 +27811,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.cs",
-      "sha256_lf": "2be306b18d2498e061c8466bcefa735fcbbdc28db5bdfbd4a1f08944a9567661",
+      "sha256_lf": "4c02e078d29c0f218c4b75cdd37888a0ca9b6fec2d4a7ca4fae080b073e1934e",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Providers.UI.ProviderProfilesSurface",
@@ -27799,7 +27826,7 @@
       "assets": "CanDoItAll.AgentFramework.Providers.UI",
       "scenario": "CanDoItAll.AgentFramework.Providers.UI",
       "evidence": "CanDoItAll.AgentFramework.Providers.UI",
-      "rationale": "Reviewed family presentation seam. Actual descendants and evaluated closure accompany the family contract; host owns business effects."
+      "rationale": "Applies speech model choices to the active, writable connection draft using the current catalog. The native owner performs discovery and persistence."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ModelReviewSurface.razor.cs",
@@ -27844,7 +27871,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderInferenceServicesEditor.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderInferenceServicesEditor.razor",
-      "sha256_lf": "0d8fbb40c6f44e70a1820407aaafaa9a565d9fbbbf7f31d6237049d6cd42ae4d",
+      "sha256_lf": "4b09ec6f095c580e8667e1b02a4f89801453248a859c32a97af3230a48d679d6",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Providers.UI.ProviderInferenceServicesEditor",
@@ -27855,16 +27882,18 @@
       ],
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.Providers.UI",
-      "descendants": [],
+      "descendants": [
+        "ProviderVoiceChoices"
+      ],
       "assets": "CanDoItAll.AgentFramework.Providers.UI",
       "scenario": "CanDoItAll.AgentFramework.Providers.UI",
       "evidence": "CanDoItAll.AgentFramework.Providers.UI",
-      "rationale": "Edits approved operations, exact model lists and defaults in the connection draft."
+      "rationale": "Edits approved operations, models and defaults in the connection draft. Voice choices for synthesis come from the driver rules for the enabled models."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.css",
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.css",
-      "sha256_lf": "e1edffd7fd027bebdc9257b415e5d758831d54ee8e7385007532a32118d4e0b6",
+      "sha256_lf": "c1074364d54658651b7b571e08dbf99767406e658660f8a5a5d110831ab6fd57",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -27947,6 +27976,27 @@
       "scenario": "CanDoItAll.AgentFramework.Providers.UI",
       "evidence": "CanDoItAll.AgentFramework.Providers.UI",
       "rationale": "Razor compile imports only; no component body."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderVoiceChoices.razor",
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderVoiceChoices.razor",
+      "sha256_lf": "bde14f46549555c517b9602e35d46a71c7b82ad781837f4a3bac6b3c2f31bb0f",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.AgentFramework.Providers.UI.ProviderVoiceChoices",
+      "project": "src/UI/CanDoItAll.AgentFramework.Providers.UI/CanDoItAll.AgentFramework.Providers.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderInferenceServicesEditor.razor",
+        "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor"
+      ],
+      "native_owner": "Callers above own effects and authority",
+      "visual_owner": "CanDoItAll.AgentFramework.Providers.UI",
+      "descendants": [],
+      "assets": "CanDoItAll.AgentFramework.Providers.UI",
+      "scenario": "CanDoItAll.AgentFramework.Providers.UI",
+      "evidence": "CanDoItAll.AgentFramework.Providers.UI",
+      "rationale": "Shows available and previously selected voices as pressed buttons. The calling editor supplies its choices and selection rules and receives the updated list."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.SharedProviders.UI/CanDoItAll.AgentFramework.SharedProviders.UI.csproj",
@@ -28779,7 +28829,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Chat/ChatWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Chat/ChatWorkspaceSurface.razor",
-      "sha256_lf": "6a636f1bb379cbefafaf5aa6585b312871595ed25044ef8b337ee0469099a144",
+      "sha256_lf": "f6b76449cf38746a32037e96338bd6541655c23552d54f491be8c6ad5e95f6ec",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Chat.ChatWorkspaceSurface",
@@ -28794,12 +28844,13 @@
         "ConversationComposer",
         "ConversationHeader",
         "ConversationTranscript",
+        "ConversationVoiceFeedback",
         "ConversationWorkspacePanel"
       ],
       "assets": "CanDoItAll.AgentFramework.UI",
       "scenario": "CanDoItAll.AgentFramework.UI",
       "evidence": "CanDoItAll.AgentFramework.UI",
-      "rationale": "Existing light value/intent or controlled-operation seam; no re-extraction. Optional typed send-blocked presentation carries the native decision independently of busy state; draft editing and the native dispatch guard remain unchanged."
+      "rationale": "The surface renders host-provided send availability, recording state and a separate live transcript. It emits cancellation through the chat intent contract. The owning window controls the microphone and decides when a final transcript can be sent."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Chat/ChatWorkspaceSurface.razor.css",
@@ -29362,7 +29413,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
-      "sha256_lf": "fe0eb53a3b76161ee7f04fba6752b43ab993597d32fd1d23c8f8efc5979cabef",
+      "sha256_lf": "ce2221047df5d2a0d6b15885c8d784ebe19cc9e2d0c4b0945a302766ff696673",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Settings.VoiceSettingsSurface",
@@ -29374,11 +29425,14 @@
       ],
       "native_owner": "Callers above own effects and authority",
       "visual_owner": "CanDoItAll.AgentFramework.UI",
-      "descendants": [],
+      "descendants": [
+        "ConversationLanguagePicker",
+        "ConversationVoicePicker"
+      ],
       "assets": "CanDoItAll.AgentFramework.UI",
       "scenario": "CanDoItAll.AgentFramework.UI",
       "evidence": "CanDoItAll.AgentFramework.UI",
-      "rationale": "Reviewed retained original/draft, disabled Save/sample on conflict, compact light explicit discard/reload action and separate warning/short status. Existing shared TextArea uses six Prompt/four sample rows; both field and control span the existing Stack width. Current17 UI cases plus native two-engine1920 proof and final DOM width/screenshot checks. No new CSS, reference or rendering layer. Wider Voice merge/live/authority rollout remains open. See docs/architecture/concurrent-editing-prompt-pilot.md."
+      "rationale": "The workspace draft retains its compare, preview and submit actions. Independent live and recording language choices and model-specific speakers use the same controlled inputs as the agent editor. See docs/architecture/concurrent-editing-prompt-pilot.md."
     },
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Shell/AgentDefaultsConfirmation.razor",
@@ -31581,7 +31635,7 @@
     {
       "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationComposer.razor",
       "path": "src/UI/CanDoItAll.Conversations.Components/ConversationComposer.razor",
-      "sha256_lf": "c8199724453cbe412783622336a35adf9f9babdcbf1975dd31b9d6ddb10f7ec7",
+      "sha256_lf": "a370d9d9db002c85558caeef948cc833d1dd7bbc7859afb2011b9ace2bcf9973",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Conversations.Components.ConversationComposer",
@@ -31604,7 +31658,7 @@
     {
       "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationComposer.razor.css",
       "path": "src/UI/CanDoItAll.Conversations.Components/ConversationComposer.razor.css",
-      "sha256_lf": "31f9c45399c71b75e893d2b051ef100ddf560f143d20ab3c5eca6b8d525bb6d6",
+      "sha256_lf": "549d692472aa25607e9cafbeb71a0bf4e5628a656602626c36e9dc10b2cdecf9",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -31803,6 +31857,28 @@
       "scenario": "CanDoItAll.Conversations.Components",
       "evidence": "CanDoItAll.Conversations.Components",
       "rationale": "CSS/JS asset input; host/static-web-asset and browser proof determine consumption."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationLanguagePicker.razor",
+      "path": "src/UI/CanDoItAll.Conversations.Components/ConversationLanguagePicker.razor",
+      "sha256_lf": "662454d78dcc6595ae9b1e478aa45481da7126d1f7208cefe6d850517f26d735",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Conversations.Components.ConversationLanguagePicker",
+      "project": "src/UI/CanDoItAll.Conversations.Components/CanDoItAll.Conversations.Components.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentVoiceRouteFields.razor",
+        "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
+        "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor"
+      ],
+      "native_owner": "The calling editor owns the selection, validation and any provider access.",
+      "visual_owner": "CanDoItAll.Conversations.Components",
+      "descendants": [],
+      "assets": "CanDoItAll.Conversations.Components",
+      "scenario": "CanDoItAll.Conversations.Components",
+      "evidence": "CanDoItAll.Conversations.Components",
+      "rationale": "Offers automatic language detection, named languages from the installed cultures and a retained custom code. Value changes go to the owner."
     },
     {
       "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationMarkdownRenderer.razor",
@@ -32331,6 +32407,68 @@
       "scenario": "CanDoItAll.Conversations.Components",
       "evidence": "CanDoItAll.Conversations.Components",
       "rationale": "CSS/JS asset input; host/static-web-asset and browser proof determine consumption."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationVoiceFeedback.razor",
+      "path": "src/UI/CanDoItAll.Conversations.Components/ConversationVoiceFeedback.razor",
+      "sha256_lf": "1ea1c3c1444c11b2d504153a80d9872becad1d2f1cb31e76b575fd2f4c0a56f2",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Conversations.Components.ConversationVoiceFeedback",
+      "project": "src/UI/CanDoItAll.Conversations.Components/CanDoItAll.Conversations.Components.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
+        "src/UI/CanDoItAll.AgentFramework.UI/Chat/ChatWorkspaceSurface.razor"
+      ],
+      "native_owner": "Each chat host owns authorization, capture, draft changes and message delivery.",
+      "visual_owner": "CanDoItAll.Conversations.Components",
+      "descendants": [],
+      "assets": "CanDoItAll.Conversations.Components",
+      "scenario": "CanDoItAll.Conversations.Components",
+      "evidence": "CanDoItAll.Conversations.Components",
+      "rationale": "Displays recording status, an optional level meter and the current partial transcript. Cancel emits a callback to the owner. The renderer holds no audio, conversation state or provider credentials."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationVoiceFeedback.razor.css",
+      "path": "src/UI/CanDoItAll.Conversations.Components/ConversationVoiceFeedback.razor.css",
+      "sha256_lf": "d18e36b83f2b0d74e65972ef590af2568b28b2fe1359cf4d48dff89a9da8e4bd",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Conversations.Components/CanDoItAll.Conversations.Components.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Conversations.Components/ConversationVoiceFeedback.razor"
+      ],
+      "native_owner": "Each chat host owns authorization, capture, draft changes and message delivery.",
+      "visual_owner": "ConversationVoiceFeedback",
+      "descendants": [],
+      "assets": "CanDoItAll.Conversations.Components",
+      "scenario": "CanDoItAll.Conversations.Components",
+      "evidence": "CanDoItAll.Conversations.Components",
+      "rationale": "Scoped styles keep microphone status and the scrollable transcript preview within the chat window."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationVoicePicker.razor",
+      "path": "src/UI/CanDoItAll.Conversations.Components/ConversationVoicePicker.razor",
+      "sha256_lf": "448103e1d19dbf389510db3ae905f41e8e53da646303cbd7cd21210174ca2b4a",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Conversations.Components.ConversationVoicePicker",
+      "project": "src/UI/CanDoItAll.Conversations.Components/CanDoItAll.Conversations.Components.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentVoiceRouteFields.razor",
+        "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor"
+      ],
+      "native_owner": "The calling editor owns the selection, validation and any provider access.",
+      "visual_owner": "CanDoItAll.Conversations.Components",
+      "descendants": [],
+      "assets": "CanDoItAll.Conversations.Components",
+      "scenario": "CanDoItAll.Conversations.Components",
+      "evidence": "CanDoItAll.Conversations.Components",
+      "rationale": "Renders supplied speaker identifiers, the applicable default and any unavailable selection. The owner provides the choices for the current service and model."
     },
     {
       "identity": "src/UI/CanDoItAll.Conversations.Components/ConversationWorkspacePanel.razor",

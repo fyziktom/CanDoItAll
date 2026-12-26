@@ -89,12 +89,21 @@ public sealed partial class LiveVoiceBrowserTests {
             }
             await operation.EvaluateAsync("e => e.scrollIntoView({block:'center'})");
             await ShotAsync("reloaded");
+            foreach (var (kind, model) in entries.Where(item => InferenceServices.IsSpeech(item.Operation))) {
+                var voices = $"provider-voices-{kind}";
+                await page.GetByTestId($"{voices}-toggle").ClickAsync();
+                foreach (var speaker in InferenceServices.OpenAiVoices(kind, model, null)) {
+                    await Assertions.Expect(page.GetByTestId($"{voices}-{speaker}")).ToHaveAttributeAsync("aria-pressed", "true");
+                }
+            }
             await using var check = host.Services.CreateAsyncScope();
             var providers = await check.ServiceProvider.GetRequiredService<IProviderProfileRegistry>().ListProvidersAsync();
             var saved = Assert.Single(providers, item => item.Name == name);
             Assert.Equal(ProviderKind.OpenAi, saved.Kind);
             Assert.Equal(ProviderMetadata.CreateSecretReference(secretId), saved.ApiKeyEnvironmentVariable);
-            Assert.Equal(6, InferenceServices.Read(saved.ConfigurationJson)!.Services.Length);
+            var services = InferenceServices.Read(saved.ConfigurationJson)!.Services;
+            Assert.Equal(6, services.Length);
+            Assert.All(services.Where(item => InferenceServices.IsSpeech(item.Operation)), item => Assert.Null(item.Voices));
             foreach (var entry in entries.Prepend((Operation: Op.CompleteChat, Model: chat))) {
                 Assert.True(InferenceServices.Allows(saved, entry.Operation, entry.Model));
             }

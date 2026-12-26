@@ -41,7 +41,7 @@ public sealed class SharedProviderCustomMetadataTests {
         await fixture.Page.GetByTestId("shared-provider-import-alias").FillAsync(dirtyAlias);
         await SharedProviderMetadataUiChecks.OpenProviderAsync(central, fixture.Settings.Central, ProviderName);
         await central.GetByTestId("providers-model-input").FillAsync(CustomDefault);
-        await central.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(central);
         await central.GetByTestId("providers-suggested-models").FillAsync(string.Join('\n', new[] { CustomDefault }.Concat(source.SuggestedModels)));
         await central.GetByTestId("providers-suggested-models").PressAsync("Tab");
         await central.GetByTestId("providers-save").ClickAsync();

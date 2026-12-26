@@ -168,6 +168,8 @@ public partial class AgentChatPanel : IAsyncDisposable {
     private string runStateText = string.Empty;
     private string runStateTone = "neutral";
     private bool isVoiceModeEnabled;
+    private bool isVoiceStarting;
+    private string liveTranscript = string.Empty;
     private bool isVoiceRecording;
     private VoiceDraft voiceDraft;
     private bool isVoiceTranscribing;
@@ -211,7 +213,7 @@ public partial class AgentChatPanel : IAsyncDisposable {
             : null;
 
     private bool BlocksNewMessage
-        => isBusy ||
+        => isBusy || isVoiceStarting || isVoiceRecording || isVoiceTranscribing ||
            chatSession.PlanningReview?.HasUnsettledWork == true ||
            Submissions.Snapshot().Any(item => MatchesSubmissionTarget(item) && item.State == AgentChatSubmissionState.Unconfirmed) ||
            effectLeaseReleaseUnconfirmed ||
@@ -244,6 +246,10 @@ public partial class AgentChatPanel : IAsyncDisposable {
 
     private bool CanUseSelectedAgentVoiceMode
         => SelectedAgentVoiceAccess.CanUseVoiceMode;
+
+    private string CurrentVoiceStatus => isVoiceRecording
+        ? microphone.RecordingStatus(voiceDraft.CanSend(draftPrompt, draftAttachmentPaths.Count, composerGeneration))
+        : voiceStatusText;
 
     private bool IsFocusedFloating
         => DisplayMode == AgentChatPanelDisplayMode.FocusedFloating;
@@ -1435,6 +1441,7 @@ public partial class AgentChatPanel : IAsyncDisposable {
         var generation = chatSession.Generation;
         if (changed && !preserveEffects) {
             ResetTargetEffects();
+            SetVoiceStatus(string.Empty, "neutral");
             await ResetVoiceOwnerAsync();
         }
         if (chatSession.IsCurrent(generation)) {
@@ -1851,6 +1858,8 @@ Use these workspace artifacts as input:
             voiceOperationCancellation = new CancellationTokenSource();
             voiceOwnerGeneration++;
             hasBrowserVoiceOwner = false;
+            isVoiceStarting = false;
+            liveTranscript = string.Empty;
             isVoiceRecording = false;
             isVoiceTranscribing = false;
             isVoiceSpeaking = false;
@@ -1899,7 +1908,7 @@ Use these workspace artifacts as input:
         if (!enabled) {
             await ResetVoiceOwnerAsync();
             if (!isDisposed) {
-                SetVoiceStatus("Audio off", "neutral");
+                SetVoiceStatus("Automatic playback off", "neutral");
             }
 
             return;
@@ -1916,7 +1925,15 @@ Use these workspace artifacts as input:
         }
 
         isVoiceModeEnabled = true;
-        SetVoiceStatus("Audio on", "primary");
+        SetVoiceStatus("Read replies aloud · Mic off", "primary");
+    }
+
+    private async Task CancelRecordingAsync() {
+        if (!isVoiceStarting && !isVoiceRecording) {
+            return;
+        }
+        SetVoiceStatus("Cancelled · Mic off · No message sent", "neutral");
+        await ResetVoiceOwnerAsync(disableVoiceMode: false);
     }
 
     private async Task ToggleVoiceRecordingAsync() {
@@ -1930,15 +1947,19 @@ Use these workspace artifacts as input:
         }
 
         if (!isVoiceRecording) {
-            if (isVoiceTranscribing || microphone.IsActive || !TryBeginVoiceOperation(out var operation)) {
+            if (isVoiceStarting || isVoiceSpeaking || isVoiceTranscribing || microphone.IsActive || !TryBeginVoiceOperation(out var operation)) {
                 return;
             }
 
             using var request = operation;
+            isVoiceStarting = true;
+            liveTranscript = string.Empty;
+            SetVoiceStatus("Starting microphone · Wait before speaking", "info");
             try {
                 voiceDraft = VoiceDraft.Capture(draftPrompt, draftAttachmentPaths.Count, composerGeneration);
                 var live = await microphone.StartAsync(JsRuntime, operation.OwnerId, VoiceService, LiveTranscription.SingleOrDefault(),
                     token => VerifyVoiceAsync(operation, token), voiceOperationCancellation.Token,
+                    partial: text => ShowLiveTranscript(operation, text),
                     access: SelectedAgentVoiceAccess, chatProviderId: selectedAgent?.ProviderProfileId);
                 if (!IsVoiceOperationCurrent(operation)) {
                     return;
@@ -1946,13 +1967,20 @@ Use these workspace artifacts as input:
 
                 isVoiceModeEnabled = SelectedAgentVoiceAccess.Routing?.Speech?.IsEnabled != false;
                 isVoiceRecording = true;
-                SetVoiceStatus(live ? "Streaming to OpenAI" : "Recording", "danger");
+                SetVoiceStatus(string.Empty, "danger");
+                if (live) {
+                    _ = microphone.ObserveLiveFailureAsync(error => HandleLiveFailureAsync(operation, error));
+                }
             } catch (Exception) when (!IsVoiceOperationCurrent(operation)) {
             } catch (OperationCanceledException) {
                 SetVoiceStatus("Recording cancelled", "neutral");
             } catch (Exception exception) {
                 LogVoiceFailure(exception, "record");
-                SetVoiceStatus("Record failed", "danger", "Browser recording could not be started.");
+                SetVoiceStatus(BrowserVoiceCapture.ErrorMessage(exception, starting: true), "danger");
+            } finally {
+                if (IsVoiceOperationCurrent(operation)) {
+                    isVoiceStarting = false;
+                }
             }
 
             return;
@@ -1961,14 +1989,36 @@ Use these workspace artifacts as input:
         await StopRecordingAndSendAsync();
     }
 
+    private void ShowLiveTranscript(VoiceOperation operation, string text) {
+        _ = InvokeAsync(() => {
+            if (IsVoiceOperationCurrent(operation) && isVoiceRecording) {
+                liveTranscript = text;
+                StateHasChanged();
+            }
+        });
+    }
+
+    private async Task HandleLiveFailureAsync(VoiceOperation operation, Exception error) {
+        if (!IsVoiceOperationCurrent(operation) || !isVoiceRecording) {
+            return;
+        }
+        LogVoiceFailure(error, "stream");
+        SetVoiceStatus(BrowserVoiceCapture.ErrorMessage(error), "danger");
+        await ResetVoiceOwnerAsync(disableVoiceMode: false);
+        if (!isDisposed) {
+            StateHasChanged();
+        }
+    }
+
     private async Task StopRecordingAndSendAsync() {
         if (isDisposed) {
             return;
         }
 
         isVoiceRecording = false;
+        liveTranscript = string.Empty;
         isVoiceTranscribing = true;
-        SetVoiceStatus("Transcribing", "info");
+        SetVoiceStatus("Mic off · Finishing transcript", "info");
         if (!TryBeginVoiceOperation(out var operation)) {
             return;
         }
@@ -1995,7 +2045,8 @@ Use these workspace artifacts as input:
                     result.RequiresReview ? "Private transcription. Review the chat destination before sending." : null);
                 return;
             }
-            SetVoiceStatus("Sending", "info");
+            isVoiceTranscribing = false;
+            SetVoiceStatus("Mic off · Sending transcript", "info");
             if (!IsVoiceOperationCurrent(operation)) {
                 return;
             }
@@ -2004,7 +2055,7 @@ Use these workspace artifacts as input:
         } catch (Exception) when (!IsVoiceOperationCurrent(operation)) {
         } catch (Exception exception) {
             LogVoiceFailure(exception, "transcribe");
-            SetVoiceStatus("Voice failed", "danger", "The recording could not be transcribed.");
+            SetVoiceStatus(BrowserVoiceCapture.ErrorMessage(exception), "danger");
         } finally {
             if (IsVoiceOperationCurrent(operation)) {
                 isVoiceTranscribing = false;
@@ -2052,7 +2103,7 @@ Use these workspace artifacts as input:
         var suppressIdentifierOmissionNotice = ShouldSuppressIdentifierOmissionNotice();
 
         isVoiceSpeaking = true;
-        SetVoiceStatus("Speaking", "primary");
+        SetVoiceStatus("Mic off · Preparing audio", "primary");
         try {
             await JsRuntime.InvokeVoidAsync(
                 "CanDoItAll.agentFramework.voice.clearAudioQueueForOwner",
@@ -2062,7 +2113,6 @@ Use these workspace artifacts as input:
                 return;
             }
 
-            var queuedChunks = 0;
             await foreach (var synthesis in VoiceService.SynthesizeChunksAsync(new AgentVoiceSynthesisRequest(
                                text,
                                voiceAccess,
@@ -2076,7 +2126,8 @@ Use these workspace artifacts as input:
 
                 await VerifyVoiceAsync(operation, operation.CancellationToken);
                 TrackIdentifierOmissionNotice(synthesis);
-                queuedChunks++;
+                SetVoiceStatus("Mic off · Playing reply", "primary");
+                StateHasChanged();
                 await JsRuntime.InvokeVoidAsync(
                     "CanDoItAll.agentFramework.voice.enqueueAudioForOwner",
                     operation.CancellationToken,
@@ -2086,14 +2137,10 @@ Use these workspace artifacts as input:
                 if (!IsVoiceOperationCurrent(operation)) {
                     return;
                 }
-
-                if (queuedChunks == 1) {
-                    SetVoiceStatus("Playing", "primary");
-                }
             }
 
             if (IsVoiceOperationCurrent(operation)) {
-                SetVoiceStatus(queuedChunks == 1 ? "Audio ready" : $"Audio ready ({queuedChunks} chunks)", "success");
+                SetVoiceStatus("Mic off · Press Record to reply", "success");
             }
         } catch (Exception) when (!IsVoiceOperationCurrent(operation)) {
         } catch (Exception exception) {
@@ -2125,8 +2172,14 @@ Use these workspace artifacts as input:
         hasVoiceIdentifierOmissionNoticeWithoutSession = true;
     }
 
-    private void LogVoiceFailure(Exception exception, string operation)
-        => Logger.LogWarning("Agent chat voice {Operation} failed. AgentId={AgentId} FailureType={FailureType}", operation, selectedAgentId, exception.GetType().Name);
+    private void LogVoiceFailure(Exception exception, string operation) {
+        var reason = exception switch {
+            BrowserVoiceCapture.InterruptedException interrupted => interrupted.Reason.ToString(),
+            AgentVoiceException voice => voice.Kind.ToString(),
+            _ => exception.GetType().Name
+        };
+        Logger.LogWarning("Agent chat voice {Operation} failed. AgentId={AgentId} FailureType={FailureType}", operation, selectedAgentId, reason);
+    }
 
     private void SetVoiceStatus(string text, string tone, string? notification = null) {
         voiceStatusText = text;

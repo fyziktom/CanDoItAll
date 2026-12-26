@@ -88,6 +88,12 @@ public partial class ProviderProfilesSurface : IDisposable {
     private Task LoadAsync() => View.RefreshAsync();
     private bool Current(ProviderEditorTarget target) => !disposed && target.Activation == View.Activation && ReferenceEquals(target.Context, View.Editor.Context);
     private Task ResetProviderAsync(ProviderEditorTarget target) => Current(target) ? View.NewAsync() : Task.CompletedTask;
+    private void ManageServices(ProviderEditorTarget target) {
+        if (Current(target)) {
+            View.Editor.RuntimeTabIndex = 0;
+            View.SelectSection(ProviderEditorSection.Runtime);
+        }
+    }
     // A tab click dispatched before New or another selection replaced the editor still arrives at the replaced tabs;
     // like every editor intent, it changes only the editor it was made in.
     private void SelectSection(ProviderEditorTarget target, int index) {
@@ -106,6 +112,19 @@ public partial class ProviderProfilesSurface : IDisposable {
             View.Editor.ChangeVoiceHttp(change);
         }
     }
+    private void ChooseSpeechModel(ProviderEditorTarget target, string? model) {
+        if (!Current(target) || model == View.Editor.VoiceHttp?.SpeechModel) {
+            return;
+        }
+        var entry = View.Editor.SpeechModels.FirstOrDefault(item => item.Id == model);
+        if (entry is null && !string.IsNullOrEmpty(model)) {
+            return;
+        }
+        ChangeVoiceHttp(target, current => current with {
+            SpeechModel = entry?.Id, Voices = entry?.Voices.ToArray() ?? []
+        });
+    }
+
     private void ChangeProviderKind(ProviderEditorTarget target, ProviderKind kind) {
         if (Current(target) && View.CanEdit && !View.SourceManaged) {
             View.Editor.ChangeKind(kind);

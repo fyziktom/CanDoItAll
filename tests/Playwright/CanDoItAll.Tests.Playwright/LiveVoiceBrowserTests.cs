@@ -245,7 +245,6 @@ public sealed partial class LiveVoiceBrowserTests {
                 Assert.Equal(AgentVoiceMicrophoneMode.Live, persisted.MicrophoneMode);
                 Assert.NotEqual(persisted.LiveSpeechToText.ProviderProfileId, persisted.TextToSpeech.ProviderProfileId);
                 var remote = persisted.LiveSpeechToText.ProviderProfileId!.Value.ToString("D");
-                await page.GetByTestId("agents-voice-tts-driver").SelectOptionAsync(nameof(AgentVoiceDriverKind.OpenAiRealtime));
                 await page.GetByTestId("agents-voice-tts-provider").SelectOptionAsync(remote);
                 await Assertions.Expect(page.GetByTestId("agents-voice-tts-model")).ToHaveValueAsync(AgentVoiceDefaults.OpenAiRealtimeSpeechModel);
                 await Assertions.Expect(page.GetByTestId("agents-voice-default-voice")).ToHaveValueAsync(AgentVoiceDefaults.OpenAiVoiceId);

@@ -59,11 +59,12 @@ public sealed class SharedProviderRealCatalogUiTests {
         await source.GetByText("Provider models loaded", new() { Exact = true }).WaitForAsync();
         Assert.Empty(await source.Locator("[data-testid^='provider-pricing-row-']").AllAsync());
         Assert.True(await source.GetByTestId("provider-private-input").IsCheckedAsync());
-        await source.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(source);
         var actual = (await source.GetByTestId("providers-suggested-models").InputValueAsync())
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(installed, actual.Order(StringComparer.Ordinal));
         await source.GetByTestId("providers-suggested-models").FillAsync(string.Join('\n', models));
+        await SharedProviderMetadataUiChecks.SelectAdvancedAsync(source);
         await source.GetByTestId("providers-config-json").FillAsync(JsonSerializer.Serialize(new {
             timeoutSeconds = development.TimeoutSeconds,
             modelParameters = new { numPredict = development.ModelParameters.NumPredict }
@@ -305,12 +306,13 @@ public sealed class SharedProviderRealCatalogUiTests {
                 .InputValueAsync(), CultureInfo.InvariantCulture));
         }
 
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(page);
         var loaded = (await page.GetByTestId("providers-suggested-models").InputValueAsync())
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(allModels, loaded.Order(StringComparer.Ordinal));
         await page.GetByTestId("providers-transport-select").SelectOptionAsync("Responses");
         await page.GetByTestId("providers-suggested-models").FillAsync(string.Join('\n', realModels));
+        await SharedProviderMetadataUiChecks.SelectAdvancedAsync(page);
         await page.GetByTestId("providers-config-json").FillAsync("""{"timeoutSeconds":180,"modelParameters":{"reasoningEffort":"medium","maxOutputTokens":2048}}""");
         await page.GetByTestId("providers-save").ClickAsync();
         await page.GetByText("Provider saved", new() { Exact = true }).WaitForAsync();
@@ -321,7 +323,7 @@ public sealed class SharedProviderRealCatalogUiTests {
         await page.GetByTestId("providers-base-url-input").FillAsync("https://api.openai.com/v1");
         await page.GetByTestId("providers-model-input").FillAsync(OpenAiModelIds.GptImage25Flare);
         await page.GetByTestId("providers-api-key-input").SelectOptionAsync(new SelectOptionValue { Label = OpenAiSecretName });
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(page);
         await page.GetByTestId("providers-suggested-models").FillAsync(string.Join('\n', imageModels));
         await page.GetByTestId("provider-editor-tab-prices").ClickAsync();
         await ClearPricesAsync(page);
@@ -335,8 +337,9 @@ public sealed class SharedProviderRealCatalogUiTests {
                 await page.GetByTestId("destructive-action-confirm").ClickAsync();
             }
         }
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(page);
         await page.GetByTestId("providers-suggested-models").FillAsync(string.Join('\n', imageModels));
+        await SharedProviderMetadataUiChecks.SelectAdvancedAsync(page);
         await page.GetByTestId("providers-config-json").FillAsync("""{"timeoutSeconds":240}""");
         await page.GetByTestId("providers-save").ClickAsync();
         await page.GetByText("Provider saved", new() { Exact = true }).WaitForAsync();

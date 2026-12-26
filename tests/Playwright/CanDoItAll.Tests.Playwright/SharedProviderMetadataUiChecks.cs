@@ -11,16 +11,24 @@ internal static class SharedProviderMetadataUiChecks {
         "long-input", "long-cached", "long-cache-write", "long-output"
     ];
 
+    public static async Task OpenRuntimeAsync(IPage page) {
+        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await page.GetByTestId("provider-runtime-tab-runtime").ClickAsync();
+    }
+
+    public static Task SelectAdvancedAsync(IPage page) =>
+        page.GetByTestId("provider-runtime-tab-advanced").ClickAsync();
+
     public static async Task ConfigureAsync(IPage page, string baseUrl, string providerName,
         string model, bool isPrivate, decimal inputRate, params string[] extraModels) {
         await OpenProviderAsync(page, baseUrl, providerName);
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await OpenRuntimeAsync(page);
         var suggestedModels = string.Join('\n', new[] { model }.Concat(extraModels));
         await page.GetByTestId("providers-suggested-models").FillAsync(suggestedModels);
         await page.GetByTestId("providers-suggested-models").PressAsync("Tab");
         await page.GetByTestId("provider-editor-tab-prices").ClickAsync();
         await page.GetByTestId("provider-pricing-table").WaitForAsync();
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await OpenRuntimeAsync(page);
         await Assertions.Expect(page.GetByTestId("providers-suggested-models")).ToHaveValueAsync(suggestedModels);
         await page.GetByTestId("provider-editor-tab-prices").ClickAsync();
         await page.GetByTestId("provider-pricing-table").WaitForAsync();
@@ -53,12 +61,12 @@ internal static class SharedProviderMetadataUiChecks {
             await rows.Nth(row).GetByRole(AriaRole.Button, new() { Name = "Remove" }).ClickAsync();
             await page.GetByTestId("destructive-action-confirm").ClickAsync();
         }
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await OpenRuntimeAsync(page);
         await Assertions.Expect(page.GetByTestId("providers-suggested-models")).ToHaveValueAsync(suggestedModels);
         await page.GetByTestId("providers-save").ClickAsync();
         await page.GetByText("Provider saved", new() { Exact = true }).WaitForAsync();
         await OpenProviderAsync(page, baseUrl, providerName);
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await OpenRuntimeAsync(page);
         await Assertions.Expect(page.GetByTestId("providers-suggested-models")).ToHaveValueAsync(suggestedModels);
         await page.GetByTestId("provider-editor-tab-prices").ClickAsync();
         await Assertions.Expect(page.GetByTestId("provider-private-input"))
@@ -242,7 +250,7 @@ internal static class SharedProviderMetadataUiChecks {
         string providerName, bool sourceManaged) {
         await OpenProviderAsync(page, baseUrl, providerName);
         var defaultModel = await page.GetByTestId("providers-model-input").InputValueAsync();
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await OpenRuntimeAsync(page);
         var modelText = await page.GetByTestId("providers-suggested-models").InputValueAsync();
         var sourceModels = modelText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Append(defaultModel).Distinct(StringComparer.Ordinal).ToArray();

@@ -14,6 +14,7 @@ namespace CanDoItAll.Modules.AgentFramework.Pages.Components;
 public readonly record struct ProviderRouteSelection(Guid ProviderId, ProviderEditorSection Section);
 
 public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncDisposable {
+    [Inject] private IEnumerable<ProviderManagement.IProviderModelInspector> ModelInspectors { get; set; } = [];
     [Inject] public IProviderEditorCommands Commands { get; set; } = default!;
     [Inject] public ProviderEditorRecovery Recovery { get; set; } = default!;
     [Inject] public IProviderProfilesReads Reads { get; set; } = default!;
@@ -283,6 +284,8 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
                 ProviderEditorAction.ProbeDecision => operations.ProbeDecisionAsync(intent.Decision,
                     token => new ValueTask(InvokeAsync(() => approvedOpening.RevalidateWriteAsync(token).AsTask()))),
                 ProviderEditorAction.DiscoverModels => operations.DiscoverModelsAsync(),
+                ProviderEditorAction.DiscoverVoices => operations.DiscoverVoicesAsync(ModelInspectors.SingleOrDefault(),
+                    token => new ValueTask(InvokeAsync(() => approvedOpening.RevalidateWriteAsync(token).AsTask()))),
                 ProviderEditorAction.Reconcile => operations.RetryReconciliationAsync(),
                 ProviderEditorAction.Verify => operations.VerifyUnconfirmedAsync(),
                 ProviderEditorAction.RetryVerified => operations.RetryVerifiedAsync(),

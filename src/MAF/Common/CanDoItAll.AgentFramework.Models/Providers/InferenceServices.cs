@@ -146,7 +146,8 @@ public static class InferenceServices {
             return [];
         }
         if (Find(profile, operation) is { } configured) {
-            return configured.Models.Where(model => profile.ModelSelectionConstraint?.Allows(model) != false).ToArray();
+            return configured.Models.Where(model => profile.ModelSelectionConstraint?.Allows(model) != false &&
+                HasCompatibleVoice(profile, configured, model)).ToArray();
         }
         if (operation == Op.Decide) {
             return DecisionModelPolicy.Effective(profile).Select(x => x.Model).Distinct(StringComparer.Ordinal).ToArray();
@@ -165,11 +166,23 @@ public static class InferenceServices {
         if (!IsSpeech(operation) || !Allows(profile, operation, model)) {
             return [];
         }
-        return profile.Kind == ProviderKind.VoiceHttp
-            ? VoiceHttpConfiguration.Read(profile).Voices
-            : Find(profile, operation)?.Voices ?? (profile.Kind == ProviderKind.OpenAi
-                ? operation == Op.SynthesizeRealtimeSpeech ? AgentVoiceDefaults.OpenAiRealtimeVoiceIds : AgentVoiceDefaults.OpenAiVoiceIds
-                : []);
+        if (profile.Kind == ProviderKind.VoiceHttp) {
+            return VoiceHttpConfiguration.Read(profile).Voices;
+        }
+        var published = Find(profile, operation)?.Voices;
+        if (profile.IsSourceManaged || profile.Kind != ProviderKind.OpenAi) {
+            return published ?? [];
+        }
+        return OpenAiVoices(operation, model, published);
+    }
+
+    public static IReadOnlyList<string> OpenAiVoices(Op operation, string model, IReadOnlyList<string>? published) {
+        if (!IsSpeech(operation)) {
+            return [];
+        }
+        var supported = operation == Op.SynthesizeRealtimeSpeech
+            ? AgentVoiceDefaults.OpenAiRealtimeVoiceIds : AgentVoiceDefaults.OpenAiSpeechVoices(model);
+        return published is null ? supported : published.Intersect(supported, StringComparer.Ordinal).ToArray();
     }
 
     public static bool Allows(ProviderProfile profile, Op operation, string model) {
@@ -182,7 +195,7 @@ public static class InferenceServices {
             return DecisionModelPolicy.Effective(profile).Any(binding => binding.Model == model);
         }
         if (Find(profile, operation) is { } service) {
-            return service.Models.Contains(model, StringComparer.Ordinal);
+            return service.Models.Contains(model, StringComparer.Ordinal) && HasCompatibleVoice(profile, service, model);
         }
         return profile.Kind != ProviderKind.VoiceHttp || model == DefaultModel(profile, operation);
     }
@@ -193,6 +206,10 @@ public static class InferenceServices {
             throw new ProviderModelSelectionException(profile.Id, model);
         }
     }
+
+    private static bool HasCompatibleVoice(ProviderProfile profile, InferenceService service, string model) =>
+        profile.Kind != ProviderKind.OpenAi || !IsSpeech(service.Operation) ||
+        (profile.IsSourceManaged ? service.Voices is { Length: > 0 } : OpenAiVoices(service.Operation, model, service.Voices).Count > 0);
 
     private static InferenceService? Find(ProviderProfile profile, Op operation) =>
         Read(profile.ConfigurationJson)?.Services.SingleOrDefault(service => service.Operation == operation);

@@ -61,7 +61,7 @@ public sealed class AgentEditorReads(
         };
     }
 
-    private static IReadOnlyList<string> SpeechVoices(AgentTextToSpeechSettings? settings, IReadOnlyList<ProviderProfile> providers) {
+    internal static IReadOnlyList<string> SpeechVoices(AgentTextToSpeechSettings? settings, IReadOnlyList<ProviderProfile> providers) {
         if (settings is not { IsEnabled: true, ProviderProfileId: { } id } ||
             providers.FirstOrDefault(profile => profile.Id == id) is not { } provider) {
             return [];

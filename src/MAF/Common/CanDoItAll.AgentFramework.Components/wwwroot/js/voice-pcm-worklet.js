@@ -3,7 +3,8 @@ class VoicePcmProcessor extends AudioWorkletProcessor {
         super();
         this.samples = new Int16Array(2400);
         this.position = 0;
-        this.credits = 10;
+        // Allow up to three seconds of pending 100 ms frames while the main thread catches up.
+        this.credits = 30;
         this.active = true;
         this.port.onmessage = event => {
             if (event.data === "ack") {
@@ -11,6 +12,9 @@ class VoicePcmProcessor extends AudioWorkletProcessor {
             } else if (event.data === "stop" && this.active) {
                 if (this.position > 0) {
                     this.flush();
+                    if (!this.active) {
+                        return;
+                    }
                 }
                 this.active = false;
                 this.port.postMessage("end");

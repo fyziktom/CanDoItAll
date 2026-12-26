@@ -9,7 +9,7 @@ public static class ProviderProfilePresentation {
 
     public static string BuildStatusText(ProviderProfile provider) {
         if (provider.Kind == ProviderKind.VoiceHttp) {
-            return "Voice HTTP · Test transcription and speech separately in Agents → Voice.";
+            return "Voice HTTP · Test transcription and speech separately in Agents → Voice defaults.";
         }
         var checkedAt = provider.LastCheckedAtUtc is { } time
             ? $" Last checked {time.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture)}."

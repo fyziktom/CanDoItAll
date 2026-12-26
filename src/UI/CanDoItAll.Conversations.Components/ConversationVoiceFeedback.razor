@@ -1,0 +1,40 @@
+@if (Recording || CanCancel || !string.IsNullOrWhiteSpace(Status)) {
+    <div class="chat-voice-feedback" data-recording="@(Recording ? "true" : "false")">
+        <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+            <Cluster Gap="LayoutGap.Small">
+                <StatusBadge Tone="@Tone" Text="@Status" role="status"
+                             Class="chat-voice-feedback__status" data-testid="@($"{TestId}-status")" />
+                @if (LiveMonitorId is not null) {
+                    <div class="chat-voice-feedback__monitor" id="@LiveMonitorId">
+                        <meter min="0" max="1" value="0" aria-label="Microphone level"></meter>
+                        <time>0:00</time>
+                    </div>
+                }
+            </Cluster>
+            @if (CanCancel) {
+                <Button Text="Cancel recording" Icon="close" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                        Click="@Cancel"
+                        aria-label="Cancel voice recording" data-testid="@($"{TestId}-cancel-button")" />
+            }
+        </Cluster>
+        @if (Recording && !string.IsNullOrWhiteSpace(LiveTranscript)) {
+            <div class="chat-voice-feedback__preview" data-testid="@($"{TestId}-transcript")">
+                <TextBlock TextStyle="TextStyle.Subtitle2" Value="Live transcript" />
+                <div class="chat-voice-feedback__words" tabindex="0" role="region" aria-label="Live transcript">
+                    <TextBlock TextStyle="TextStyle.Body2" Value="@LiveTranscript" />
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string TestId { get; set; } = string.Empty;
+    [Parameter] public bool Recording { get; set; }
+    [Parameter] public bool CanCancel { get; set; }
+    [Parameter] public EventCallback Cancel { get; set; }
+    [Parameter] public string Status { get; set; } = string.Empty;
+    [Parameter] public string Tone { get; set; } = "neutral";
+    [Parameter] public string? LiveMonitorId { get; set; }
+    [Parameter] public string LiveTranscript { get; set; } = string.Empty;
+}

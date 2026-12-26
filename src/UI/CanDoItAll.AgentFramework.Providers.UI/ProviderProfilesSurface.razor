@@ -3,6 +3,8 @@
     var providerModel = editor.Model;
     var isVoice = providerModel.Kind == ProviderKind.VoiceHttp;
     var explicitServices = editor.HasExplicitServices;
+    var catalog = !View.SourceManaged && providerModel.Kind is ProviderKind.Ollama or ProviderKind.OpenAi;
+    var services = catalog || !View.SourceManaged && providerModel.Kind == ProviderKind.AzureOpenAi;
     var audio = editor.VoiceHttp;
     var protocol = audio is null ? null : VoiceHttpProtocols.Get(audio.Protocol);
     var target = new ProviderEditorTarget(View.State.ProviderId, View.Activation, View.Editor.Context);
@@ -184,9 +186,9 @@
                                         @if (!View.SourceManaged && SelectedProvider is { } saved && saved.Kind == providerModel.Kind) {
                                             <TextBlock TextStyle="TextStyle.Caption" data-testid="providers-stored-default">Saved default: @saved.DefaultModel</TextBlock>
                                         }
-                                        @if (!View.SourceManaged && providerModel.Kind is ProviderKind.Ollama or ProviderKind.OpenAi) {
+                                        @if (services) {
                                             <Button Text="Manage services & models" Tone="ButtonTone.Default" data-testid="providers-go-models"
-                                                    Click="@(() => SelectSection(target, ProviderEditorSections.IndexOf(ProviderEditorSection.Runtime)))" />
+                                                    Click="@(() => ManageServices(target))" />
                                         }
                                     </FormField>
                                     }
@@ -262,6 +264,17 @@
                                 </FormField>
 
                                 @if (audio is not null && protocol is not null) {
+                                    @if (protocol.Speech && !View.SourceManaged) {
+                                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                            <Button Text="Load voices" Icon="refresh" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                                    Disabled="@(isBusy || View.WritesBlocked || !providerModel.Id.HasValue)"
+                                                    Click="@(() => View.ExecuteAsync(new(target, ProviderEditorAction.DiscoverVoices)))"
+                                                    data-testid="providers-load-voices" />
+                                            <TextBlock TextStyle="TextStyle.Muted" data-testid="providers-voice-notice"
+                                                       Value="@(editor.VoiceCatalogNotice ?? (providerModel.Id.HasValue
+                                                           ? "Read the speaker list from the saved connection." : "Save this connection to check available voices."))" />
+                                        </Cluster>
+                                    }
                                     <FormRow Split="@(protocol.Transcription && protocol.Speech)">
                                         @if (protocol.Transcription) {
                                             <FormField Text="@(audio.Protocol == VoiceHttpProtocol.WhisperCpp ? "Loaded transcription model ID" : "Transcription model")">
@@ -272,22 +285,44 @@
                                         }
                                         @if (protocol.Speech) {
                                             <FormField Text="@(audio.Protocol == VoiceHttpProtocol.Piper ? "Piper voice name · WAV" : "Speech model · WAV")">
-                                                <TextInput Immediate="true" Value="@audio.SpeechModel" ValueExpression="@(() => audio.SpeechModel)"
-                                                           ValueChanged="@(value => ChangeVoiceHttp(target, current => current with { SpeechModel = string.IsNullOrWhiteSpace(value) ? null : value }))"
-                                                           data-testid="providers-voice-speech" />
+                                                @if (editor.SpeechModels.Count > 0) {
+                                                    <SelectInput TValue="string" Value="@(audio.SpeechModel ?? string.Empty)" ValueExpression="@(() => audio.SpeechModel)"
+                                                                 ValueChanged="@(value => ChooseSpeechModel(target, value))" data-testid="providers-voice-speech"
+                                                                 title="@audio.SpeechModel" style="padding-inline-end: 2.25rem; text-overflow: ellipsis">
+                                                        <option value="">Speech off</option>
+                                                        @if (audio.SpeechModel is { } savedModel && !editor.SpeechModels.Any(item => item.Id == savedModel)) {
+                                                            <option value="@savedModel">@savedModel (not listed)</option>
+                                                        }
+                                                        @foreach (var model in editor.SpeechModels) {
+                                                            <option value="@model.Id">@model.Id</option>
+                                                        }
+                                                    </SelectInput>
+                                                } else {
+                                                    <TextInput Immediate="true" Value="@audio.SpeechModel" ValueExpression="@(() => audio.SpeechModel)"
+                                                               ValueChanged="@(value => ChangeVoiceHttp(target, current => current with { SpeechModel = string.IsNullOrWhiteSpace(value) ? null : value }))"
+                                                               data-testid="providers-voice-speech" />
+                                                }
                                             </FormField>
                                         }
                                     </FormRow>
-                                    @if (protocol.Speech) {
+                                    @if (editor.SpeechModels.FirstOrDefault(item => item.Id == audio.SpeechModel) is { } entry) {
+                                        @if (entry.Voices.Count > 0 || audio.Voices.Length > 0) {
+                                            <ProviderVoiceChoices Choices="@entry.Voices" Selected="@audio.Voices" Label="Enabled speakers · Leave empty for the server default"
+                                                                  TestId="providers-speaker" Disabled="@(View.SourceManaged || isBusy)"
+                                                                  SelectedChanged="@((string[] ids) => ChangeVoiceHttp(target, current => current with { Voices = ids }))" />
+                                        } else {
+                                            <TextBlock TextStyle="TextStyle.Muted">This model uses its default voice.</TextBlock>
+                                        }
+                                    } else if (protocol.Speech) {
                                         <FormField Text="@(audio.Protocol == VoiceHttpProtocol.Piper ? "Speaker names (optional, comma separated)" : "Voice IDs (comma separated, blank for a model without voice selection)")">
                                             <TextInput Immediate="true" Value="@(string.Join(",", audio.Voices))"
                                                        ValueChanged="@(value => ChangeVoiceHttp(target, current => current with { Voices = string.IsNullOrWhiteSpace(value) ? [] : value.Split(',', StringSplitOptions.TrimEntries) }))"
                                                        data-testid="providers-voice-ids" />
                                         </FormField>
                                     }
-                                    <TextBlock TextStyle="TextStyle.Muted">Test each configured operation in Agents → Voice.</TextBlock>
+                                    <TextBlock TextStyle="TextStyle.Muted">Test each configured operation in Agents → Voice defaults.</TextBlock>
                                 } else if (isVoice) {
-                                    <TextBlock TextStyle="TextStyle.Muted">Voice settings are missing or invalid. Review the configuration in Runtime.</TextBlock>
+                                    <TextBlock TextStyle="TextStyle.Muted">Voice settings are missing or invalid. Review Models &amp; decisions → Advanced.</TextBlock>
                                 }
                                 @if (!isVoice || audio?.Authentication == VoiceHttpAuthentication.Bearer) {
                                 <div>
@@ -361,81 +396,89 @@
                                                        Save="@(() => View.ExecuteAsync(new(target, ProviderEditorAction.Save)))" Clear="@(() => ResetProviderAsync(target))"
                                                        Health="@(() => View.ExecuteAsync(new(target, ProviderEditorAction.Health)))"
                                                        Delete="@(() => View.ExecuteAsync(new(target, ProviderEditorAction.Delete)))">
-                            <fieldset disabled="@SelectedProviderIsSourceManaged"
-                                      class="agent-provider-readonly-fields">
                             <div class="agent-provider-runtime-tab">
-                                @if (!View.SourceManaged && providerModel.Kind is ProviderKind.Ollama or ProviderKind.OpenAi) {
-                                    <FormSection Title="Model catalog" Description="Check the available models and refresh draft prices. Enable each service below.">
-                                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                                            <Button Text="Load available models" Icon="refresh" Tone="ButtonTone.Primary"
-                                                    Disabled="@(isBusy || View.WritesBlocked)" data-testid="providers-load-models"
-                                                    Click="@(() => View.ExecuteAsync(new(target, ProviderEditorAction.DiscoverModels)))" />
-                                            <TextBlock Value="@(editor.DiscoverySummary ?? editor.ServiceSummary)"
-                                                       TextStyle="TextStyle.Caption" role="status" data-testid="providers-catalog-summary" />
-                                        </Cluster>
-                                        @if (View.State.Section == ProviderEditorSection.Runtime) {
-                                            @DefaultReview(target)
-                                        }
-                                    </FormSection>
-                                }
-                                @if (!View.SourceManaged && providerModel.Kind is ProviderKind.OpenAi or ProviderKind.AzureOpenAi or ProviderKind.Ollama) {
-                                    <ProviderInferenceServicesEditor @key="providerModel" Editor="editor" Changed="StateHasChanged" />
-                                }
-                                @if (isVoice) {
-                                    <TextBlock TextStyle="TextStyle.Muted">Configure models and credentials on the Connection tab. Only the selected voice operations are available.</TextBlock>
-                                    <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.IsEnabled" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.IsEnabled), value, accepted => providerModel.IsEnabled = accepted))" /> Enabled</label>
-                                } else {
-                                <FormSection Title="Runtime behavior" Description="Transport, editable model list and capabilities.">
-                                    <Grid Gap="LayoutGap.Large" ColumnsMd="2">
-                                        <FormField Text="Transport">
-                                            <SelectInput @bind-Value:get="providerModel.Transport" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.Transport), value, accepted => providerModel.Transport = accepted))"
-                                                         class="form-input ui-input ui-input--outlined"
-                                                         data-testid="providers-transport-select">
-                                                @foreach (var transport in Enum.GetValues<ProviderTransportKind>().Where(value => value != ProviderTransportKind.Audio)) {
-                                                    <option value="@transport">@transport</option>
-                                                }
-                                            </SelectInput>
-                                        </FormField>
-                                        <FormField Text="Suggested models">
-                                            <TextAreaInput Immediate="true" Disabled="@explicitServices" Value="@suggestedModelsText" ValueChanged="@(value => ChangeSuggestedModels(target, value))"
-                                                      class="form-input ui-input ui-input--outlined min-h-[7rem]"
-                                                      data-testid="providers-suggested-models"></TextAreaInput>
-                                        </FormField>
-                                    </Grid>
+                                <Tabs @bind-SelectedIndex="editor.RuntimeTabIndex" RenderMode="TabRenderMode.Client"
+                                      Density="TabsDensity.Compact" OverflowMode="TabsOverflowMode.Wrap"
+                                      AriaLabel="Model and service settings" data-testid="provider-runtime-tabs">
+                                    <TabsItem Text="Services" Visible="@services" data-testid="provider-runtime-tab-services">
+                                        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                                            @if (catalog) {
+                                                <Cluster Gap="LayoutGap.Medium" Wrap="FlexWrap.Wrap">
+                                                    <Button Text="Load available models" Icon="refresh" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                                            Disabled="@(isBusy || View.WritesBlocked)" data-testid="providers-load-models"
+                                                            Click="@(() => View.ExecuteAsync(new(target, ProviderEditorAction.DiscoverModels)))" />
+                                                    <TextBlock Value="@(editor.DiscoverySummary ?? editor.ServiceSummary)"
+                                                               TextStyle="TextStyle.Caption" role="status" data-testid="providers-catalog-summary" />
+                                                    @if (View.State.Section == ProviderEditorSection.Runtime) {
+                                                        @DefaultReview(target)
+                                                    }
+                                                </Cluster>
+                                            }
+                                            <ProviderInferenceServicesEditor @key="providerModel" Editor="editor" Changed="StateHasChanged" />
+                                        </Stack>
+                                    </TabsItem>
+                                    <TabsItem Text="Decisions" Visible="@(catalog && providerModel.Purpose == ProviderProfilePurpose.Chat)"
+                                              data-testid="provider-runtime-tab-decisions">
+                                        <ProviderDecisionSettings @key="editor" Draft="editor"
+                                            Saved="SelectedProvider" Busy="@(isBusy || View.WritesBlocked)"
+                                            Probe="@((DecisionTarget choice) => View.ExecuteAsync(new(target, ProviderEditorAction.ProbeDecision) { Decision = choice }))"
+                                            Changed="@(value => SetField(target, editor, nameof(providerModel.ConfigurationJson), value, accepted => providerModel.ConfigurationJson = accepted))" />
+                                    </TabsItem>
+                                    <TabsItem Text="Runtime" data-testid="provider-runtime-tab-runtime">
+                                        <fieldset disabled="@SelectedProviderIsSourceManaged" class="agent-provider-readonly-fields">
+                                            @if (isVoice) {
+                                                <TextBlock TextStyle="TextStyle.Muted">Choose models, voices and credentials on the Connection tab.</TextBlock>
+                                                <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.IsEnabled" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.IsEnabled), value, accepted => providerModel.IsEnabled = accepted))" /> Enabled</label>
+                                            } else {
+                                                <FormSection Title="Runtime behavior" Description="Choose how this provider handles requests.">
+                                                    <Grid Gap="LayoutGap.Large" ColumnsMd="2">
+                                                        <FormField Text="Transport">
+                                                            <SelectInput @bind-Value:get="providerModel.Transport" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.Transport), value, accepted => providerModel.Transport = accepted))"
+                                                                         class="form-input ui-input ui-input--outlined"
+                                                                         data-testid="providers-transport-select">
+                                                                @foreach (var transport in Enum.GetValues<ProviderTransportKind>().Where(value => value != ProviderTransportKind.Audio)) {
+                                                                    <option value="@transport">@transport</option>
+                                                                }
+                                                            </SelectInput>
+                                                        </FormField>
+                                                        <FormField Text="Suggested models">
+                                                            <TextAreaInput Immediate="true" Disabled="@explicitServices" Value="@suggestedModelsText" ValueChanged="@(value => ChangeSuggestedModels(target, value))"
+                                                                      class="form-input ui-input ui-input--outlined min-h-[7rem]"
+                                                                      data-testid="providers-suggested-models"></TextAreaInput>
+                                                        </FormField>
+                                                    </Grid>
 
-                                    <Grid Gap="LayoutGap.Medium" ColumnsMd="2" ColumnsXl="3">
-                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.IsEnabled" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.IsEnabled), value, accepted => providerModel.IsEnabled = accepted))" /> Enabled</label>
-                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.SupportsStreaming" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.SupportsStreaming), value, accepted => providerModel.SupportsStreaming = accepted))" /> Streaming</label>
-                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.SupportsTools" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.SupportsTools), value, accepted => providerModel.SupportsTools = accepted))" /> Tool calling</label>
-                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.PreferFrameworkManagedChatHistory" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.PreferFrameworkManagedChatHistory), value, accepted => providerModel.PreferFrameworkManagedChatHistory = accepted))" /> Framework-managed history</label>
-                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.SupportsBackgroundResponses" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.SupportsBackgroundResponses), value, accepted => providerModel.SupportsBackgroundResponses = accepted))" /> Background responses</label>
-                                    </Grid>
-                                </FormSection>
-
-                                }
-                                @if (!View.SourceManaged && providerModel.Purpose == ProviderProfilePurpose.Chat &&
-                                    providerModel.Kind is ProviderKind.Ollama or ProviderKind.OpenAi) {
-                                    <ProviderDecisionSettings @key="editor" Draft="editor"
-                                        Saved="SelectedProvider" Busy="@(isBusy || View.WritesBlocked)"
-                                        Probe="@((DecisionTarget choice) => View.ExecuteAsync(new(target, ProviderEditorAction.ProbeDecision) { Decision = choice }))"
-                                        Changed="@(value => SetField(target, editor, nameof(providerModel.ConfigurationJson), value, accepted => providerModel.ConfigurationJson = accepted))" />
-                                }
-                                <FormSection Title="Configuration and notes" Description="Advanced provider metadata. Keep JSON valid and explicit.">
-                                    <Grid Gap="LayoutGap.Large" ColumnsMd="2">
-                                        <FormField Text="Configuration JSON">
-                                            <TextAreaInput Immediate="true" @bind-Value:get="providerModel.ConfigurationJson" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.ConfigurationJson), value, accepted => providerModel.ConfigurationJson = accepted))"
-                                                           class="form-input ui-input ui-input--outlined min-h-[12rem] font-mono text-xs"
-                                                           data-testid="providers-config-json" />
-                                        </FormField>
-                                        <FormField Text="Notes">
-                                            <TextAreaInput Immediate="true" @bind-Value:get="providerModel.Notes" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.Notes), value, accepted => providerModel.Notes = accepted))"
-                                                           class="form-input ui-input ui-input--outlined min-h-[12rem]"
-                                                           data-testid="providers-notes" />
-                                        </FormField>
-                                    </Grid>
-                                </FormSection>
+                                                    <Grid Gap="LayoutGap.Medium" ColumnsMd="2" ColumnsXl="3">
+                                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.IsEnabled" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.IsEnabled), value, accepted => providerModel.IsEnabled = accepted))" /> Enabled</label>
+                                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.SupportsStreaming" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.SupportsStreaming), value, accepted => providerModel.SupportsStreaming = accepted))" /> Streaming</label>
+                                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.SupportsTools" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.SupportsTools), value, accepted => providerModel.SupportsTools = accepted))" /> Tool calling</label>
+                                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.PreferFrameworkManagedChatHistory" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.PreferFrameworkManagedChatHistory), value, accepted => providerModel.PreferFrameworkManagedChatHistory = accepted))" /> Framework-managed history</label>
+                                                        <label class="ui-checkbox-option"><InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value:get="providerModel.SupportsBackgroundResponses" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.SupportsBackgroundResponses), value, accepted => providerModel.SupportsBackgroundResponses = accepted))" /> Background responses</label>
+                                                    </Grid>
+                                                </FormSection>
+                                            }
+                                        </fieldset>
+                                    </TabsItem>
+                                    <TabsItem Text="Advanced" data-testid="provider-runtime-tab-advanced">
+                                        <fieldset disabled="@SelectedProviderIsSourceManaged" class="agent-provider-readonly-fields">
+                                            <FormSection Title="Configuration and notes" Description="Advanced provider metadata. Keep JSON valid and explicit.">
+                                                <Grid Gap="LayoutGap.Large" ColumnsMd="2">
+                                                    <FormField Text="Configuration JSON">
+                                                        <TextAreaInput Immediate="true" @bind-Value:get="providerModel.ConfigurationJson" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.ConfigurationJson), value, accepted => providerModel.ConfigurationJson = accepted))"
+                                                                       class="form-input ui-input ui-input--outlined min-h-[12rem] font-mono text-xs"
+                                                                       data-testid="providers-config-json" />
+                                                    </FormField>
+                                                    <FormField Text="Notes">
+                                                        <TextAreaInput Immediate="true" @bind-Value:get="providerModel.Notes" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.Notes), value, accepted => providerModel.Notes = accepted))"
+                                                                       class="form-input ui-input ui-input--outlined min-h-[12rem]"
+                                                                       data-testid="providers-notes" />
+                                                    </FormField>
+                                                </Grid>
+                                            </FormSection>
+                                        </fieldset>
+                                    </TabsItem>
+                                </Tabs>
                             </div>
-                            </fieldset>
                             </ProviderProfileEditorForm>
 
                                         break;
@@ -507,7 +550,9 @@
                 @if (savedDefault is not null) {
                     <TextBlock TextStyle="TextStyle.Caption" data-testid="providers-runtime-saved-default">Saved default: @savedDefault</TextBlock>
                 }
-                <TextBlock>Draft default: @(string.IsNullOrWhiteSpace(current) ? "No model selected" : current)</TextBlock>
+                @if (savedDefault != current) {
+                    <TextBlock TextStyle="TextStyle.Caption">Draft default: @(string.IsNullOrWhiteSpace(current) ? "No model selected" : current)</TextBlock>
+                }
             }
             @if (!string.IsNullOrWhiteSpace(current) && savedDefault is not null && current != savedDefault) {
                 <TextBlock TextStyle="TextStyle.Muted">Saving changes the default for uses that inherit it. Explicit model choices will stay unchanged.</TextBlock>
@@ -528,7 +573,7 @@
             } else if (string.IsNullOrWhiteSpace(current) && choices.Length > 0) {
                 <Alert AlertStyle="AlertStyle.Warning">Choose a default model before saving.</Alert>
             }
-            @if (choices.Length > 0 && (runtime || retirement is not null || string.IsNullOrWhiteSpace(current))) {
+            @if (!View.Editor.HasExplicitServices && choices.Length > 0 && (runtime || retirement is not null || string.IsNullOrWhiteSpace(current))) {
                 <CascadingValue TValue="EditContext" Value="@((EditContext)null!)" IsFixed="true">
                     <FormField Text="Compare a new default">
                         <SelectInput TValue="string" Value="@(comparison?.Proposed ?? string.Empty)"

@@ -78,6 +78,10 @@ Send `CanDoItAll-Shared-Model` and `CanDoItAll-Shared-Revision` from the assigne
 
 Live transcription uses a bounded upload. Reserve a session with an empty POST to `/sessions`. Within 30 seconds, post `application/octet-stream` to `/sessions/{sessionId}/audio` on the same publisher, carrying the same machine credential, public model and revision headers. Supply 100 ms to 120 seconds of raw 24 kHz mono signed 16-bit little-endian PCM. The optional `CanDoItAll-Voice-Language` header identifies the language. A session accepts one upload attempt and returns a final transcript. Only the publisher opens the upstream Realtime connection. Interrupted sessions can incur provider charges.
 
+For live captions, send `Accept: application/x-ndjson` on the audio upload and read the response while sending PCM. Each `partial` event replaces the previous preview. Only `final` supplies the complete transcript and the opaque model ID. An `error` event or disconnect before completion invalidates the preview. The publisher checks the machine assignment during streaming. The consumer checks local authorization before exposing any preview.
+
+Use HTTPS with HTTP/2 between the instances and disable request and response buffering on any reverse proxy. The native consumer negotiates HTTP/2 for simultaneous upload and previews. HTTP/1.1 connections and publishers that only support JSON return the transcript after upload. These modes use the same one-use session. File transcription with multipart audio remains independent.
+
 ### Text decisions
 
 The publisher must enable exactly one native decision protocol for each assigned model. Use an empty `voices` array for `Decide`. The consumer approves the opaque model and its `decisionProtocol`. This grant enables text decisions only. It cannot authorize chat, structured chat, attachments or republication. Even a trusted publisher on the LAN requires consent to send the input externally.

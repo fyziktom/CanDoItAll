@@ -231,7 +231,7 @@ public sealed partial class AgentVoiceService(
             AgentVoiceDriverKind.OpenAi when provider.IsSourceManaged => settings.ResponseFormat == AgentVoiceDefaults.WaveFormat &&
                 InferenceServices.Voices(provider, AgentProviderOperationKind.SynthesizeSpeech, settings.Model).Contains(voiceId, StringComparer.Ordinal),
             AgentVoiceDriverKind.OpenAi => !ProviderAudioCapabilityPolicy.IsRealtimeModel(settings.Model) &&
-                AgentVoiceDefaults.OpenAiVoiceIds.Contains(voiceId, StringComparer.Ordinal),
+                AgentVoiceDefaults.OpenAiSpeechVoices(settings.Model).Contains(voiceId, StringComparer.Ordinal),
             _ => false
         };
         if (!valid) {

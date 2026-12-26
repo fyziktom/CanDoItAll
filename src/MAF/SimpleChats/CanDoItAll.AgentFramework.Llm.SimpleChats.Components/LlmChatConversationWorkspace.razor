@@ -19,7 +19,7 @@
 <NavigationLock ConfirmExternalNavigation="@(HasUnfinishedDraft || controller?.IsMutating == true)" OnBeforeInternalNavigation="GuardNavigation" />
 
 @if (!Focused && controller?.Authorization.CanRead == true) {
-    <InferenceCatalogFilterBar Changed="controller.RefreshAvailabilityAsync" Loading="@controller.IsLoading" />
+    <InferenceCatalogFilterBar Changed="RefreshAvailabilityAsync" Loading="@controller.IsLoading" />
 }
 <LlmChatConversationSurface Presentation="@WorkspacePresentation" Intent="HandleIntentAsync">
     <ComposerActions>
@@ -74,13 +74,18 @@
     private bool renameDialogOpen;
     private bool archiveDialogOpen;
 
-    private ConversationWorkspacePresentation WorkspacePresentation
-        => LlmChatConversationPresentationMapper.ToWorkspace(controller, Focused, draftPrompt, composerKey)
-            with {
+    private ConversationWorkspacePresentation WorkspacePresentation {
+        get {
+            var mapped = LlmChatConversationPresentationMapper.ToWorkspace(controller, Focused, draftPrompt, composerKey);
+            return mapped with {
+                Dictation = DictationState,
+                IsSendDisabled = mapped.IsSendDisabled || recording is not null,
                 IsAuthorizing = !RendererInfo.IsInteractive || controller?.IsAuthorizing != false,
                 UpdatesAvailable = changeRevision != refreshedRevision,
                 RequiresDiscard = pendingTransition is not null || pendingNavigation is not null
             };
+        }
+    }
 
     private bool HasUnfinishedDraft => !string.IsNullOrEmpty(draftPrompt) || metadataDraft?.HasChanges == true ||
         metadataDraft?.Unconfirmed == true || dialogCommandPending || startDialogOpen && !string.IsNullOrEmpty(startTitle) || unconfirmedCreate;
@@ -197,10 +202,14 @@
                 changeRevision++;
                 StateHasChanged();
             }
-        }), RetireAccessAsync);
+        }), RetireAccessAsync, ConversationScopes.SingleOrDefault(), ExecutionAuthorities.SingleOrDefault());
+        dictation = DictationServices.SingleOrDefault();
     }
 
     protected override async Task OnParametersSetAsync() {
+        if (WindowVisibility.IsHidden && recording is not null) {
+            await EndDictationAsync();
+        }
         var target = InitialConversationId;
         if (disposed || !RendererInfo.IsInteractive || routeObserved && observedRoute == target) {
             return;
@@ -213,6 +222,10 @@
             return;
         }
         var owner = ++routeGeneration;
+        await RetireMicrophoneAsync();
+        if (disposed || owner != routeGeneration) {
+            return;
+        }
         CloseOwnedDialogs();
         StopFollower();
         ClearComposer();
@@ -234,6 +247,14 @@
     }
 
     private async Task HandleIntentAsync(ConversationWorkspaceIntent intent) {
+        if (intent.Action is ConversationWorkspaceAction.ToggleRecording or ConversationWorkspaceAction.CancelRecording
+            or ConversationWorkspaceAction.SelectMicrophone or ConversationWorkspaceAction.ToggleLanguage or ConversationWorkspaceAction.SelectLanguage) {
+            await HandleDictationAsync(intent);
+            return;
+        }
+        if (intent.Action == ConversationWorkspaceAction.Send && recording is not null) {
+            return;
+        }
         if (intent.Action == ConversationWorkspaceAction.DraftChanged) {
             if (accessSession.IsCurrent) {
                 await HandleAuthorizedIntentAsync(intent, draftPrompt, draftRevision);
@@ -292,6 +313,13 @@
              ConversationWorkspaceAction.Reconcile or ConversationWorkspaceAction.Abandon or ConversationWorkspaceAction.DiscardDraft)) {
             return;
         }
+        if (recording is not null && (changesTarget || intent.Action is ConversationWorkspaceAction.ReloadSelected
+            or ConversationWorkspaceAction.Rename or ConversationWorkspaceAction.Archive)) {
+            await EndDictationAsync();
+            if (!controller.IsCurrentSelection(intent.Generation)) {
+                return;
+            }
+        }
         if (changesTarget && HasUnfinishedDraft || replacesDialog) {
             pendingTransition = intent;
             return;
@@ -340,7 +368,7 @@
                     draftRevision++;
                 }
                 break;
-            case ConversationWorkspaceAction.Send:
+            case ConversationWorkspaceAction.Send when recording is null:
                 if (await WithOperationAccessAsync(() => controller.SendAsync(submittedMessage, CancellationToken.None)) && controller.IsCurrentSelection(intent.Generation)) {
                     if (submittedRevision == draftRevision) {
                         ClearComposer();
@@ -365,6 +393,10 @@
             return false;
         }
         var owner = ++routeGeneration;
+        await RetireMicrophoneAsync();
+        if (disposed || owner != routeGeneration) {
+            return false;
+        }
         CloseOwnedDialogs();
         StopFollower();
         ClearComposer();
@@ -387,6 +419,10 @@
             return false;
         }
         RestartFollower();
+        await LoadMicrophonesAsync(generation);
+        if (!controller.IsCurrentSelection(generation)) {
+            return false;
+        }
         if (notify) {
             await SelectedConversationIdChanged.InvokeAsync(controller.SelectedConversation?.ConversationId);
         }
@@ -625,7 +661,7 @@
         await RetireAccessAsync();
     }
 
-    private Task RetireAccessAsync() => InvokeAsync(() => {
+    private Task RetireAccessAsync() => InvokeAsync(async () => {
         if (!disposed) {
             routeGeneration++;
             CloseOwnedDialogs();
@@ -635,6 +671,7 @@
             pendingNavigation = null;
             accessSession.Stop();
             controller!.RetireAccess();
+            await RetireMicrophoneAsync();
             StateHasChanged();
         }
     });
@@ -706,6 +743,10 @@
             return;
         }
         var owner = ++routeGeneration;
+        await RetireMicrophoneAsync();
+        if (disposed || owner != routeGeneration) {
+            return;
+        }
         CloseOwnedDialogs();
         StopFollower();
         ClearComposer();
@@ -726,6 +767,7 @@
         routeGeneration++;
         CloseOwnedDialogs();
         StopFollower();
+        await RetireMicrophoneAsync();
         controller?.Dispose();
         await followerTask;
         await accessSession.DisposeAsync();

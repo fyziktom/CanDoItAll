@@ -310,7 +310,7 @@ internal static class ProviderStreamingProtocol
         }
     }
 
-    private static async IAsyncEnumerable<string> ReadNdjsonAsync(
+    internal static async IAsyncEnumerable<string> ReadNdjsonAsync(
         Stream stream,
         bool requireComplete,
         [EnumeratorCancellation] CancellationToken cancellationToken)

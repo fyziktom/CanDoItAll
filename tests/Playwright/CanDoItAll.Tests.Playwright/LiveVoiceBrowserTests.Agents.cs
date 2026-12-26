@@ -45,7 +45,7 @@ public sealed partial class LiveVoiceBrowserTests {
             await editor.GetByRole(AriaRole.Tab, new() { Name = "Voice", Exact = true }).ClickAsync();
             await editor.GetByTestId("agents-catalog-voice-enabled").CheckAsync();
             await ChooseAsync("microphone", realtime ? AgentVoiceDefaults.OpenAiLiveTranscriptionModel : Transcription);
-            await editor.GetByTestId("agents-catalog-voice-microphone-language").FillAsync("cs");
+            await editor.GetByTestId("agents-catalog-voice-microphone-language").SelectOptionAsync("cs");
             await ChooseAsync("files", Transcription);
             await ChooseAsync("speech", realtime ? AgentVoiceDefaults.OpenAiRealtimeSpeechModel : Speech);
             await editor.GetByTestId("agents-catalog-voice-override").SelectOptionAsync(realtime ? AgentVoiceDefaults.OpenAiVoiceId : "jirka");

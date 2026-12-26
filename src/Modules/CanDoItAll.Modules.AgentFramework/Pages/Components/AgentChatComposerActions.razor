@@ -1,6 +1,6 @@
 @using CanDoItAll.Modules.Prompts.Components
 
-<Button Text="@(Focused ? "Plan tasks" : "Plan project tasks")" Icon="playlist_add"
+<Button Text="@(Focused ? "Plan tasks" : "Plan project tasks")" Icon="playlist_add" Class="chat-composer__compact-label"
         aria-label="Plan project tasks" Tone="@(Focused ? ButtonTone.Default : ButtonTone.Secondary)"
         Variant="@(Focused ? Variant.Outlined : Variant.Solid)" Size="ButtonSize.Small"
         Disabled="@(PlanningBlocked || PlanningUnavailable is not null || !PlanTasks.HasDelegate)"

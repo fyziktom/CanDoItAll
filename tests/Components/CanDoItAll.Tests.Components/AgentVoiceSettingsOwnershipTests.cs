@@ -178,10 +178,16 @@ public sealed class AgentVoiceSettingsOwnershipTests {
         return context;
     }
 
+    private static readonly ProviderProfile SpeechProvider = new(
+        Guid.NewGuid(), "Speech", ProviderKind.OpenAi, "https://api.openai.com/v1", "", "chat",
+        ProviderTransportKind.Responses, IsEnabled: true, SupportsStreaming: false, SupportsTools: false,
+        PreferFrameworkManagedChatHistory: false, SupportsBackgroundResponses: false, ConfigurationJson: "{}",
+        Notes: "", HealthStatus: "", LastCheckedAtUtc: null, SuggestedModels: []);
+
     public class Providers : DispatchProxy {
         protected override object? Invoke(MethodInfo? method, object?[]? args)
             => method?.Name == nameof(IProviderRuntimeProfileSource.ListProvidersAsync)
-                ? Task.FromResult<IReadOnlyList<ProviderProfile>>([])
+                ? Task.FromResult<IReadOnlyList<ProviderProfile>>([SpeechProvider])
                 : throw new NotSupportedException(method?.Name);
     }
 
@@ -199,6 +205,14 @@ public sealed class AgentVoiceSettingsOwnershipTests {
         public Task<AgentVoiceSettings> GetSettingsAsync(CancellationToken cancellationToken = default) {
             Reads++;
             var settings = AgentVoiceSettings.Default;
+            settings.TextToSpeech = new() {
+                IsEnabled = true,
+                DriverKind = AgentVoiceDriverKind.OpenAiRealtime,
+                ProviderProfileId = SpeechProvider.Id,
+                Model = AgentVoiceDefaults.OpenAiRealtimeSpeechModel,
+                VoiceId = AgentVoiceDefaults.OpenAiVoiceId,
+                ResponseFormat = AgentVoiceDefaults.WaveFormat
+            };
             settings.UpdatedAtUtc = Revision;
             return Task.FromResult(settings);
         }

@@ -24,15 +24,17 @@ internal sealed class WebLlmChatEditorAccess(EditingChangeFeed feed, IEditingUiA
         => OpenAsync(conversationId, editorId, false, EditingOwner.SimpleChatConversation, kind switch {
             LlmChatConversationAccessKind.Read => LlmChatUiPermission.Read,
             LlmChatConversationAccessKind.Metadata or LlmChatConversationAccessKind.Recovery => LlmChatUiPermission.Manage,
-            LlmChatConversationAccessKind.Execute => LlmChatUiPermission.Execute,
+            LlmChatConversationAccessKind.Execute or LlmChatConversationAccessKind.Microphone => LlmChatUiPermission.Execute,
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         }, changed, retired, cancellationToken,
-            kind is LlmChatConversationAccessKind.Execute or LlmChatConversationAccessKind.Recovery
-                ? LlmChatWriteResource.ConversationOperation : LlmChatWriteResource.ConversationMetadata);
+            kind is LlmChatConversationAccessKind.Execute or LlmChatConversationAccessKind.Recovery or LlmChatConversationAccessKind.Microphone
+                ? LlmChatWriteResource.ConversationOperation : LlmChatWriteResource.ConversationMetadata,
+            requireProviderInvocation: kind == LlmChatConversationAccessKind.Microphone);
 
     private async Task<LlmChatEditorOpening> OpenAsync(Guid? target, Guid editorId, bool editor, EditingOwner owner,
         LlmChatUiPermission permission, Func<Task> changed,
-        Func<Task> retired, CancellationToken cancellationToken, LlmChatWriteResource resource = LlmChatWriteResource.Definition) {
+        Func<Task> retired, CancellationToken cancellationToken, LlmChatWriteResource resource = LlmChatWriteResource.Definition,
+        bool requireProviderInvocation = false) {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = CurrentScope();
         var observation = new EditingObservation(feed, access, new(scope, owner, target), logger);
@@ -55,6 +57,10 @@ internal sealed class WebLlmChatEditorAccess(EditingChangeFeed feed, IEditingUiA
                     if (principal.Stamp != observation.PrincipalStamp || !principal.IsLocalOperator &&
                         !await principals.HasScopeAsync(principal, ApiAuthorizationPolicies.ExecuteLlmChats, ApiAccessScopeNames.ExecuteLlmChats, token)) {
                         throw new UnauthorizedAccessException("The original conversation execution access changed.");
+                    }
+                    if (requireProviderInvocation && !principal.IsLocalOperator &&
+                        !await principals.HasScopeAsync(principal, ApiAccessScopeNames.InvokeProviders, ApiAccessScopeNames.InvokeProviders, token)) {
+                        throw new UnauthorizedAccessException("Simple Chat transcription requires provider invocation access.");
                     }
                     await observation.AuthorizeAsync(false, token);
                 }

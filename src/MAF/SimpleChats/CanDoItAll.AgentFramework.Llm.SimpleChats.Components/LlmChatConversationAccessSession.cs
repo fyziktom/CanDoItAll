@@ -1,11 +1,16 @@
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
+using CanDoItAll.AgentFramework.ProviderHistory;
+
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Components;
 
-internal sealed class LlmChatConversationAccessSession(ILlmChatConversationEditorAccess access, Func<Task> changed, Func<Task> retired)
+internal sealed class LlmChatConversationAccessSession(ILlmChatConversationEditorAccess access, Func<Task> changed, Func<Task> retired,
+    ILlmChatUiConversationScope? scope = null, ILlmChatExecutionAuthority? authority = null)
     : IAsyncDisposable {
     private readonly Guid editorId = Guid.NewGuid();
     private readonly HashSet<LlmChatEditorOpening> openings = [];
     private LlmChatEditorOpening? catalog;
     private LlmChatEditorOpening? selection;
+    private LlmChatEditorOpening? microphone;
     private Task disposals = Task.CompletedTask;
     private long generation;
     private bool disposed;
@@ -21,6 +26,7 @@ internal sealed class LlmChatConversationAccessSession(ILlmChatConversationEdito
             return;
         }
         var owner = ++generation;
+        Retire(microphone);
         Retire(selection);
         selection = null;
         var opened = await OpenAsync(id, LlmChatConversationAccessKind.Execute, changed);
@@ -31,12 +37,60 @@ internal sealed class LlmChatConversationAccessSession(ILlmChatConversationEdito
         selection = opened;
     }
 
-    public async Task<LlmChatEditorOpening> OpenAsync(Guid? id, LlmChatConversationAccessKind kind, Func<Task> receive) {
+    public async Task<LlmChatEditorOpening> OpenMicrophoneAsync(Guid conversationId, CancellationToken token) {
+        var owner = selection;
+        if (!IsCurrent || conversationId == Guid.Empty || owner?.Target != conversationId || microphone is not null) {
+            throw new UnauthorizedAccessException("Select an active conversation before using the microphone.");
+        }
+        var opening = await OpenAsync(conversationId, LlmChatConversationAccessKind.Microphone, changed, token);
+        try {
+            if (selection != owner || microphone is not null) {
+                throw new UnauthorizedAccessException("The conversation changed while opening the microphone.");
+            }
+            microphone = opening;
+            await AuthorizeMicrophoneAsync(opening, conversationId, token);
+            return opening;
+        } catch {
+            Retire(opening);
+            throw;
+        }
+    }
+
+    public async ValueTask AuthorizeMicrophoneAsync(LlmChatEditorOpening opening, Guid conversationId, CancellationToken token) {
+        RequireMicrophone(opening, conversationId, token);
+        if (scope is not null && (authority is null || !await scope.CanAccessAsync(conversationId, null, token))) {
+            throw new UnauthorizedAccessException("The current account cannot transcribe in this conversation.");
+        }
+        await opening.AuthorizeAsync(true, token);
+        RequireMicrophone(opening, conversationId, token);
+    }
+
+    public async Task<HistoryCaller?> ResolveMicrophoneCallerAsync(Guid conversationId, CancellationToken token) {
+        var opening = microphone ?? throw new UnauthorizedAccessException("Open microphone access before transcribing.");
+        await AuthorizeMicrophoneAsync(opening, conversationId, token);
+        if (scope is null) {
+            return null;
+        }
+        var owner = await scope.CurrentOwnerAsync(token);
+        var caller = await authority!.ResolveOwnerAsync(new(conversationId), owner, token);
+        RequireMicrophone(opening, conversationId, token);
+        return caller;
+    }
+
+    private void RequireMicrophone(LlmChatEditorOpening opening, Guid conversationId, CancellationToken token) {
+        token.ThrowIfCancellationRequested();
+        if (!IsCurrent || microphone != opening || !opening.IsCurrent || opening.Target != conversationId || selection?.Target != conversationId) {
+            throw new UnauthorizedAccessException("The microphone no longer belongs to the selected conversation.");
+        }
+    }
+
+    public async Task<LlmChatEditorOpening> OpenAsync(Guid? id, LlmChatConversationAccessKind kind, Func<Task> receive,
+        CancellationToken token = default) {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (catalog is not null) {
-            await AuthorizeReadAsync(CancellationToken.None);
+            await AuthorizeReadAsync(token);
         }
-        var opened = await access.OpenAsync(id, kind, editorId, receive, retired, CancellationToken.None);
+        var opened = await access.OpenAsync(id, kind, editorId, receive, retired, token);
         if (disposed) {
             opened.Stop();
             await opened.DisposeAsync();
@@ -44,9 +98,9 @@ internal sealed class LlmChatConversationAccessSession(ILlmChatConversationEdito
         }
         openings.Add(opened);
         try {
-            await opened.AuthorizeAsync(false, CancellationToken.None);
+            await opened.AuthorizeAsync(false, token);
             if (catalog is not null) {
-                await AuthorizeReadAsync(CancellationToken.None);
+                await AuthorizeReadAsync(token);
             }
             return opened;
         } catch {
@@ -85,6 +139,9 @@ internal sealed class LlmChatConversationAccessSession(ILlmChatConversationEdito
     public void Retire(LlmChatEditorOpening? opening) {
         if (opening is null || !openings.Remove(opening)) {
             return;
+        }
+        if (opening == microphone) {
+            microphone = null;
         }
         opening.Stop();
         disposals = Task.WhenAll(disposals, opening.DisposeAsync().AsTask());

@@ -35,3 +35,17 @@
         max-height: 30rem;
     }
 }
+
+.llm-chat-conversation-workspace ::deep select.llm-chat-microphone {
+    inline-size: clamp(6rem, 100cqi - 19.5rem, 26rem);
+    min-inline-size: 0;
+    min-block-size: 2.375rem;
+    padding-inline-end: 2.25rem;
+    text-overflow: ellipsis;
+}
+
+@container (max-width: 24rem) {
+    .llm-chat-conversation-workspace ::deep select.llm-chat-microphone {
+        inline-size: max(5.75rem, 100cqi - 13.5rem);
+    }
+}

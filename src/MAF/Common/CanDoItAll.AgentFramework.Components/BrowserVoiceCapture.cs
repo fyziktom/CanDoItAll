@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Threading.Channels;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
@@ -12,6 +13,43 @@ public sealed class BrowserVoiceCapture : IDisposable {
     private const string VoiceJs = "CanDoItAll.agentFramework.voice.";
     private Capture? active;
     public bool IsActive => active is not null;
+    public bool RequiresReview => active?.Target?.RequiresReview == true;
+    public Task? LiveCompletion => active?.Transcription;
+    public string? LiveMonitorId => active?.Transcription is not null ? $"live-mic-{active.Owner}" : null;
+
+    public string RecordingStatus(bool send) {
+        var mode = LiveCompletion is null ? "Recording" : "Listening live";
+        return $"{mode} · Speak now · {(send && !RequiresReview ? "Stop to send" : "Stop to add to draft")}";
+    }
+
+    public async Task ObserveLiveFailureAsync(Func<Exception, Task> onFailure) {
+        if (LiveCompletion is not { } completion) {
+            return;
+        }
+        try {
+            await completion;
+        } catch (Exception error) {
+            if (LiveCompletion == completion) {
+                await onFailure(error);
+            }
+        }
+    }
+
+    public static string ErrorMessage(Exception error, bool starting = false) => error switch {
+        InterruptedException { Reason: Interruption.Device } =>
+            "Mic disconnected · Check the input device and try again",
+        InterruptedException { Reason: Interruption.Backlog } =>
+            "Mic off · Audio stream fell behind. Nothing sent to chat. Try a shorter recording.",
+        InterruptedException { Reason: Interruption.Duration } =>
+            "Mic off · Recording limit reached. Try a shorter message.",
+        AgentVoiceException { Kind: AgentVoiceFailureKind.AccessDenied } =>
+            "Mic off · Voice access changed. Reopen this chat.",
+        AgentVoiceException { Kind: AgentVoiceFailureKind.CapabilityUnavailable or AgentVoiceFailureKind.Disabled } =>
+            "Mic off · Check the microphone service in Voice settings.",
+        JSException when starting => "Mic off · Check microphone permission and your input device.",
+        _ when starting => "Mic off · Could not connect. Check the voice provider and try again.",
+        _ => "Mic off · Transcription interrupted. Nothing sent to chat. Check the connection and try again."
+    };
 
     public static async ValueTask RequireAgentAsync(IAgentFrameworkWorkspaceService workspace, AgentDefinition? selected,
         Func<bool> owns, CancellationToken token) {
@@ -33,7 +71,8 @@ public sealed class BrowserVoiceCapture : IDisposable {
     public async Task<bool> StartAsync(IJSRuntime js, string owner, IAgentVoiceService voice,
         IAgentLiveTranscriptionService? live, Func<CancellationToken, ValueTask> verify,
         CancellationToken lifetime, HistoryCaller? caller = null, AgentVoiceSettings? preview = null, ProviderRuntimeKey? previewKey = null,
-        Action<string>? partial = null, AgentVoiceAccessSettings? access = null, Guid? chatProviderId = null) {
+        Action<string>? partial = null, AgentVoiceAccessSettings? access = null, Guid? chatProviderId = null,
+        bool draftOnly = false) {
         if (active is not null) {
             throw new InvalidOperationException("The microphone is already active.");
         }
@@ -58,15 +97,22 @@ public sealed class BrowserVoiceCapture : IDisposable {
             if (live is null || !settings.LiveSpeechToText.IsEnabled) {
                 throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, "Live transcription is unavailable.");
             }
+            var outcome = draftOnly ? "Stop adds text to your draft. Choose Send to submit it." :
+                "Stop finishes the recording and may send the transcript to the agent.";
             if (preview is null && !await js.InvokeAsync<bool>("confirm", token,
-                $"Stream microphone audio now to OpenAI (api.openai.com) for live transcription via {target.ProviderName} · {settings.LiveSpeechToText.Model}? The final transcript may be sent to the selected agent. Provider charges may apply.")) {
+                $"Stream microphone audio to OpenAI (api.openai.com) via {target.ProviderName} · {settings.LiveSpeechToText.Model}? Wait for Listening before speaking. {outcome} Provider charges may apply.")) {
                 throw new OperationCanceledException("Live microphone declined.");
             }
             await verify(token);
             var source = new LiveAudioSource();
             capture.Source = DotNetObjectReference.Create(source);
+            void Publish(string text) {
+                if (ReferenceEquals(active, capture) && !token.IsCancellationRequested) {
+                    partial?.Invoke(text);
+                }
+            }
             var transcription = live.TranscribeAsync(source.ReadAsync(token), verify, caller,
-                target.Key is null ? preview : target.Settings, token, target.Key, partial);
+                target.Key is null ? preview : target.Settings, token, target.Key, partial is null ? null : Publish);
             capture.Transcription = transcription;
             var started = await Task.WhenAny(source.Ready, transcription).WaitAsync(token);
             if (started == transcription) {
@@ -110,7 +156,12 @@ public sealed class BrowserVoiceCapture : IDisposable {
                     return result with { RequiresReview = review };
                 }
                 if (capture.Transcription is { } live) {
-                    await js.InvokeVoidAsync(VoiceJs + "stopLiveForOwner", token, owner);
+                    try {
+                        await js.InvokeVoidAsync(VoiceJs + "stopLiveForOwner", token, owner);
+                    } catch (JSException) when (live.IsFaulted) {
+                        await live;
+                        throw;
+                    }
                     capture.Source!.Value.Complete();
                     var final = await live.WaitAsync(token);
                     return await ReviewAsync(final);
@@ -132,6 +183,14 @@ public sealed class BrowserVoiceCapture : IDisposable {
             }
         } catch (JSDisconnectedException error) {
             throw new OperationCanceledException("The microphone disconnected.", error, token);
+        }
+    }
+
+    public static async ValueTask DisposeOwnerAsync(IJSRuntime js, string owner) {
+        try {
+            await js.InvokeVoidAsync(VoiceJs + "disposeOwner", owner);
+        } catch (JSDisconnectedException) {
+            // The browser releases its media tracks on page teardown.
         }
     }
 
@@ -181,30 +240,45 @@ public sealed class BrowserVoiceCapture : IDisposable {
         }
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter<Interruption>))]
+    public enum Interruption { Connection, Device, Backlog, Duration }
+
+    public sealed class InterruptedException(Interruption reason) : InvalidOperationException("Live microphone interrupted.") {
+        public Interruption Reason { get; } = reason;
+    }
+
     public sealed class LiveAudioSource {
         private const int MaximumFrameBytes = 4800;
         private const int MaximumFrames = 3000;
+        private const int BufferedFrames = 30;
+        private const int MaximumPacketBytes = 5 * MaximumFrameBytes;
         private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly Channel<byte[]> queue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(10) { SingleReader = true });
+        private readonly Channel<byte[]> queue = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(BufferedFrames) { SingleReader = true });
         private int expected;
-        private volatile bool interrupted;
+        private InterruptedException? interruption;
 
         internal Task Ready => ready.Task;
 
         [JSInvokable]
         public bool Append(int index, byte[] frame) {
             if (frame is not { Length: > 0 and <= MaximumFrameBytes } || (frame.Length & 1) != 0 ||
-                index >= MaximumFrames || index != Interlocked.Increment(ref expected) - 1 || !queue.Writer.TryWrite(frame)) {
+                index >= MaximumFrames || index != Interlocked.Increment(ref expected) - 1) {
                 Abort();
                 return false;
             }
-            return true;
+            if (queue.Writer.TryWrite(frame)) {
+                return true;
+            }
+            Abort(Interruption.Backlog);
+            return false;
         }
 
         [JSInvokable]
-        public void Abort() {
-            interrupted = true;
-            queue.Writer.TryComplete(new InvalidOperationException("Live microphone interrupted."));
+        public void Abort(Interruption reason = Interruption.Connection) {
+            var failure = new InterruptedException(reason);
+            if (Interlocked.CompareExchange(ref interruption, failure, null) is null) {
+                queue.Writer.TryComplete(failure);
+            }
         }
 
         internal void Complete() => queue.Writer.TryComplete();
@@ -214,14 +288,29 @@ public sealed class BrowserVoiceCapture : IDisposable {
             try {
                 await foreach (var frame in queue.Reader.ReadAllAsync(token)) {
                     token.ThrowIfCancellationRequested();
-                    if (interrupted) {
-                        throw new InvalidOperationException("Live microphone interrupted.");
+                    if (Volatile.Read(ref interruption) is { } error) {
+                        throw error;
                     }
-                    yield return frame;
+                    yield return DrainAvailable(frame);
                 }
             } finally {
                 queue.Writer.TryComplete();
             }
+        }
+
+        private byte[] DrainAvailable(byte[] first) {
+            if (!queue.Reader.TryRead(out var next)) {
+                return first;
+            }
+            // Only combine buffered audio. Each outgoing packet still passes the live authorization check.
+            var packet = new byte[MaximumPacketBytes];
+            first.CopyTo(packet, 0);
+            var length = first.Length;
+            do {
+                next.CopyTo(packet, length);
+                length += next.Length;
+            } while (length <= MaximumPacketBytes - MaximumFrameBytes && queue.Reader.TryRead(out next));
+            return packet[..length];
         }
     }
 }

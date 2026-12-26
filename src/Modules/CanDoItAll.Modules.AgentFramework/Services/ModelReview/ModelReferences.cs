@@ -103,7 +103,7 @@ internal static class ModelReferences {
         yield return new(new(ModelUseKind.LiveMicrophone, Guid.Empty), live.DriverKind.ToString(),
             live.ProviderProfileId, live.Model, Operation.TranscribeRealtimeSpeech,
             live.IsEnabled && voice.MicrophoneMode == AgentVoiceMicrophoneMode.Live,
-            false, href, "The live microphone streams audio to a separate connection.", VoiceDriver: live.DriverKind);
+            false, href, "The live microphone streams audio to the selected Realtime service.", VoiceDriver: live.DriverKind);
         yield return new(new(ModelUseKind.Playback, Guid.Empty), $"{playback.DriverKind} · {playback.VoiceId}",
             playback.ProviderProfileId, playback.Model, playback.DriverKind == AgentVoiceDriverKind.OpenAiRealtime
                 ? Operation.SynthesizeRealtimeSpeech : Operation.SynthesizeSpeech,

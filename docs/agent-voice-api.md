@@ -10,15 +10,35 @@ provider credentials on the calling server.
 
 ## Choosing a route
 
-In **Providers**, enable operations, models and speakers. In **Agent settings →
+The installer prepares a public OpenAI profile from the account's model list.
+On the first workspace setup it selects the available recording, live transcription
+and Realtime speech services if there are no saved workflow settings. The microphone
+starts in after-stop mode. Live transmission requires selecting live mode.
+No recording or synthesis starts during setup. Providers with custom endpoints,
+existing profiles and saved workspace routes keep their own configuration.
+
+In **Providers**, review operations, models and speakers. In **Agent settings →
 Voice**, choose the microphone, recording uploads and speech separately. Each
 choice can inherit workspace settings, select a specific service or turn that
 function off. A local agent and a cloud agent can use independent services even
 when workspace voice is off. Choosing a service default follows later model
 changes on that service. Selecting an exact model pins the agent to it.
 
-In **Agents → Voice**, configure workspace defaults for file transcription, the optional live microphone
-and speech synthesis separately. **Test recording** captures four seconds before
+In **Agents → Voice defaults**, choose workspace services for recordings, the
+optional live microphone and spoken replies. These choices apply to agents that
+inherit the corresponding setting. For a provider with multiple speech modes,
+choose HTTP or Realtime on that provider. Choosing Realtime for speech output
+does not turn on the live microphone. Selecting live microphone mode enables
+live transcription and requires a compatible provider. Uploads continue to use
+the recording service.
+
+Selecting a public OpenAI profile with Realtime speech available proposes that
+service. The editor leaves saved HTTP settings intact for review. A model
+scheduled for retirement is never preselected when switching speech services.
+A provider that explicitly offers only retiring HTTP models requires a manual
+selection or a change to its enabled services.
+
+**Test recording** captures four seconds before
 upload. **Test live microphone** streams four seconds to OpenAI. **Test speech
 without saving** reads the draft sample. Review the recipient and potential
 charges before confirming a test. Only **Save voice settings** and **Save and play
@@ -30,11 +50,71 @@ sample** write settings. The latter saves before requesting audio.
 | Live microphone | OpenAI Realtime with `gpt-live-transcribe` | The browser requests consent before streaming mono PCM at 24 kHz. Only the final transcript enters the draft. |
 | Speech synthesis | OpenAI HTTP, Voice HTTP or OpenAI Realtime | The HTTP API returns one complete audio file. Voice HTTP and Realtime use WAV. |
 
+### Talking to an agent in chat
+
+Choose **Record** and wait for **Speak now**. The microphone records one turn.
+For Realtime, confirm the destination first. The level meter shows microphone
+input and the timer counts captured audio. If the provider supplies interim words,
+they appear as a preview. Pausing speech does not finish the turn.
+
+Choose **Stop** to finish. With an empty, unchanged draft the final transcript
+is sent to the agent unless the route requires review. With draft text,
+attachments or a change during recording, review the transcript in the composer
+and choose **Send**. **Cancel recording** discards the turn without sending a
+chat message. Audio already streamed to the provider can still incur charges.
+
+The microphone is off during transcription and playback. Use **Record** to reply.
+Reading replies aloud and capturing microphone input are separate controls.
+If live capture is interrupted, check the input device or connection and start
+a new recording. An incomplete stream never becomes a chat message.
+
+### Dictating in floating chats
+
+A floating agent chat follows the same microphone route and **Stop** behavior as
+the full agent chat. In a Simple Chat, choose an enabled transcription service
+next to **Record**. **Live** shows interim words as you speak. **After stop**
+transcribes the completed recording. The workspace microphone is selected when
+available. Choose the spoken language beside the microphone selector if automatic
+detection is unreliable. These selections apply only to this conversation window.
+
+In Simple Chats, **Stop** appends the final text to the draft. Review it and
+choose **Send** to submit. **Cancel recording**, hiding or minimizing the
+window, and switching conversations discard the pending recording. Account
+users need access to the conversation, execution rights and permission to invoke
+providers. The language model for the chat and the microphone service can differ.
+
+### Voice providers
+
 Voice HTTP uses a dedicated local profile with a configured API root. The profile
 can support one direction or both. It declares exact model names and the supported
 voices. An unauthenticated endpoint is limited to loopback. A Bearer endpoint
 requires HTTPS and a stored secret. A profile with an empty voice list chooses its
-own voice. OpenAI Realtime speech uses `gpt-realtime-2.1-mini` with `marin`.
+own voice. In the connection editor, choose **Load voices** on a saved profile.
+Speaches exposes `GET audio/models` under its configured API root. Piper exposes
+`GET voices` under the server root. Pick a model, enable the speakers to offer,
+then save. A failed listing keeps the saved selections. Servers without a listing
+can still be configured manually. Whisper.cpp only handles transcription.
+
+With `api.providers.manage`, read the saved editor revision and POST
+`{"expectedConcurrencyToken":"<revision GUID>"}` to
+`/api/agents/providers/{providerId}/model-discoveries`. The read-only result
+includes `speechModels`, for example
+`[{"id":"speaches-ai/piper-cs_CZ-jirka-medium","voices":["jirka"]}]`.
+A speech-only inventory is partial. It must never replace the transcription
+catalog. A stale revision returns 409. Discovery grants no access to a speaker.
+
+OpenAI profiles use the driver's documented [HTTP voice set](https://developers.openai.com/api/docs/guides/text-to-speech/#voice-options)
+and [Realtime voice set](https://developers.openai.com/api/docs/guides/realtime-conversations/#voice-options).
+The sets differ by model. New speech services include every supported voice by
+default. Open **Providers → Models & decisions → Services** to customize a
+speaker list or choose **Use all driver voices** to follow the driver catalog.
+**Decisions**, **Runtime** and **Advanced** separate decision model bindings,
+runtime controls and raw configuration where applicable.
+An empty explicit selection grants no speakers. For shared profiles, the importing
+instance offers only assigned speakers. Clients should read `voices` on each
+model from `GET /api/inference/options?operation=6` (HTTP speech) or operation
+`12` (Realtime speech). Agent editors can instead request
+`/api/agents/{agentId}/inference-options` with the same operation.
 Use a qualified file-based speech service when exact wording is required.
 No interrupted recording is retried through a different provider.
 
@@ -136,6 +216,28 @@ every operation and retains the selections.
    frame must arrive within ten seconds. A successful response contains `text`
    and `model`. Interrupted transfers can incur charges for frames already sent.
 
+### Live previews for external clients
+
+By default the audio POST returns a single JSON response. To receive previews,
+send `Accept: application/x-ndjson` on the audio POST. Read one UTF-8 JSON object
+per line. Use a duplex HTTP/2 connection and read the response concurrently with
+the upload to see text before **Stop**. Proxies must allow streaming in both
+directions. Clients limited to buffered requests can keep the default JSON mode.
+
+```jsonl
+{"type":"partial","text":"Dnes"}
+{"type":"partial","text":"Dnes je středa"}
+{"type":"final","text":"Dnes je středa.","model":"gpt-live-transcribe"}
+```
+
+Each partial replaces the previous preview. A successful stream can have no
+partials and must end with one final event. Only that event supplies the text
+for an editable draft. Shared responses use the published opaque model ID.
+Before streaming begins, handle normal HTTP failures. After streaming starts,
+an error such as `{"type":"error","status":403}`, a disconnect or a missing
+final event invalidates the preview. Leave the original draft intact and ask
+before starting another session.
+
 ## Direct provider audio
 
 Use `/api/inference/{providerId}` as the prefix. The requested operation and model
@@ -196,8 +298,8 @@ An explicit `voiceId` can override an inherited preference. An agent with a
 specific service requires its configured speaker.
 The active profile and model must support the effective voice. Omit the field if
 the service controls voice selection and clear any agent override. OpenAI HTTP IDs
-include `alloy`, `ash`, `ballad`, `coral`, `echo`, `fable`, `nova`, `onyx`,
-`sage`, `shimmer`, `verse`, `marin` and `cedar`.
+depend on the selected model and the provider's enabled speakers. In particular,
+`tts-1` and `tts-1-hd` support a smaller set than newer HTTP models.
 
 The existing speech preprocessor may omit technical identifiers and include an
 omission notice. The selected route chooses the speech model and output format. The
@@ -207,7 +309,7 @@ listeners that the voice is AI-generated.
 
 ## Configuration, failures and cancellation
 
-Configure each operation under **Agents → Voice** or through the existing
+Configure each operation under **Agents → Voice defaults** or through the existing
 workflow-settings API. Read the original `updatedAtUtc` revision before editing.
 Reading voice settings requires `api.agents.read` in addition to workflow access.
 Replacing them requires both `api.agents.read` and `api.agents.write`. Omit
@@ -235,8 +337,8 @@ binaries do not enforce this replacement contract.
 Shared connections support explicitly published HTTP and Realtime operations.
 Use the opaque model ID returned by the importing instance. The publisher
 holds the OpenAI credentials. A live microphone streams mono PCM through the
-importing instance to the publisher, which connects to OpenAI and returns the
-final transcript. Each stream needs a single-use session tied to the machine
+importing instance to the publisher, which connects to OpenAI and returns
+optional previews followed by the final transcript. Each stream needs a single-use session tied to the machine
 credential, published model and revision. Changing the assignment or revoking
 access stops the stream. Start a new session for a new recording. Never resend
 an interrupted recording automatically, as a provider may have billed the

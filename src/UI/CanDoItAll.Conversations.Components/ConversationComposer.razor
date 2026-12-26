@@ -1,6 +1,6 @@
 <div class="@(Compact ? "chat-composer-panel chat-composer-panel--compact" : "chat-composer-panel")">
     <FormField>
-        <div class="chat-composer">
+        <div class="@(Compact || TrailingActions is not null ? "chat-composer chat-composer--toolbar" : "chat-composer")">
             <ConversationPromptTextArea @key="ComposerKey"
                                         Value="@DraftPrompt"
                                         ReadOnly="@IsDraftReadOnly"
@@ -10,27 +10,22 @@
                                         class="chat-composer__textarea"
                                         data-testid="@PromptTestId" />
             <div class="chat-composer__tools">
-                @if (Compact) {
-                    <Cluster Gap="LayoutGap.XSmall" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
-                        @LeadingActions
-                        @TrailingActions
-                    </Cluster>
-                } else {
+                <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap">
                     @LeadingActions
-                }
-                <Button Icon="send" Text="@(Compact ? "Send" : null)"
-                        Tone="@(Compact ? ButtonTone.Primary : ButtonTone.Default)"
-                        Size="ButtonSize.Small"
-                        Disabled="@IsSendDisabled"
-                        IsBusy="@IsBusy"
-                        Class="chat-composer__icon-button"
-                        Click="@SendRequested"
-                        aria-label="@SendAriaLabel"
-                        title="@SendAriaLabel"
-                        data-testid="@SendTestId" />
-                @if (!Compact) {
+                </Cluster>
+                <Cluster Class="chat-composer__actions" Gap="LayoutGap.XSmall" JustifyContent="JustifyContent.End" Wrap="FlexWrap.Wrap">
                     @TrailingActions
-                }
+                    <Button Icon="send" Text="Send"
+                            Tone="ButtonTone.Primary"
+                            Size="ButtonSize.Small"
+                            Disabled="@IsSendDisabled"
+                            IsBusy="@IsBusy"
+                            Class="chat-composer__icon-button chat-composer__compact-label"
+                            Click="@SendRequested"
+                            aria-label="@SendAriaLabel"
+                            title="@SendAriaLabel"
+                            data-testid="@SendTestId" />
+                </Cluster>
             </div>
         </div>
     </FormField>

@@ -8,7 +8,7 @@
         width: 100%;
     }
 
-    .agent-provider-editor-tabs-shell ::deep .cad-tabs__list {
+    .agent-provider-editor-tabs-shell ::deep .agent-provider-editor-tabs > .cad-tabs__list {
         display: grid;
         grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 0.5rem;
@@ -17,7 +17,7 @@
         width: 100%;
     }
 
-    .agent-provider-editor-tabs-shell ::deep .cad-tabs__tab {
+    .agent-provider-editor-tabs-shell ::deep .agent-provider-editor-tabs > .cad-tabs__list > .cad-tabs__tab {
         justify-content: center;
         width: 100%;
         min-height: 2.75rem;
@@ -25,25 +25,17 @@
         border-radius: 0.5rem;
     }
 
-    .agent-provider-editor-tabs-shell ::deep .cad-tabs__tab[aria-selected="true"] {
+    .agent-provider-editor-tabs-shell ::deep .agent-provider-editor-tabs > .cad-tabs__list > .cad-tabs__tab[aria-selected="true"] {
         border-color: var(--tone-border);
     }
 
-    .agent-provider-editor-tabs-shell ::deep .cad-tabs__panels,
-    .agent-provider-editor-tabs-shell ::deep .cad-tabs__panel {
+    .agent-provider-editor-tabs-shell ::deep .agent-provider-editor-tabs > .cad-tabs__panels,
+    .agent-provider-editor-tabs-shell ::deep .agent-provider-editor-tabs > .cad-tabs__panels > .cad-tabs__panel {
         width: 100%;
     }
 
-    .agent-provider-editor-tabs-shell ::deep .cad-tabs__panel {
-        min-height: clamp(30rem, calc(100vh - 22rem), 54rem);
+    .agent-provider-editor-tabs-shell ::deep .agent-provider-editor-tabs > .cad-tabs__panels > .cad-tabs__panel {
         padding: 1rem;
-    }
-
-    .agent-provider-runtime-tab {
-        display: grid;
-        grid-template-columns: minmax(28rem, 0.95fr) minmax(34rem, 1.35fr);
-        gap: 1rem;
-        align-items: start;
     }
 
     .agent-provider-runtime-tab ::deep textarea[data-testid="providers-config-json"],
@@ -57,4 +49,14 @@
     margin: 0;
     min-width: 0;
     padding: 0;
+}
+
+.agent-provider-runtime-tab {
+    container-type: inline-size;
+}
+
+@container (min-width: 48rem) {
+    .agent-provider-runtime-tab ::deep .provider-services-layout {
+        grid-template-columns: minmax(0, 3fr) minmax(19rem, 2fr);
+    }
 }

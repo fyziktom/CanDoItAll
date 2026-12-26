@@ -35,6 +35,12 @@
         <span>Queries the provider's model catalog. No inference request is sent.</span>
     </Stack>
     @if (Draft.Models.Count > 0) {
+        @if (Draft.ProviderKind == ProductProviderKind.OpenAi &&
+            CanDoItAll.AgentFramework.Models.ProviderLifecycleRules.IsPublicEndpoint(Draft.Endpoint)) {
+            <p>Setup enables supported image, decision and voice services listed for this OpenAI account.
+                Recordings are sent after you stop. Live microphone streaming stays off.
+                Review these settings in Providers and Voice defaults. Usage may incur charges.</p>
+        }
         <label>Default model
             <select @bind="Draft.Model">
                 <option value="">Select a model</option>

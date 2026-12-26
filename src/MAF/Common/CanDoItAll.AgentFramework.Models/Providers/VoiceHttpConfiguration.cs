@@ -37,6 +37,8 @@ public static class VoiceHttpProtocols {
         All.SingleOrDefault(item => item.Id == id) ?? throw new InvalidOperationException("Unknown Voice HTTP protocol.");
 }
 
+public sealed record VoiceCatalogModel(string Id, IReadOnlyList<string> Voices);
+
 public sealed record VoiceHttpConfiguration {
     public const string ConnectorKey = "provider.voice.http";
     public const string PropertyName = "voiceHttp";
@@ -134,7 +136,7 @@ public sealed record VoiceHttpConfiguration {
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
         IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address);
 
-    private static bool ValidId(string? value) =>
+    public static bool ValidId(string? value) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= 120 &&
         !value.Any(char.IsControl) && value == value.Trim();
 }

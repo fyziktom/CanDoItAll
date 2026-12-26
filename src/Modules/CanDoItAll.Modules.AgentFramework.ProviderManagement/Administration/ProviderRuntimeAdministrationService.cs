@@ -63,7 +63,7 @@ internal sealed class ProviderRuntimeAdministrationService(
         var snapshot = await providerRegistry.GetProviderObservationAsync(providerId, cancellationToken);
         var provider = snapshot.Profile;
         if (provider.Purpose == ProviderProfilePurpose.Voice) {
-            return new(false, "Test each voice operation separately in Agents → Voice.", []);
+            return new(false, "Test each voice operation separately in Agents → Voice defaults.", []);
         }
         if (IsSourceManagedProvider(provider) && !provider.IsEnabled)
         {

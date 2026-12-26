@@ -125,13 +125,24 @@ Private/local provider defaults are estimates for comparative planning. They can
 
 | Profile | Default |
 | --- | --- |
-| OpenAI default | Responses with `gpt-6-luna` |
+| OpenAI default | Responses with `gpt-6-luna`, vision, native decisions, image generation and editing, recording and live transcription, Realtime speech |
 | OpenAI chat completions | Chat Completions with `gpt-6-luna` |
 | OpenAI image generation | `gpt-image-2.6-sunburst` |
 | Local ComfyUI Flux | `flux1-dev.safetensors`, `http://127.0.0.1:8188` |
 | Local Ollama | `llama3.1`, `http://127.0.0.1:11434` |
 
 OpenAI uses `OPENAI_API_KEY` or the runtime secret store. Managed local profiles may be seeded even when their external service or model is not installed; health checks make that state explicit.
+
+The installed product builds its public OpenAI profile from the selected chat
+model and the account's current model list. Loading the catalog in a blank
+OpenAI Responses editor also prepares a draft when the recommended chat model
+is listed. Review **Services** and **Decisions** before saving. The profile only
+includes supported service models reported by that account and excludes retiring
+media models. All voices supported by the selected speech model are available.
+A listing does not guarantee permissions, quota or billing readiness. No paid
+probe runs during setup. Operators control private-data trust and sharing separately.
+Existing profiles, including profiles with deliberately disabled services, are
+never expanded automatically.
 
 Managed OpenAI chat suggestions include GPT-5.6 and newer families. Older models retain
 compatibility and pricing support for saved configurations and historical records, but

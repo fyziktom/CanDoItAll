@@ -6,8 +6,8 @@
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <IsPackable>false</IsPackable>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <CanDoItAllComponentsPackageVersion>0.4.0</CanDoItAllComponentsPackageVersion>
-    <CanDoItAllFileToolsPackageVersion>0.4.0</CanDoItAllFileToolsPackageVersion>
+    <CanDoItAllComponentsPackageVersion>0.5.0</CanDoItAllComponentsPackageVersion>
+    <CanDoItAllFileToolsPackageVersion>0.5.0</CanDoItAllFileToolsPackageVersion>
     <MicrosoftAspNetCoreComponentsVersion>11.0.1</MicrosoftAspNetCoreComponentsVersion>
     <MicrosoftExtensionsPackageVersion>11.0.1</MicrosoftExtensionsPackageVersion>
     <MicrosoftExtensionsAIPackageVersion>11.1.0</MicrosoftExtensionsAIPackageVersion>

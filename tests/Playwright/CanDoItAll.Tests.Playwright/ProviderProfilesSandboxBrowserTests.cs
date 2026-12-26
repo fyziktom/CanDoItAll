@@ -35,7 +35,8 @@ public sealed class ProviderProfilesSandboxBrowserTests {
             await page.GotoAsync(host.BaseUrl);
             var root = page.GetByTestId("provider-sandbox");
             await Assertions.Expect(root).ToHaveAttributeAsync("data-interactive", "true");
-            await Assertions.Expect(root.GetByRole(AriaRole.Tab)).ToHaveCountAsync(6);
+            var tabs = root.GetByRole(AriaRole.Tablist, new() { Name = "Provider editor tabs", Exact = true });
+            await Assertions.Expect(tabs.GetByRole(AriaRole.Tab)).ToHaveCountAsync(6);
             await root.GetByTestId("providers-name-input").FillAsync("Žluťoučký 東京 🧭");
             await Assertions.Expect(root.GetByTestId("providers-name-input")).ToBeFocusedAsync();
             await root.GetByTestId("providers-refresh").ClickAsync();
@@ -44,9 +45,14 @@ public sealed class ProviderProfilesSandboxBrowserTests {
             await Tab("prices");
             await root.GetByTestId("provider-pricing-input-0").FillAsync("invalid");
             await Tab("runtime");
+            await root.GetByTestId("provider-runtime-tab-advanced").ClickAsync();
             await root.GetByTestId("providers-config-json").FillAsync("{invalid");
             await root.GetByTestId("providers-notes").FillAsync("Unblurred notes");
             await Shot("invalid-runtime");
+            await root.GetByTestId("provider-runtime-tab-runtime").ClickAsync();
+            await Assertions.Expect(root.GetByTestId("providers-suggested-models")).ToBeVisibleAsync();
+            await root.GetByTestId("provider-runtime-tab-advanced").ClickAsync();
+            await Assertions.Expect(root.GetByTestId("providers-config-json")).ToHaveValueAsync("{invalid");
             await Tab("prices");
             await Assertions.Expect(root.GetByTestId("provider-pricing-input-0")).ToHaveValueAsync("invalid");
             await root.GetByTestId("provider-pricing-input-0").FillAsync("2.5");
@@ -55,6 +61,7 @@ public sealed class ProviderProfilesSandboxBrowserTests {
             await root.GetByTestId("provider-pricing-long-output-0").FocusAsync();
             await Shot("prices-scrolled");
             await Tab("runtime");
+            await root.GetByTestId("provider-runtime-tab-advanced").ClickAsync();
             await root.GetByTestId("providers-config-json").FillAsync("{\"extension\":{\"retained\":true}}");
             await Assertions.Expect(root.GetByTestId("providers-notes")).ToHaveValueAsync("Unblurred notes");
             await Tab("thinking");

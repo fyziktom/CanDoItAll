@@ -10,14 +10,25 @@ public static class ProductModelCatalog {
         Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 2 * 1024 * 1024
     };
 
-    public static Task<IReadOnlyList<string>> DiscoverAsync(ProductProviderKind kind, Uri endpoint,
-        string? apiKey, CancellationToken token = default) => QueryAsync(kind, endpoint, apiKey, null, token);
+    public static async Task<IReadOnlyList<string>> DiscoverAsync(ProductProviderKind kind, Uri endpoint,
+        string? apiKey, CancellationToken token = default) {
+        var models = await QueryAsync(kind, endpoint, apiKey, null, token);
+        return kind == ProductProviderKind.OpenAi
+            ? models.Where(id => OpenAiModelIds.SupportsChatTransport(id, ProviderTransportKind.Responses) &&
+                !OpenAiModelSuggestions.IsRetiredChatModel(id)).ToArray()
+            : models;
+    }
 
-    public static async Task RequireAvailableAsync(ProductProvider provider, string? apiKey, CancellationToken token) {
-        if (string.IsNullOrWhiteSpace(provider.Model) ||
-            (await QueryAsync(provider.Kind, provider.Endpoint, apiKey, provider.Model, token)).Count == 0) {
+    public static async Task<IReadOnlyList<string>> RequireAvailableAsync(ProductProvider provider, string? apiKey, CancellationToken token) {
+        if (string.IsNullOrWhiteSpace(provider.Model) || provider.Kind == ProductProviderKind.OpenAi &&
+            !OpenAiModelIds.SupportsChatTransport(provider.Model, ProviderTransportKind.Responses)) {
+            throw new InvalidOperationException("Select a supported chat model.");
+        }
+        var models = await QueryAsync(provider.Kind, provider.Endpoint, apiKey, provider.Model, token);
+        if (!models.Contains(provider.Model, StringComparer.Ordinal)) {
             throw new InvalidOperationException("The selected model is unavailable for chat on this provider. Reload its model catalog.");
         }
+        return models;
     }
 
     private static async Task<IReadOnlyList<string>> QueryAsync(ProductProviderKind kind, Uri endpoint,
@@ -45,11 +56,10 @@ public static class ProductModelCatalog {
         var list = catalog.RootElement.GetProperty(openAi ? "data" : "models");
         var models = list.EnumerateArray().Select(item => item.GetProperty(openAi ? "id" : "name").GetString())
             .OfType<string>().Where(id => id.Length is > 0 and <= 512 && !id.Any(char.IsControl) &&
-                (selectedModel is null || id == selectedModel))
+                (openAi || selectedModel is null || id == selectedModel))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         if (openAi) {
-            return models.Where(id => OpenAiModelIds.SupportsChatTransport(id, ProviderTransportKind.Responses) &&
-                (selectedModel is not null || !OpenAiModelSuggestions.IsRetiredChatModel(id))).ToArray();
+            return models.ToArray();
         }
 
         var available = new List<string>();

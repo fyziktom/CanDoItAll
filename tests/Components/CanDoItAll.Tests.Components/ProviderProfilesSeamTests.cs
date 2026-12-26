@@ -99,6 +99,7 @@ public sealed class ProviderProfilesSeamTests {
         }
         cut.WaitForElement("[data-testid='providers-name-input']").Input("Keep my latest draft");
         await cut.Find("[data-testid='provider-editor-tab-runtime']").ClickAsync();
+        await cut.Find("[data-testid='provider-runtime-tab-runtime']").ClickAsync();
         cut.Find("[data-testid='providers-suggested-models']").Input("Unsubmitted model text");
         Assert.Equal("Unsubmitted model text", cut.Find("[data-testid='providers-suggested-models']").GetAttribute("value"));
         if (newDraft) {
@@ -195,7 +196,7 @@ public sealed class ProviderProfilesSeamTests {
         var context = cut.FindComponent<ProviderProfileEditorForm>().Instance.Context;
         cut.Find("[data-testid='providers-name-input']").Input("Unsaved across sections");
         Assert.Equal(new[] { "Connection", "Prices", "Models & decisions", "Thinking", "Sharing", "History" },
-            cut.FindAll("button[role='tab']").Select(button => button.QuerySelector(".cad-tabs__tab-text")!.TextContent.Trim()));
+            cut.FindAll("button[role='tab'][data-testid^='provider-editor-tab-']").Select(button => button.QuerySelector(".cad-tabs__tab-text")!.TextContent.Trim()));
         await cut.InvokeAsync(() => cut.FindAll("button[role='tab']").Single(button => button.QuerySelector(".cad-tabs__tab-text")!.TextContent.Trim() == label).ClickAsync());
         cut.WaitForAssertion(() => Assert.Equal("true", cut.FindAll("button[role='tab']").Single(button => button.QuerySelector(".cad-tabs__tab-text")!.TextContent.Trim() == label).GetAttribute("aria-selected")));
         await cut.InvokeAsync(() => cut.FindAll("button[role='tab']").Single(button => button.QuerySelector(".cad-tabs__tab-text")!.TextContent.Trim() == "Connection").ClickAsync());

@@ -116,7 +116,7 @@ public sealed partial class SharedProviderNativeConsumerTests {
         var page = fixture.Page;
         var tabs = new[] {
             ("Overview", "overview"), ("Agents", "agents"), ("Simple Chats", "simple-chats"), ("Providers", "providers"),
-            ("Request history", "request-history"), ("Voice", "voice"), ("Floating chat", "floating-chat"),
+            ("Request history", "request-history"), ("Voice defaults", "voice"), ("Floating chat", "floating-chat"),
             ("Chat", "chat"), ("Capabilities", "capabilities"), ("Governance", "governance"), ("Diagnostics", "diagnostics")
         };
         await fixture.NavigateAsync("/agents?tab=overview");

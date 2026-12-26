@@ -4,6 +4,7 @@ using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Persistence;
+using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Infrastructure;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Storage;
@@ -17,7 +18,8 @@ using RuntimeEditor = CanDoItAll.AgentFramework.Models.ProviderProfileEditorMode
 namespace CanDoItAll.Web.Infrastructure;
 
 internal static class InstalledProductOnboarding {
-    private sealed record Intent(string Digest, Guid Dataset, WorkspaceSettingsExpectation Expected, bool Completed);
+    private sealed record Intent(string Digest, Guid Dataset, WorkspaceSettingsExpectation Expected, bool Completed,
+        bool InitializeVoice = false);
 
     internal static async Task ApplyAsync(IServiceProvider services, ResolvedDatabaseProfile profile,
         ProductMaintenanceRequest request, CancellationToken token) {
@@ -32,7 +34,9 @@ internal static class InstalledProductOnboarding {
         string path = Path.Combine(directory, request.OperationId.ToString("N") + ".json");
         string digest = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
             new { setup, request.IpfsEndpoint, request.InstanceId, profileId = profile.Profile.Id }, ProductProtocol.Json)));
-        var intent = new Intent(digest, snapshot.Expectation.Namespace.Value, snapshot.Expectation, false);
+        var intent = new Intent(digest, snapshot.Expectation.Namespace.Value, snapshot.Expectation, false,
+            snapshot.Values.DefaultProviderProfileId is null && setup.Provider?.Kind == ProductProviderKind.OpenAi &&
+            ProviderLifecycleRules.IsPublicEndpoint(setup.Provider.Endpoint.AbsoluteUri));
         try {
             var original = InstalledHostAdmission.Read<Intent>(path);
             if (original.Digest != digest || original.Dataset != intent.Dataset) {
@@ -64,6 +68,15 @@ internal static class InstalledProductOnboarding {
                 throw new InvalidOperationException("The workspace owner did not confirm the captured update.");
             }
         }
+        if (intent.InitializeVoice && providerId is { } id) {
+            var editor = await services.GetRequiredService<IProviderRuntimeAdministrationService>().GetProviderEditorAsync(id, token);
+            if (OpenAiStarterServices.CreateVoiceDefaults(id, editor.ConfigurationJson) is { } defaults) {
+                var voice = services.GetRequiredService<IAgentVoiceService>();
+                if ((await voice.GetSettingsAsync(token)).UpdatedAtUtc is null) {
+                    await voice.SaveSettingsAsync(defaults, token);
+                }
+            }
+        }
         if (setup.ApiAccess is { } access) {
             InstalledApiAccess.Enable(services, access, request.ApiAdminPassword, request.InstanceId);
         }
@@ -93,35 +106,40 @@ internal static class InstalledProductOnboarding {
         bool cloud = provider.Kind == ProductProviderKind.OpenAi;
         string credential = cloud ? ProviderMetadata.CreateSecretReference(secretId) : string.Empty;
         var kind = cloud ? RuntimeProviderKind.OpenAi : RuntimeProviderKind.Ollama;
+        var secrets = cloud ? services.GetRequiredService<SecretService>() : null;
+        var existing = secrets is null ? null : await secrets.GetAsync(secretId, token);
+        if (existing is not null && (existing.Kind != SecretKind.ApiKey || existing.Name != provider.Name + " credential" ||
+            existing.SecretValue != request.ProviderApiKey)) {
+            throw new InvalidOperationException("The original provider credential changed.");
+        }
         if ((await owner.ListProvidersAsync(token)).Any(item => item.Id == id)) {
             var original = await owner.GetProviderEditorAsync(id, token);
-            if (original.Kind != kind || original.ApiKeyEnvironmentVariable != credential || original.DefaultModel != provider.Model ||
+            if (!original.IsEnabled || cloud && existing is null || original.Kind != kind ||
+                original.ApiKeyEnvironmentVariable != credential || original.DefaultModel != provider.Model ||
                 original.Name != provider.Name || original.BaseUrl.TrimEnd('/') != provider.Endpoint.AbsoluteUri.TrimEnd('/')) {
                 throw new InvalidOperationException("The original provider was edited after setup.");
             }
             return id;
         }
-        await ProductModelCatalog.RequireAvailableAsync(provider, request.ProviderApiKey, token);
-        if (cloud) {
-            var secrets = services.GetRequiredService<SecretService>();
-            var existing = await secrets.GetEditorAsync(secretId, token);
-            if (existing is null) {
-                var saved = await secrets.SaveAsync(new SecretEditorModel {
-                    Id = secretId, Kind = SecretKind.ApiKey, Name = provider.Name + " credential",
-                    SecretValue = request.ProviderApiKey ?? throw new InvalidDataException("Missing provider credential.")
-                }, token);
-                if (saved.IsFailure) {
-                    throw new InvalidOperationException("The secret owner did not accept the credential.");
-                }
-            } else if (existing.Kind != SecretKind.ApiKey || existing.Name != provider.Name + " credential") {
-                throw new InvalidOperationException("The original provider credential changed.");
+        var models = await ProductModelCatalog.RequireAvailableAsync(provider, request.ProviderApiKey, token);
+        if (secrets is not null && existing is null) {
+            var saved = await secrets.SaveAsync(new SecretEditorModel {
+                Id = secretId, Kind = SecretKind.ApiKey, Name = provider.Name + " credential",
+                SecretValue = request.ProviderApiKey ?? throw new InvalidDataException("Missing provider credential.")
+            }, token);
+            if (saved.IsFailure) {
+                throw new InvalidOperationException("The secret owner did not accept the credential.");
             }
         }
         var editor = new RuntimeEditor {
             Id = id, ExpectedConcurrencyToken = Guid.Empty, Name = provider.Name, Kind = kind,
             BaseUrl = provider.Endpoint.AbsoluteUri.TrimEnd('/'), ApiKeyEnvironmentVariable = credential, DefaultModel = provider.Model,
             SuggestedModels = [provider.Model], Transport = cloud ? ProviderTransportKind.Responses : ProviderTransportKind.ChatCompletions,
-            SupportsTools = false, SupportsStreaming = true
+            SupportsTools = cloud && ProviderLifecycleRules.IsPublicEndpoint(provider.Endpoint.AbsoluteUri),
+            SupportsStreaming = true,
+            ConfigurationJson = cloud
+                ? OpenAiStarterServices.Configure("{}", provider.Endpoint.AbsoluteUri.TrimEnd('/'), provider.Model, models)
+                : "{}"
         };
         var accepted = await owner.SaveProviderEditorAsync(editor, token);
         return accepted.Id ?? throw new InvalidOperationException("The provider owner did not confirm the new identity.");

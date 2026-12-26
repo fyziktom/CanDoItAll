@@ -894,12 +894,12 @@ public sealed class LlmChatConversationWorkspaceTests
                     await next();
                 }
                 if (epoch != Epoch || write && (kind == LlmChatConversationAccessKind.Read ||
-                    kind == LlmChatConversationAccessKind.Execute && !CanExecute ||
+                    kind is LlmChatConversationAccessKind.Execute or LlmChatConversationAccessKind.Microphone && !CanExecute ||
                     kind is LlmChatConversationAccessKind.Metadata or LlmChatConversationAccessKind.Recovery && !CanManage)) {
                     throw new UnauthorizedAccessException("Original test conversation access changed.");
                 }
             }, CancellationToken.None, () => { }, () => ValueTask.CompletedTask,
-                kind is LlmChatConversationAccessKind.Execute or LlmChatConversationAccessKind.Recovery
+                kind is LlmChatConversationAccessKind.Execute or LlmChatConversationAccessKind.Recovery or LlmChatConversationAccessKind.Microphone
                     ? LlmChatWriteResource.ConversationOperation : LlmChatWriteResource.ConversationMetadata));
         }
     }

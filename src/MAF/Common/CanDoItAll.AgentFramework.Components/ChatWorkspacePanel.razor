@@ -125,6 +125,10 @@
     [Parameter]
     public bool IsVoiceSpeaking { get; set; }
 
+    [Parameter] public string LiveTranscript { get; set; } = string.Empty;
+    [Parameter] public string? LiveMonitorId { get; set; }
+    [Parameter] public EventCallback CancelRecordingRequested { get; set; }
+
     [Parameter]
     public string VoiceStatusText { get; set; } = string.Empty;
 
@@ -446,10 +450,6 @@
         return "Keep the next prompt focused so the transcript stays easy to scan.";
     }
 
-    private bool ShouldRenderComposerStatusRow()
-        => HasPendingApprovals ||
-           !string.IsNullOrWhiteSpace(VoiceStatusText);
-
     private string ResolveSessionBadge() {
         if (IsBusy) {
             return "Working";
@@ -565,6 +565,9 @@
             IsVoiceRecording = IsVoiceRecording,
             IsVoiceTranscribing = IsVoiceTranscribing,
             IsVoiceSpeaking = IsVoiceSpeaking,
+            CanCancelRecording = CancelRecordingRequested.HasDelegate,
+            LiveMonitorId = LiveMonitorId,
+            LiveTranscript = LiveTranscript,
             VoiceStatusText = VoiceStatusText,
             VoiceStatusTone = VoiceStatusTone
         };
@@ -588,6 +591,7 @@
             ChatWorkspaceAction.SessionTitleChanged => SessionTitleChanged.InvokeAsync(intent.Text ?? ""),
             ChatWorkspaceAction.VoiceModeChanged => VoiceModeChanged.InvokeAsync(intent.Enabled),
             ChatWorkspaceAction.ToggleRecording => VoiceRecordingToggled.InvokeAsync(),
+            ChatWorkspaceAction.CancelRecording => CancelRecordingRequested.InvokeAsync(),
             ChatWorkspaceAction.SpeakLatest => SpeakLatestAssistantMessageRequested.InvokeAsync(),
             ChatWorkspaceAction.ExecutionEntry when ExecutionLog.FirstOrDefault(item => item.Id == intent.EntryId) is { } entry => OpenExecutionEntryDialogAsync(entry),
             ChatWorkspaceAction.ExecutionHistory => OpenExecutionHistoryDialogAsync(ResolveActiveExecutionEntries()),

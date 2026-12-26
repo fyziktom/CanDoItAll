@@ -133,6 +133,11 @@ public sealed class InstalledProductMaintenanceTests {
         await using var catalogHost = await StartCatalogAsync(providerKey);
         var endpoint = new Uri(catalogHost.Urls.Single());
         Assert.Equal(["gpt-6.2-sol"], await ProductModelCatalog.DiscoverAsync(ProductProviderKind.OpenAi, endpoint, providerKey));
+        var listed = await ProductModelCatalog.RequireAvailableAsync(
+            new(ProductProviderKind.OpenAi, "Catalog", endpoint, "gpt-6.2-sol"), providerKey, CancellationToken.None);
+        Assert.Contains("gpt-image-2", listed);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ProductModelCatalog.RequireAvailableAsync(
+            new(ProductProviderKind.OpenAi, "Unavailable", endpoint, OpenAiModelIds.Gpt6Luna), providerKey, CancellationToken.None));
         Assert.Equal(["llama3.2:3b"], await ProductModelCatalog.DiscoverAsync(ProductProviderKind.Ollama, endpoint, null));
         var local = new ProductProvider(ProductProviderKind.Ollama, "Local Ollama", endpoint, "llama3.2:3b");
         var providerOnly = await RunAsync(apply with {

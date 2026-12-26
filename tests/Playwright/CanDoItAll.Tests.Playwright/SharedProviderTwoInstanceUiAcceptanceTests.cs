@@ -527,7 +527,7 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
         await page.GetByTestId("providers-base-url-input").FillAsync(baseUrl);
         await page.GetByTestId("providers-api-key-input").SelectOptionAsync(
             new SelectOptionValue { Label = secretName });
-        await page.GetByTestId("provider-editor-tab-runtime").ClickAsync();
+        await SharedProviderMetadataUiChecks.OpenRuntimeAsync(page);
         await page.GetByTestId("providers-transport-select").SelectOptionAsync(transport);
         await page.GetByTestId("providers-suggested-models").FillAsync(model);
         await page.GetByTestId("providers-save").ClickAsync();

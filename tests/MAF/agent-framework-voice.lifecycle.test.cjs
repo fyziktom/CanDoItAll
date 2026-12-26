@@ -9,36 +9,72 @@ const voiceScriptPath = path.resolve(
     "../../src/MAF/Common/CanDoItAll.AgentFramework.Components/wwwroot/js/agent-framework-voice.js");
 const voiceScript = fs.readFileSync(voiceScriptPath, "utf8");
 
-test("live PCM worklet bounds outstanding frames and flushes a final partial frame in order", () => {
+const samplesPerFrame = 2400;
+const maximumPendingFrames = 30;
+
+function createPcmRecorder() {
     const filename = path.join(path.dirname(voiceScriptPath), "voice-pcm-worklet.js");
     let Worklet;
     const output = [];
     vm.runInNewContext(fs.readFileSync(filename, "utf8"), {
         AudioWorkletProcessor: class {
-            port = { postMessage(message) { output.push(message); } };
+            port = {
+                postMessage(message) {
+                    output.push(message);
+                }
+            };
         },
         registerProcessor(name, type) {
             assert.equal(name, "candoitall-voice-pcm");
             Worklet = type;
         }
     }, { filename });
-    const recorder = new Worklet();
-    recorder.process([[new Float32Array(2400).fill(-1)]]);
-    assert.equal(output.length, 1);
-    assert.equal(output[0].byteLength, 4800);
-    assert.equal(new DataView(output[0]).getInt16(0, true), -32768);
-    recorder.port.onmessage({ data: "ack" });
-    recorder.process([[new Float32Array(200).fill(1)]]);
+    return { recorder: new Worklet(), output };
+}
+
+test("live PCM preserves ordered audio across a 1.5 second acknowledgement delay and flushes the final partial frame", () => {
+    const { recorder, output } = createPcmRecorder();
+    const delayedFrames = 15;
+    const expected = [];
+    for (let index = 0; index < delayedFrames * 2; index++) {
+        const level = -1 + index / 32;
+        expected.push(level * 32768);
+        assert.equal(recorder.process([[new Float32Array(samplesPerFrame).fill(level)]]), true);
+        if (index + 1 === delayedFrames) {
+            assert.equal(output.length, delayedFrames);
+            for (let ack = 0; ack < delayedFrames; ack++) {
+                recorder.port.onmessage({ data: "ack" });
+            }
+        }
+    }
+    assert.equal(recorder.process([[new Float32Array(200).fill(1)]]), true);
     recorder.port.onmessage({ data: "stop" });
-    assert.equal(output[1].byteLength, 400);
-    assert.equal(new DataView(output[1]).getInt16(0, true), 32767);
-    assert.equal(output[2], "end");
-    assert.equal(recorder.process([[new Float32Array(2400)]]), false);
-    output.length = 0;
-    const blocked = new Worklet();
-    assert.equal(blocked.process([[new Float32Array(11 * 2400)]]), false);
-    assert.equal(output.length, 11);
-    assert.equal(output[10], "overflow");
+    assert.equal(output.length, expected.length + 2);
+    assert.equal(output.at(-1), "end");
+    expected.push(32767);
+    expected.forEach((sample, index) => {
+        const frame = new DataView(output[index]);
+        assert.equal(frame.byteLength, index === expected.length - 1 ? 400 : 4800);
+        for (let offset = 0; offset < frame.byteLength; offset += 2) {
+            assert.equal(frame.getInt16(offset, true), sample);
+        }
+    });
+    assert.equal(recorder.process([[new Float32Array(samplesPerFrame)]]), false);
+});
+
+test("a prolonged PCM stall aborts without a successful end for either a full or a partial overflow frame", () => {
+    for (const extraSamples of [samplesPerFrame, 200]) {
+        const { recorder, output } = createPcmRecorder();
+        const stalled = new Float32Array(maximumPendingFrames * samplesPerFrame);
+        assert.equal(recorder.process([[stalled]]), true);
+        assert.equal(output.length, maximumPendingFrames);
+        const active = recorder.process([[new Float32Array(extraSamples)]]);
+        assert.equal(active, extraSamples < samplesPerFrame);
+        recorder.port.onmessage({ data: "stop" });
+        recorder.port.onmessage({ data: "ack" });
+        assert.equal(recorder.process([[new Float32Array(samplesPerFrame)]]), false);
+        assert.deepEqual(output.slice(maximumPendingFrames), ["overflow"]);
+    }
 });
 
 function createHarness({ constructorError = null } = {}) {

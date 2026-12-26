@@ -126,6 +126,59 @@ public sealed class AgentChatSurfaceTests {
     }
 
     [Fact]
+    public void Live_capture_keeps_the_draft_separate_from_transcription_and_exposes_stop_and_cancel() {
+        using var context = Context();
+        var intents = new List<ChatWorkspaceIntent>();
+        var state = new AgentChatSandboxFixture().Presentation with {
+            DraftPrompt = "Existing draft",
+            IsVoiceRecording = true,
+            IsVoiceModeEnabled = true,
+            CanCancelRecording = true,
+            VoiceStatusText = "Listening",
+            LiveTranscript = "Hello <script>bad()</script>",
+            LiveMonitorId = "live-meter"
+        };
+        var cut = context.Render<ChatWorkspaceSurface>(p => p.Add(x => x.Presentation, state).Add(x => x.Intent, value => intents.Add(value)));
+        var composer = cut.FindComponent<ConversationPromptTextArea>().Instance;
+        Assert.Equal("Listening", cut.Find("[data-testid='chat-voice-status'][role='status']").TextContent);
+        Assert.Single(cut.FindAll("#live-meter meter[aria-label='Microphone level']"));
+        Assert.Equal("0:00", cut.Find("#live-meter time").TextContent);
+        Assert.Contains(state.LiveTranscript, cut.Find("[data-testid='chat-voice-transcript']").TextContent, StringComparison.Ordinal);
+        Assert.Empty(cut.FindAll("script"));
+        Assert.False(cut.Find("[data-testid='chat-voice-record-button'][aria-label='Stop voice recording']").HasAttribute("disabled"));
+        Assert.True(cut.Find("[data-testid='chat-voice-mode-button'][aria-pressed='true']").HasAttribute("disabled"));
+        Assert.True(cut.Find("[data-testid='chat-voice-speak-button']").HasAttribute("disabled"));
+        cut.Find("[data-testid='chat-voice-cancel-button']").Click();
+        Assert.Equal(ChatWorkspaceAction.CancelRecording, Assert.Single(intents).Action);
+
+        cut.Render(p => p.Add(x => x.Presentation, state with {
+            IsVoiceRecording = false, CanCancelRecording = false, LiveMonitorId = null, VoiceStatusText = "Recording cancelled"
+        }));
+        Assert.Empty(cut.FindAll("[data-testid='chat-voice-transcript'], [data-testid='chat-voice-cancel-button'], #live-meter"));
+        Assert.Equal("Recording cancelled", cut.Find("[data-testid='chat-voice-status']").TextContent);
+        Assert.Same(composer, cut.FindComponent<ConversationPromptTextArea>().Instance);
+        Assert.Equal(state.DraftPrompt, composer.Value);
+    }
+
+    [Fact]
+    public void Connecting_allows_cancel_without_starting_a_second_recording_or_playback() {
+        using var context = Context();
+        var state = new AgentChatSandboxFixture().Presentation with {
+            VoiceStatusText = "Connecting",
+            IsVoiceTranscribing = true,
+            CanCancelRecording = true
+        };
+        var cut = context.Render<ChatWorkspaceSurface>(p => p.Add(x => x.Presentation, state));
+        Assert.False(cut.Find("[data-testid='chat-voice-cancel-button']").HasAttribute("disabled"));
+        Assert.True(cut.Find("[data-testid='chat-voice-record-button']").HasAttribute("disabled"));
+        Assert.True(cut.Find("[data-testid='chat-voice-speak-button']").HasAttribute("disabled"));
+        Assert.True(cut.Find("[data-testid='chat-voice-mode-button']").HasAttribute("disabled"));
+        cut.Render(p => p.Add(x => x.Presentation, state with { VoiceStatusText = "Transcribing", CanCancelRecording = false }));
+        Assert.Empty(cut.FindAll("[data-testid='chat-voice-cancel-button']"));
+        Assert.True(cut.Find("[data-testid='chat-voice-record-button']").HasAttribute("disabled"));
+    }
+
+    [Fact]
     public void Full_and_focused_navigation_share_the_same_workspace_renderer() {
         using var context = Context();
         var fixture = new AgentChatSandboxFixture();

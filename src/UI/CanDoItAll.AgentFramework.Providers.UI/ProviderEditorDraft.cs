@@ -21,6 +21,9 @@ public sealed class ProviderEditorDraft {
             revisions[args.FieldIdentifier] = Revision(args.FieldIdentifier) + 1;
             if (args.FieldIdentifier.Equals(new FieldIdentifier(Model, nameof(Model.ConfigurationJson))) ||
                 Model.Kind == ProviderKind.VoiceHttp && args.FieldIdentifier.FieldName is nameof(Model.BaseUrl) or nameof(Model.ApiKeyEnvironmentVariable)) {
+                if (args.FieldIdentifier.FieldName != nameof(Model.ConfigurationJson)) {
+                    ClearVoiceCatalog();
+                }
                 ValidateConfiguration();
             }
         };
@@ -30,6 +33,13 @@ public sealed class ProviderEditorDraft {
     public ProviderProfileEditorModel Model { get; }
     public IReadOnlyList<string> DiscoveredModels { get; set; } = [];
     public string? DiscoverySummary { get; set; }
+    public int RuntimeTabIndex { get; set; }
+    public IReadOnlyList<VoiceCatalogModel> SpeechModels { get; set; } = [];
+    public string? VoiceCatalogNotice { get; set; }
+    private void ClearVoiceCatalog() {
+        SpeechModels = [];
+        VoiceCatalogNotice = null;
+    }
     public bool HasExplicitServices {
         get {
             try {
@@ -51,6 +61,25 @@ public sealed class ProviderEditorDraft {
     public bool IsNativeDecisionCandidate(string name) =>
         Model.Kind == ProviderKind.Ollama && DetectedDecisionModels.Contains(name, StringComparer.Ordinal) ||
         Model.Kind == ProviderKind.OpenAi && name == OpenAiModelIds.Gpt6Luna;
+
+    public bool TryPrepareOpenAiStarter() {
+        if (Model is not { Id: null, Kind: ProviderKind.OpenAi, Transport: ProviderTransportKind.Responses,
+                Purpose: ProviderProfilePurpose.Chat, ConfigurationJson: "{}", SuggestedModels.Count: 0 } ||
+            !string.IsNullOrWhiteSpace(Model.DefaultModel) || string.IsNullOrWhiteSpace(Model.BaseUrl) ||
+            !ProviderLifecycleRules.IsPublicEndpoint(Model.BaseUrl) ||
+            OpenAiStarterServices.RecommendChat(DiscoveredModels) is not { } recommended) {
+            return false;
+        }
+        Model.DefaultModel = recommended;
+        Model.ConfigurationJson = OpenAiStarterServices.Configure(Model.ConfigurationJson, Model.BaseUrl.Trim(),
+            Model.DefaultModel, DiscoveredModels);
+        Model.SuggestedModels = [.. InferenceServices.Read(Model.ConfigurationJson)!.Services
+            .Single(service => service.Operation == AgentProviderOperationKind.CompleteChat).Models];
+        Notify(nameof(Model.DefaultModel));
+        Notify(nameof(Model.SuggestedModels));
+        Notify(nameof(Model.ConfigurationJson));
+        return true;
+    }
 
     public IReadOnlyList<string> DetectedDecisionModels { get; set; } = [];
     public EditContext Context { get; }
@@ -97,6 +126,8 @@ public sealed class ProviderEditorDraft {
             return;
         }
         Model.Kind = kind;
+        RuntimeTabIndex = 0;
+        ClearVoiceCatalog();
         DiscoveredModels = [];
         DetectedDecisionModels = [];
         DiscoverySummary = null;
@@ -155,6 +186,9 @@ public sealed class ProviderEditorDraft {
         var next = change(current);
         if (!VoiceHttpProtocols.All.Any(protocol => protocol.Id == next.Protocol && SupportsVoiceSettings(protocol, next))) {
             return;
+        }
+        if (current.Protocol != next.Protocol || current.Authentication != next.Authentication) {
+            ClearVoiceCatalog();
         }
         if (next.Authentication == VoiceHttpAuthentication.None && Model.ApiKeyEnvironmentVariable.Length != 0) {
             Model.ApiKeyEnvironmentVariable = string.Empty;

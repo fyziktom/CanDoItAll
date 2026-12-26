@@ -74,9 +74,10 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
     private IReadOnlyList<AgentDecisionToolOption> decisionTargets = [];
     private IReadOnlyList<AgentVoiceServiceOption> voiceServices = [];
     private AgentVoiceDefaultLabels? voiceDefaults;
+    private AgentVoiceSettings? workspaceVoice;
 
-    private static AgentVoiceDefaultLabels? DescribeDefaults(AgentEditorLoadResult loaded) {
-        if (loaded.VoiceDefaults is not { } settings) {
+    private static AgentVoiceDefaultLabels? DescribeDefaults(AgentVoiceSettings? settings, IReadOnlyList<ProviderProfile> options) {
+        if (settings is null) {
             return null;
         }
         var input = settings.MicrophoneMode == AgentVoiceMicrophoneMode.Live ? settings.LiveSpeechToText : settings.SpeechToText;
@@ -92,7 +93,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
                 return "Off";
             }
             var operation = new AgentVoiceRoute { DriverKind = driver }.Operation(output);
-            if (loaded.Providers.Items.FirstOrDefault(item => item.Id == id) is not { } profile ||
+            if (options.FirstOrDefault(item => item.Id == id) is not { } profile ||
                 !InferenceServices.Allows(profile, operation, model)) {
                 return "Unavailable";
             }
@@ -186,6 +187,8 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             throw new OperationCanceledException(request.Token);
         }
         SetProviderOptions(refreshedProviders);
+        speechVoices = AgentEditorReads.SpeechVoices(workspaceVoice?.TextToSpeech, refreshedProviders);
+        voiceDefaults = DescribeDefaults(workspaceVoice, refreshedProviders);
         areProvidersLoaded = true;
         providerLoadErrorMessage = null;
     }
@@ -289,6 +292,7 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         areProvidersLoaded = false;
         speechVoices = [];
         voiceDefaults = null;
+        workspaceVoice = null;
         areSecretsLoaded = false;
         areProjectStructureProjectsLoaded = false;
         projectStructureProjectsRequested = false;
@@ -322,7 +326,8 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
             capabilities = loaded.Capabilities;
             SetProviderOptions(loaded.Providers.Items);
             speechVoices = loaded.SpeechVoices;
-            voiceDefaults = DescribeDefaults(loaded);
+            workspaceVoice = loaded.VoiceDefaults;
+            voiceDefaults = DescribeDefaults(workspaceVoice, loaded.Providers.Items);
             secrets = loaded.Secrets.Items;
             linkedPartyId = loaded.LinkedPartyId;
             areProvidersLoaded = loaded.Providers.Error is null;
