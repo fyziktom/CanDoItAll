@@ -186,6 +186,10 @@ public sealed class ProjectTaskPlanExecutionEntryTests {
                 editor.Transport = ProviderTransportKind.ChatCompletions;
                 editor.BaseUrl = "https://provider.example.test/v1";
                 editor.DefaultModel = files.Provider.DefaultModel;
+                editor.SuggestedModels = [editor.DefaultModel];
+                editor.ConfigurationJson = InferenceServices.Write("{}", new(InferenceServices.Version, [
+                    new(AgentProviderOperationKind.CompleteChat, [editor.DefaultModel], editor.DefaultModel)
+                ]));
                 editor.ApiKeyEnvironmentVariable = $"secret:{secret.Value:D}";
                 editor.SupportsStreaming = false;
                 Assert.Equal(files.Provider.Id, await providers.SaveProviderAsync(editor));

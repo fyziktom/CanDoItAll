@@ -101,23 +101,33 @@ public sealed class AgentEditorCommandLifetimeTests {
         await using var harness = await AgentEditorLoadCharacterizationTests.CreateHarnessAsync(workspace, probe);
         var host = harness.Context.Render<AgentEditorTargetEchoHost>();
         var cut = host.FindComponent<AgentDetailsDialog>();
-        cut.WaitForElement("[data-testid='agents-catalog-name']").Input("Echo submitted");
+        const string nameSelector = "[data-testid='agents-catalog-name']";
+        cut.WaitForElement(nameSelector);
+        await cut.InvokeAsync(() => cut.Find(nameSelector).InputAsync(new ChangeEventArgs { Value = "Echo submitted" }));
         var pending = new TaskCompletionSource();
         var saveStarted = ObserveSave(probe, async request => {
             await pending.Task;
             return await probe.Target.SaveAgentDefinitionAsync(request);
         });
         var context = cut.FindComponent<EditForm>().Instance.EditContext;
-        var submitted = cut.Find("form").SubmitAsync();
-        await saveStarted.WaitAsync(TimeSpan.FromSeconds(10));
-        cut.Find("[data-testid='agents-catalog-name']").Input("Echo later edit");
-        await cut.InvokeAsync(() => pending.SetResult());
+        Assert.Equal("Echo submitted", Assert.IsType<AgentEditorModel>(context!.Model).Name);
+        var submitted = cut.InvokeAsync(() => cut.Find("form").SubmitAsync());
+        try {
+            if (await Task.WhenAny(saveStarted, submitted).WaitAsync(TimeSpan.FromSeconds(10)) == submitted) {
+                await submitted;
+                Assert.Fail("The form completed before the workspace received the save request.");
+            }
+            Assert.Equal("Echo submitted", (await saveStarted).Name);
+            await cut.InvokeAsync(() => cut.Find(nameSelector).InputAsync(new ChangeEventArgs { Value = "Echo later edit" }));
+        } finally {
+            await cut.InvokeAsync(() => pending.TrySetResult());
+        }
         await submitted;
         cut.WaitForAssertion(() => Assert.NotNull(host.Instance.AgentId));
-        cut.WaitForElement("[data-testid='agents-catalog-name']");
+        cut.WaitForElement(nameSelector);
         Assert.Equal(host.Instance.AgentId, cut.Instance.CurrentTarget.AgentId);
         Assert.Same(context, cut.FindComponent<EditForm>().Instance.EditContext);
-        Assert.Equal("Echo later edit", ((AgentEditorModel)context!.Model).Name);
+        Assert.Equal("Echo later edit", ((AgentEditorModel)context.Model).Name);
         Assert.NotNull(((AgentEditorModel)context.Model).ExpectedUpdatedAtUtc);
         Assert.Equal(1, host.Instance.Completions);
     }

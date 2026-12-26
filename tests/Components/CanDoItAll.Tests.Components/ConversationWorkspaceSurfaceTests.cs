@@ -54,6 +54,28 @@ public sealed class ConversationWorkspaceSurfaceTests {
         Assert.DoesNotContain(intents, intent => intent.Action == ConversationWorkspaceAction.Abandon);
         cut.Find("[data-testid='destructive-action-confirm']").Click();
         await cut.InvokeAsync(() => cut.FindComponent<ConversationComposer>().Instance.DraftPromptChanged.InvokeAsync("Changed draft"));
+        var microphone = Guid.NewGuid();
+        var dictation = new DictationPresentation([new(microphone, "Microphone")], microphone,
+            DictationPhase.Idle, "", null, "");
+        cut.Render(parameters => parameters.Add(component => component.Presentation, presentation with {
+            Dictation = dictation with { Selected = null }
+        }));
+        cut.Find("[data-testid='llm-chat-microphone-service']").Change(microphone.ToString());
+        cut.Render(parameters => parameters.Add(component => component.Presentation, presentation with { Dictation = dictation }));
+        cut.Find("[data-testid='llm-chat-language-toggle']").Click();
+        cut.Render(parameters => parameters.Add(component => component.Presentation, presentation with {
+            Dictation = dictation with { ShowLanguage = true }
+        }));
+        cut.Find("[data-testid='llm-chat-microphone-language']").Change("cs");
+        cut.Find("[data-testid='llm-chat-voice-record']").Click();
+        cut.Render(parameters => parameters.Add(component => component.Presentation, presentation with {
+            Dictation = dictation with { Phase = DictationPhase.Recording }
+        }));
+        cut.Find("[data-testid='llm-chat-voice-cancel-button']").Click();
+        Assert.Equal(microphone, Assert.Single(intents, x => x.Action == ConversationWorkspaceAction.SelectMicrophone).MicrophoneId);
+        var language = Assert.Single(intents, x => x.Action == ConversationWorkspaceAction.SelectLanguage);
+        Assert.Equal(microphone, language.MicrophoneId);
+        Assert.Equal("cs", language.Text);
         cut.Render(parameters => parameters.Add(component => component.Presentation, presentation with { RequiresDiscard = true }));
         cut.FindAll("button").Single(button => button.TextContent.Trim() == "Keep editing").Click();
         cut.Find("[data-testid='llm-chat-draft-discard']").Click();

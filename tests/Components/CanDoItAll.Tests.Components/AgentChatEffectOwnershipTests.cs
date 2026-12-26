@@ -520,7 +520,7 @@ public sealed class AgentChatEffectOwnershipTests {
         await transcription;
         Assert.True(Workspace(cut).IsVoiceRecording);
         Assert.False(Workspace(cut).IsVoiceTranscribing);
-        Assert.Equal("Recording", Workspace(cut).VoiceStatusText);
+        Assert.Equal("Recording · Speak now · Stop to send", Workspace(cut).VoiceStatusText);
         Assert.Equal(0, effects.SendCalls);
         Assert.Contains(context.JSInterop.Invocations, call => call.Identifier == "CanDoItAll.agentFramework.voice.disposeOwner");
     }
