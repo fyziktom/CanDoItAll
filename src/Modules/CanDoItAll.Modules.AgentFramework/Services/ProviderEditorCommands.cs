@@ -21,6 +21,9 @@ public sealed record ProviderWriteResult(
 public sealed record ProviderHealthCheckOutcome(ProviderHealthResult? Health, ProviderWriteResult? Persistence);
 
 public interface IProviderEditorCommands {
+    Task<ProviderInventory> DiscoverVoicesAsync(Guid providerId, Guid revision,
+        Func<CancellationToken, ValueTask> revalidate, CancellationToken cancellationToken)
+        => throw new NotSupportedException("Voice discovery is unavailable in this host.");
     Task<ProviderEditorFeedback> ProbeDecisionAsync(DecisionTarget target, DecisionModelBinding binding,
         Func<CancellationToken, ValueTask> revalidate, CancellationToken cancellationToken)
         => throw new NotSupportedException("Decision probes are unavailable in this host.");
@@ -38,7 +41,12 @@ public sealed class ProviderEditorCommands(
     IProviderRuntimeAdministrationService runtime,
     IProviderAdministrationService administration,
     IProviderCatalogReconciliation reconciliation,
-    IProviderMutationVerification verification) : IProviderEditorCommands {
+    IProviderMutationVerification verification,
+    IProviderModelInspector inspector) : IProviderEditorCommands {
+    public Task<ProviderInventory> DiscoverVoicesAsync(Guid providerId, Guid revision,
+        Func<CancellationToken, ValueTask> revalidate, CancellationToken cancellationToken) =>
+        inspector.InspectAsync(providerId, revision, revalidate, cancellationToken);
+
     public async Task<ProviderEditorFeedback> ProbeDecisionAsync(DecisionTarget target, DecisionModelBinding binding,
         Func<CancellationToken, ValueTask> revalidate, CancellationToken cancellationToken) {
         try {

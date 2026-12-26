@@ -143,15 +143,14 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
         }
     }
 
-    public async Task<ProviderEditorFeedback?> DiscoverVoicesAsync(IProviderModelInspector? inspector,
-        Func<CancellationToken, ValueTask> revalidate) {
+    public async Task<ProviderEditorFeedback?> DiscoverVoicesAsync(Func<CancellationToken, ValueTask> revalidate) {
         if (WritesBlocked || !session.CanEdit || session.IsSourceManaged || session.Editor.VoiceHttp is not { } settings) {
             return null;
         }
         var draft = session.Draft;
         var editor = session.Editor;
         editor.SpeechModels = [];
-        if (inspector is null || session.SelectedProvider is not { Kind: CanDoItAll.AgentFramework.Models.ProviderKind.VoiceHttp, IsEnabled: true } saved ||
+        if (session.SelectedProvider is not { Kind: CanDoItAll.AgentFramework.Models.ProviderKind.VoiceHttp, IsEnabled: true } saved ||
             draft.ExpectedConcurrencyToken is not { } revision || saved.BaseUrl != draft.BaseUrl ||
             saved.ApiKeyEnvironmentVariable != draft.ApiKeyEnvironmentVariable ||
             VoiceHttpConfiguration.Read(saved) is not { } savedSettings || settings.Protocol != savedSettings.Protocol ||
@@ -162,7 +161,7 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
         var operation = Begin();
         editor.VoiceCatalogNotice = "Loading voices…";
         try {
-            var inventory = await inspector.InspectAsync(saved.Id, revision, revalidate, operation.Token);
+            var inventory = await commands.DiscoverVoicesAsync(saved.Id, revision, revalidate, operation.Token);
             if (!IsCurrent(operation) || draft.BaseUrl != saved.BaseUrl || draft.ApiKeyEnvironmentVariable != saved.ApiKeyEnvironmentVariable ||
                 editor.VoiceHttp?.Protocol != settings.Protocol || editor.VoiceHttp?.Authentication != settings.Authentication) {
                 return null;
@@ -177,6 +176,8 @@ public sealed class ProviderEditorOperations(ProviderProfilesSession session, IP
                 _ => "Could not read the voice catalog. Check the saved connection and try again."
             };
         } catch (OperationCanceledException) when (operation.Token.IsCancellationRequested) {
+        } catch (NotSupportedException) {
+            editor.VoiceCatalogNotice = "Voice discovery is unavailable in this host.";
         } catch (InvalidOperationException) {
             editor.VoiceCatalogNotice = "Check the saved connection, reload the provider and try again.";
         } finally {

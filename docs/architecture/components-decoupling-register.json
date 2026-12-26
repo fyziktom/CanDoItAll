@@ -12068,7 +12068,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentProviderProfilesPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentProviderProfilesPanel.razor.cs",
-      "sha256_lf": "f34d8d3760d68866ee9684750baa575989f0b38b9b08ad6b5a2f7726f47bce50",
+      "sha256_lf": "e9cc0b3d6b84e3fbd391da7920832dde8e4269173b1e26ae93b827eb0d00ac16",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentProviderProfilesPanel",
