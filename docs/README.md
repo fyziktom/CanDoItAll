@@ -22,6 +22,7 @@ authoritative.
 
 ## Development And Operations
 
+- [0.6.1-beta.1 release notes and upgrade checklist](operations/0.6.1-beta.1.md)
 - [Installing instances on Windows, Linux, and macOS](operations/installing-instances.md)
 - [Development runtime](development-runtime.md)
 - [Headless Web host operations](operations/headless-web-host.md)
@@ -37,6 +38,7 @@ authoritative.
 
 - [API control plane](api-control-plane.md)
 - [LLM Chats product and API](llm-chats-api.md)
+- [Voice defaults, recording, live transcription and speech API](agent-voice-api.md)
 - [CRM/HR API](crm-hr-api.md)
 - [OAuth email plugins](oauth-email-plugins.md)
 - [Provider capability and pricing](provider-capability-and-pricing.md)

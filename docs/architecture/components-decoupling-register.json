@@ -6379,7 +6379,7 @@
     {
       "identity": "Directory.Build.props",
       "path": "Directory.Build.props",
-      "sha256_lf": "776112b7de684bdfc2ccd83a6679a92aea5f59708a03ab261c098736f0deffc3",
+      "sha256_lf": "5ebd13c9b4b7bd2d413436cf4c534d2825111cc3336df8040c5a21a901bf08f5",
       "kind": "BUILD",
       "role": "PRODUCT",
       "type": "Not a component type",

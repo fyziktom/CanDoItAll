@@ -1,7 +1,7 @@
 # CanDoItAll
 
 [![CI](https://github.com/fyziktom/CanDoItAll/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/fyziktom/CanDoItAll/actions/workflows/ci.yml)
-[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/11.0)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ![aicandoitall](https://aicandoitall.com/assets/images/product/gallery/framework-development-paths.png)
@@ -10,6 +10,11 @@ CanDoItAll is a local-first .NET 11 Blazor application for governed project deli
 durable process execution, workforce coordination, and AI-agent automation. Product
 information is available at [aicandoitall.com](https://aicandoitall.com); this repository
 focuses on the implementation and its engineering contracts.
+
+**[CanDoItAll 0.6.1-beta.1](docs/operations/0.6.1-beta.1.md)** brings voice, images and
+decisions into provider settings. Start with a new OpenAI profile or combine local
+speech services with your existing chat provider. The [upgrade guide](docs/operations/0.6.1-beta.1.md#upgrade-an-existing-instance)
+explains how to review existing models and keep your voice settings.
 
 ## Ownership
 

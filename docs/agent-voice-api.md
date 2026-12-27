@@ -12,7 +12,7 @@ provider credentials on the calling server.
 
 The installer prepares a public OpenAI profile from the account's model list.
 On the first workspace setup it selects the available recording, live transcription
-and Realtime speech services if there are no saved workflow settings. The microphone
+and Realtime speech services if there are no saved workspace voice settings. The microphone
 starts in after-stop mode. Live transmission requires selecting live mode.
 No recording or synthesis starts during setup. Providers with custom endpoints,
 existing profiles and saved workspace routes keep their own configuration.
