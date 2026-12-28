@@ -217,6 +217,35 @@ public sealed class ProjectOperationMaintenanceTests {
     }
 
     [Fact]
+    public async Task A_failing_database_cancellation_callback_is_reported_by_the_cycle_without_escaping_the_deadline() {
+        await using var fixture = await RetainedFixtureAsync();
+        using var budget = new CancellationTokenSource();
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new CommandGate(IsReceiptDelete, after: false, async token => {
+            await using var registration = token.Register(() => {
+                cancelled.TrySetResult();
+                throw new IOException("Private driver detail");
+            });
+            ready.SetResult();
+            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            token.ThrowIfCancellationRequested();
+        });
+
+        var running = fixture.CreateCycle().RunAsync(fixture.Service, fixture.CreateMaintenance(gate), fixture.Binding, budget.Token);
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        var escaped = Record.Exception(() => budget.Cancel());
+        var result = await running;
+
+        Assert.Null(escaped);
+        Assert.Equal(FiniteOperationMaintenanceStop.Failed, result.Stop);
+        Assert.Equal(new FiniteOperationMaintenanceFailure(nameof(IOException), null), result.Failure);
+        Assert.Equal(0, result.DeletedReceipts);
+        await using var read = fixture.Context();
+        Assert.Single(await read.Set<ProjectDefinitionReceiptRecord>().ToArrayAsync());
+    }
+
+    [Fact]
     public async Task Shared_budget_cancellation_after_a_confirmed_batch_keeps_counts_and_starts_no_next_batch() {
         await using var fixture = await RetainedFixtureAsync(receipts: 129);
         using var budget = new CancellationTokenSource();

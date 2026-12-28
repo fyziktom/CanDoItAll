@@ -108,6 +108,30 @@ public sealed class FiniteOperationMaintenanceCycle(FiniteOperationPoolRegistrat
     public async Task<FiniteOperationMaintenanceResult> RunAsync(FiniteOperationEpochStore epochs,
         FiniteOperationReceiptMaintenance maintenance, DatasetActivationBinding binding,
         CancellationToken budgetToken, CancellationToken stoppingToken = default) {
+        if (!budgetToken.CanBeCanceled) {
+            return await RunCoreAsync(epochs, maintenance, binding, budgetToken, stoppingToken);
+        }
+
+        // Driver callbacks can throw. Keep their exceptions off the deadline timer and observe them before disposing the source.
+        using var commands = new CancellationTokenSource();
+        var cancellation = Task.CompletedTask;
+        FiniteOperationMaintenanceResult result;
+        await using (budgetToken.Register(() => cancellation = commands.CancelAsync())) {
+            result = await RunCoreAsync(epochs, maintenance, binding, commands.Token, stoppingToken);
+        }
+        try {
+            await cancellation;
+            return result;
+        } catch (Exception exception) {
+            failure ??= FiniteOperationMaintenanceFailure.From(exception.GetBaseException());
+            return Complete(stoppingToken.IsCancellationRequested
+                ? FiniteOperationMaintenanceStop.HostCancellation : FiniteOperationMaintenanceStop.Failed);
+        }
+    }
+
+    private async Task<FiniteOperationMaintenanceResult> RunCoreAsync(FiniteOperationEpochStore epochs,
+        FiniteOperationReceiptMaintenance maintenance, DatasetActivationBinding binding,
+        CancellationToken budgetToken, CancellationToken stoppingToken) {
         try {
             budgetToken.ThrowIfCancellationRequested();
             rotation = await epochs.RotateExpiredAsync(binding, pool, budgetToken);
