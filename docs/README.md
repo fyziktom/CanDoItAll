@@ -22,6 +22,7 @@ authoritative.
 
 ## Development And Operations
 
+- [0.6.2-beta.1 release notes and upgrade checklist](operations/0.6.2-beta.1.md)
 - [0.6.1-beta.1 release notes and upgrade checklist](operations/0.6.1-beta.1.md)
 - [Installing instances on Windows, Linux, and macOS](operations/installing-instances.md)
 - [Development runtime](development-runtime.md)

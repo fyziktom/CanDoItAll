@@ -11,10 +11,11 @@ durable process execution, workforce coordination, and AI-agent automation. Prod
 information is available at [aicandoitall.com](https://aicandoitall.com); this repository
 focuses on the implementation and its engineering contracts.
 
-**[CanDoItAll 0.6.1-beta.1](docs/operations/0.6.1-beta.1.md)** brings voice, images and
-decisions into provider settings. Start with a new OpenAI profile or combine local
-speech services with your existing chat provider. The [upgrade guide](docs/operations/0.6.1-beta.1.md#upgrade-an-existing-instance)
-explains how to review existing models and keep your voice settings.
+**[CanDoItAll 0.6.2-beta.1](docs/operations/0.6.2-beta.1.md)** keeps hidden Simple Chats
+out of the way while you work. Review a transcript before sending or enable automatic
+sending for individual chats and agents. Browse providers by category, tag and status.
+The [upgrade guide](docs/operations/0.6.2-beta.1.md#upgrade-an-existing-instance)
+covers the database update and voice settings.
 
 ## Ownership
 
