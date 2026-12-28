@@ -63,7 +63,8 @@
     private Guid editorId = Guid.NewGuid();
     private readonly Queue<Guid> ownOperations = new();
     private TaskCompletionSource<bool>? closeDecision;
-    private long? approvedDiscard;
+    private int closeRequests;
+    private (long Revision, string? Destination)? approvedDiscard;
     private PromptGalleryDraftCapture? submitted;
     private PromptGalleryDraftCapture? preMerge;
     private DialogReference? guardedDialog;
@@ -209,7 +210,9 @@
         }
     }
 
-    public async Task<bool> RequestCloseAsync() {
+    public Task<bool> RequestCloseAsync() => RequestCloseAsync(null);
+
+    private async Task<bool> RequestCloseAsync(LocationChangingContext? navigation) {
         if (!session.CanLeave) {
             Notifications.Warning("Draft retained", "Wait for the operation to finish. An unknown result must be resolved before leaving this editor.");
             return false;
@@ -217,16 +220,35 @@
         if (priorGuard is not null && !await priorGuard()) {
             return false;
         }
-        if (surface?.IsDirty != true || approvedDiscard == surface.CurrentForm?.Revision) {
+        if (surface?.CurrentForm is not { IsDirty: true } form) {
             return true;
         }
-        closeDecision ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
-        StateHasChanged();
-        var allowed = await closeDecision.Task;
-        if (allowed) {
-            approvedDiscard = surface.CurrentForm?.Revision;
+        // DialogService asks again after a successful route change. A vetoed route grants no later close.
+        if (approvedDiscard is { } approval && approval.Revision == form.Revision &&
+            (approval.Destination is null || approval.Destination == Navigation.Uri)) {
+            return true;
         }
-        return allowed;
+        var revision = form.Revision;
+        var token = navigation?.CancellationToken ?? default;
+        var decision = closeDecision ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
+        closeRequests++;
+        try {
+            StateHasChanged();
+            if (!await decision.Task.WaitAsync(token) || token.IsCancellationRequested || disposed || !session.CanLeave ||
+                !ReferenceEquals(form, surface.CurrentForm) || revision != form.Revision) {
+                return false;
+            }
+            approvedDiscard = (revision, navigation is null ? null : Navigation.ToAbsoluteUri(navigation.TargetLocation).AbsoluteUri);
+            return true;
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+            return false;
+        } finally {
+            closeRequests--;
+            if (closeRequests == 0 && closeDecision is not null && !disposed) {
+                CompleteClose(false);
+                StateHasChanged();
+            }
+        }
     }
     private void ContinueEditing() => CompleteClose(false);
     private void DiscardDraft() => CompleteClose(true);
@@ -238,11 +260,11 @@
     private async Task BeforeNavigationAsync(LocationChangingContext context) {
         var destination = Navigation.ToAbsoluteUri(context.TargetLocation);
         var current = new Uri(Navigation.Uri);
-        if (destination.AbsolutePath == current.AbsolutePath &&
-            UrlQuery.FromUri(destination.AbsoluteUri).GetId(PromptGalleryUrlCodec.PromptKey) == session.Target) {
+        if (Dialog is null && destination.GetLeftPart(UriPartial.Path) == current.GetLeftPart(UriPartial.Path) &&
+            PromptGalleryUrlCodec.Instance.Read(destination.AbsoluteUri).PromptId == session.Target) {
             return;
         }
-        if (!await RequestCloseAsync()) {
+        if (!await RequestCloseAsync(context)) {
             context.PreventNavigation();
         }
     }

@@ -452,10 +452,11 @@
         inputRevision++;
         url.Navigate(url.State with { Section = RecruitingSection.Development }, UrlHistoryMode.Replace);
     }
-    private async Task OpenWorkforceAsync() {
-        if (SelectedPartyId is { } id && await RequestLeaveAsync()) {
+    private Task OpenWorkforceAsync() {
+        if (SelectedPartyId is { } id) {
             Navigation.NavigateTo(WorkforceUrlCodec.Instance.Href(CrmHrRouteCatalog.Get(CrmHrWorkspaceArea.Workforce).Route, WorkforceUrlCodec.Default with { PartyId = id }));
         }
+        return Task.CompletedTask;
     }
     private Task HandleAssessmentReadinessChangedAsync(AgentRecruitingCandidateReadiness? value) {
         assessmentReadiness = value;

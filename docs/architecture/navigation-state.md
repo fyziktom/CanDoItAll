@@ -206,9 +206,19 @@ gives one tab per scope. Its restore route is the latest location of that tab, s
 change on the page updates the tab instead of creating another one.
 
 A query identity opens a dedicated artifact tab (`?projectId=` on `/projects`, `?promptId=`,
-`?planId=`) only on an explicit command: the navigation carries
-`WorkbenchNavigation.OpenTabHistoryState` as its history entry state. Selecting, closing or
-reopening a Workbench tab uses the same marker. In-page selection never multiplies tabs.
+`?planId=`) only on an explicit command. The history entry carries
+`WorkbenchNavigation.OpenTabHistoryState` for an artifact. Returning to a page tab keeps its
+last query in the same tab, even when that query selects a record.
+
+The shell changes the current workspace and tab on arrival. Closing the active tab or opening
+a recent tab attaches a one-use identifier to the navigation. Only the matching arrival can
+commit that operation. Cancelling a draft prompt keeps the selection, open tabs and recent
+list intact. A later visit to the same URL cannot replay the cancelled operation.
+
+An editor that would be lost on navigation keeps its owner until the decision completes.
+When a newer navigation supersedes the request, the original confirmation expires. A floating
+conversation retained by the shell keeps its draft across internal navigation. Hiding a
+conversation, including switching to the Definitions view, stops its microphone.
 
 ## Security
 

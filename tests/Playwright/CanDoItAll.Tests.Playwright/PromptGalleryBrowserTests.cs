@@ -161,6 +161,31 @@ public sealed class PromptGalleryBrowserTests
     }
 
     [Fact]
+    public async Task A_discarded_route_editor_cannot_block_opening_an_item_after_a_filter_change() {
+        await using var context = await NewContextAsync();
+        var page = await context.NewPageAsync();
+        var title = $"Reopen after discard {Guid.NewGuid():N}";
+        await OpenGalleryAsync(page, "/prompt-gallery");
+        await CreateDraftAsync(page, title, "The saved prompt.");
+        await page.GetByTestId("prompt-gallery-search").FillAsync(title);
+        var list = ExactUrl($"{fixture.BaseUrl}/prompt-gallery?q={Uri.EscapeDataString(title)}");
+        await Assertions.Expect(page).ToHaveURLAsync(list);
+        var edit = page.GetByTestId("prompt-gallery-edit");
+        await edit.ClickAsync();
+        var input = page.GetByTestId("prompt-gallery-editor-title");
+        await input.FillAsync("Discard me");
+        await page.GoBackAsync();
+        await page.GetByTestId("prompt-dirty-discard").ClickAsync();
+        await Assertions.Expect(page).ToHaveURLAsync(list);
+        await Assertions.Expect(input).ToHaveCountAsync(0);
+        await page.GetByTestId("prompt-gallery-status-filter").SelectOptionAsync("Draft");
+        await Assertions.Expect(page).ToHaveURLAsync(ExactUrl($"{fixture.BaseUrl}/prompt-gallery?q={Uri.EscapeDataString(title)}&status=draft"));
+        await edit.ClickAsync();
+        await Assertions.Expect(input).ToHaveValueAsync(title);
+        await Assertions.Expect(page.GetByTestId("prompt-dirty-close-dialog")).ToHaveCountAsync(0);
+    }
+
+    [Fact]
     public async Task Filters_and_the_editor_are_addressable_and_follow_back_forward_and_reload()
     {
         await using var context = await NewContextAsync();

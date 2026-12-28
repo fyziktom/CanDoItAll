@@ -100,7 +100,7 @@ public partial class MainLayout {
     }
 
     private sealed record NavigationRead(Uri Uri, long Generation, CancellationTokenSource Cancellation, bool ExplicitTab,
-        IReadOnlyList<WorkbenchTabState> OpenTabs);
+        IReadOnlyList<WorkbenchTabState> OpenTabs, Func<Task>? CommitTabChange);
 
     private Task RetryLayoutInitializationAsync()
         => RunLayoutWorkAsync(nameof(InitializeLayoutAsync), InitializeLayoutAsync);
@@ -108,9 +108,12 @@ public partial class MainLayout {
     private NavigationRead BeginNavigationRead(string? historyEntryState) {
         navigationCancellation?.Cancel();
         navigationCancellation = CancellationTokenSource.CreateLinkedTokenSource(layoutLifetime.Token);
+        var change = pendingTabChange;
+        pendingTabChange = null;
         return new(CurrentUri, ++navigationGeneration, navigationCancellation,
-            string.Equals(historyEntryState, WorkbenchNavigation.OpenTabHistoryState, StringComparison.Ordinal),
-            Workbench.Tabs.ToArray());
+            historyEntryState == WorkbenchNavigation.OpenTabHistoryState ||
+                historyEntryState?.StartsWith(ArtifactChangePrefix, StringComparison.Ordinal) == true,
+            Workbench.Tabs.ToArray(), change is not null && change.EntryState == historyEntryState ? change.Commit : null);
     }
 
     private bool IsCurrent(NavigationRead read) => IsLayoutCurrent && !read.Cancellation.IsCancellationRequested &&
@@ -126,6 +129,10 @@ public partial class MainLayout {
         try {
             EnsureCurrent(read);
             activeWorkspaceId = ResolveWorkspaceId(read.Uri.AbsolutePath);
+            if (read.CommitTabChange is not null) {
+                await read.CommitTabChange();
+                EnsureCurrent(read);
+            }
             if (pruneDeletedTabs && !IsMember) {
                 await CloseDeletedProjectTabsAsync(read);
             }

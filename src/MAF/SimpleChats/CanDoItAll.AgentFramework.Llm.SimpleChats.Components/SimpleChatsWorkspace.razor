@@ -24,10 +24,12 @@
               Icon="chat"
               data-testid="llm-chats-tab-conversations">
         @if (conversationsVisited) {
-            <LlmChatConversationWorkspace InitialConversationId="@retainedConversationId"
-                                          SelectedConversationIdChanged="HandleConversationChangedAsync"
-                                          RetainsNavigation="RetainsConversationNavigation"
-                                          NavigationBlocked="RevealConversationAsync" />
+            <CascadingValue Value="@(new ConversationWindowVisibility(View != SimpleChatWorkspaceView.Conversations))">
+                <LlmChatConversationWorkspace InitialConversationId="@retainedConversationId"
+                                              SelectedConversationIdChanged="HandleConversationChangedAsync"
+                                              RetainsNavigation="RetainsConversationNavigation"
+                                              NavigationBlocked="RevealConversationAsync" />
+            </CascadingValue>
         }
     </TabsItem>
 </Tabs>
@@ -106,5 +108,6 @@
             null));
     }
 
-    private Task RevealConversationAsync() => HandleConversationChangedAsync(retainedConversationId);
+    private Task RevealConversationAsync() => View == SimpleChatWorkspaceView.Conversations
+        ? Task.CompletedTask : HandleConversationChangedAsync(retainedConversationId);
 }

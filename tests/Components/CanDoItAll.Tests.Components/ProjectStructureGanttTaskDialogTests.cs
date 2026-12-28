@@ -3,6 +3,7 @@ using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workbench.Pages;
 using CanDoItAll.Workbench.Planning.UI;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CanDoItAll.Tests.Components.ProjectStructure;
@@ -11,6 +12,26 @@ public sealed class ProjectStructureGanttTaskDialogTests
 {
     private static readonly Guid ProjectId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly DateTimeOffset StartUtc = new(2026, 7, 15, 8, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Discard_for_navigation_closes_the_task_on_arrival_without_a_second_prompt() {
+        await using var context = CreateContext();
+        var navigation = context.Services.GetRequiredService<NavigationManager>();
+        var host = context.Render<DialogHost>();
+        var result = OpenDialog(context, []);
+        await host.WaitForElement("[data-testid='project-structure-gantt-task-title']").InputAsync(new() { Value = "Draft task" });
+        var destination = navigation.ToAbsoluteUri("/projects").AbsoluteUri;
+
+        await host.InvokeAsync(() => navigation.NavigateTo(destination));
+        host.WaitForElement("[data-testid='planning-task-dirty-close']");
+        Assert.NotEqual(destination, navigation.Uri);
+        Assert.False(result.IsCompleted);
+        await host.Find("[data-testid='planning-task-dirty-discard']").ClickAsync(new());
+
+        Assert.Null(await result.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(destination, navigation.Uri);
+        host.WaitForAssertion(() => Assert.Empty(host.FindAll("[data-testid='planning-task-dirty-close']")));
+    }
 
     [Fact]
     public async Task A_task_without_a_submit_owner_is_rejected_and_keeps_its_draft() {

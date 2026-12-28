@@ -1,13 +1,14 @@
 @using CanDoItAll.Components.BaseLib
 @using CanDoItAll.Components.Common
+@using CanDoItAll.Editing.UI
 @using Microsoft.AspNetCore.Components.Routing
 @implements IDisposable
 
 @if (IsOpen && ObserveNavigation) {
     <NavigationLock OnBeforeInternalNavigation="BeforeNavigationAsync" ConfirmExternalNavigation="@(Draft.HasLocalChanges || HasNativeOperation)" />
 }
-<Dialog IsOpen="@(decision is not null)" Title="Leave this Project editor?" Size="ModalSize.Compact"
-        CloseOnBackdrop="false" OnClose="@(() => Complete(false))" TestId="project-dirty-close">
+<Dialog IsOpen="decision.IsPending" Title="Leave this Project editor?" Size="ModalSize.Compact"
+        CloseOnBackdrop="false" OnClose="@(() => decision.Complete(false))" TestId="project-dirty-close">
     <ChildContent>
         <TextBlock Value="Continue editing or discard this local draft and leave. Unsaved input and comparison choices will be lost." />
         @if (HasNativeOperation) {
@@ -16,14 +17,14 @@
     </ChildContent>
     <Footer>
         <Cluster Gap="LayoutGap.Small">
-            <Button Text="Continue editing" Click="@(() => Complete(false))" data-testid="project-dirty-continue" />
-            <Button Text="Discard local draft and leave" Tone="ButtonTone.Danger" Click="@(() => Complete(true))" data-testid="project-dirty-discard" />
+            <Button Text="Continue editing" Click="@(() => decision.Complete(false))" data-testid="project-dirty-continue" />
+            <Button Text="Discard local draft and leave" Tone="ButtonTone.Danger" Click="@(() => decision.Complete(true))" data-testid="project-dirty-discard" />
         </Cluster>
     </Footer>
 </Dialog>
 
 @code {
-    private TaskCompletionSource<bool>? decision;
+    private readonly DraftLeaveDecision decision = new();
     private ProjectEditorDraft? opening;
     private Approval? approved;
     private bool disposed;
@@ -40,15 +41,17 @@
         if (!ReferenceEquals(opening, Draft) || !IsOpen) {
             opening = Draft;
             approved = null;
-            Complete(false);
+            decision.Complete(false);
         }
         if (ObserveNavigation && IsSameEditorRoute is null) {
             throw new InvalidOperationException("The native Project host must supply its current editor route policy.");
         }
     }
 
-    public async Task<bool> RequestLeaveAsync() {
-        if (disposed || !IsOpen || decision is not null) {
+    public Task<bool> RequestLeaveAsync() => RequestLeaveAsync(CancellationToken.None);
+
+    private async Task<bool> RequestLeaveAsync(CancellationToken cancellationToken) {
+        if (disposed || !IsOpen || decision.IsPending) {
             return false;
         }
         if (approved?.Matches(Draft) == true || !Draft.HasLocalChanges && !HasNativeOperation) {
@@ -56,27 +59,19 @@
         }
         var captured = new Approval(Draft, Draft.Capture(), Draft.Original, Draft.Definition.Review,
             Draft.Definition.Review?.InputRevision ?? 0, Draft.Mutation);
-        var request = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        decision = request;
-        StateHasChanged();
-        if (!await request.Task || disposed || !IsOpen || !captured.Matches(Draft)) {
+        if (!await decision.RequestAsync(() => InvokeAsync(StateHasChanged), cancellationToken) ||
+            disposed || !IsOpen || !captured.Matches(Draft)) {
             return false;
         }
         approved = captured;
         return true;
     }
 
-    private void Complete(bool leave) {
-        var current = decision;
-        decision = null;
-        current?.TrySetResult(leave);
-    }
-
     private async Task BeforeNavigationAsync(LocationChangingContext context) {
         if (IsSameEditorRoute!(context.TargetLocation)) {
             return;
         }
-        var leave = await RequestLeaveAsync();
+        var leave = await RequestLeaveAsync(context.CancellationToken);
         approved = null;
         if (!leave || context.CancellationToken.IsCancellationRequested) {
             context.PreventNavigation();
@@ -85,7 +80,7 @@
 
     public void Dispose() {
         disposed = true;
-        Complete(false);
+        decision.Complete(false);
     }
 
     private sealed record Approval(ProjectEditorDraft Draft, ProjectEditorSubmission Input, ProjectDefinitionSnapshot? Original,

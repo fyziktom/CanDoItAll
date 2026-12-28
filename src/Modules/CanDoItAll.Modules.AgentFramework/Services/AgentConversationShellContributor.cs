@@ -134,15 +134,8 @@ public sealed class AgentConversationShellContributor(
     {
         ArgumentNullException.ThrowIfNull(request);
         var handleId = ResolveHandleId(request.ItemKey);
-        if (request.ActionKey == OpenActionKey)
-        {
-            if (recovery is not null && navigation is not null &&
-                    await recovery.GetReturnLocationAsync(handleId, cancellationToken) is { } location) {
-                var target = location.ResolveUri(new Uri(navigation.BaseUri));
-                navigation.NavigateTo(target.AbsoluteUri);
-            }
-            coordinator.ShowChat(handleId);
-            shell.FocusWindow(SourceIdentifier, BuildWindowId(handleId));
+        if (request.ActionKey == OpenActionKey) {
+            await RevealAsync(handleId, cancellationToken);
             return;
         }
 
@@ -153,6 +146,36 @@ public sealed class AgentConversationShellContributor(
         }
 
         throw new InvalidOperationException($"Unsupported Agent active-chat action '{request.ActionKey.Value}'.");
+    }
+
+    private async Task RevealAsync(AgentChatHandleId handleId, CancellationToken cancellationToken) {
+        if (cancellationToken.IsCancellationRequested || Volatile.Read(ref disposed) != 0) {
+            return;
+        }
+        var key = new ConversationShellWindowKey(SourceIdentifier, BuildWindowId(handleId));
+        if (recovery is not null && navigation is not null) {
+            var requested = shell.Snapshot();
+            var origin = navigation.Uri;
+            using var owner = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+            AgentChatReturnLocation? location;
+            try {
+                location = await recovery.GetReturnLocationAsync(handleId, owner.Token);
+            } catch (OperationCanceledException) when (owner.IsCancellationRequested) {
+                return;
+            } catch (Exception exception) {
+                logger.LogWarning("Cannot reopen agent chat {HandleId} ({FailureType}).", handleId, exception.GetType().Name);
+                notificationService.Warning("Chat unavailable", "The active chat could not be verified in this workspace.");
+                return;
+            }
+            if (owner.IsCancellationRequested || navigation.Uri != origin || !shell.Snapshot().CanReveal(key, requested)) {
+                return;
+            }
+            if (location is not null) {
+                navigation.NavigateTo(location.ResolveUri(new Uri(navigation.BaseUri)).AbsoluteUri);
+            }
+        }
+        coordinator.ShowChat(handleId);
+        shell.FocusWindow(key.SourceId, key.WindowId);
     }
 
     public async Task HandleWindowCloseAsync(

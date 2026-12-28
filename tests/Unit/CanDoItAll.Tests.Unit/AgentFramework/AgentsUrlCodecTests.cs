@@ -18,6 +18,17 @@ public sealed class AgentsUrlCodecTests {
     private static readonly Guid Conversation = Guid.Parse("9b2f4c1e-3d5a-4e6b-8c7d-0e1f2a3b4c5d");
     private static readonly Guid Definition = Guid.Parse("1d2e3f4a-5b6c-4d7e-8f90-a1b2c3d4e5f6");
 
+    [Fact]
+    public void A_retained_conversation_survives_only_its_own_workspace_and_supporting_view() {
+        var location = $"https://example.test/agents?tab=simple-chats&simpleChatView=conversations&conversationId={Conversation:D}";
+        Assert.True(AgentsUrlCodec.RetainsConversation(location, location, Conversation));
+        Assert.True(AgentsUrlCodec.RetainsConversation(location, "/agents?tab=simple-chats", Conversation));
+        Assert.False(AgentsUrlCodec.RetainsConversation(location, location, Guid.NewGuid()));
+        Assert.False(AgentsUrlCodec.RetainsConversation(location, "/agents?tab=agents", Conversation));
+        Assert.False(AgentsUrlCodec.RetainsConversation(location, "/projects?tab=simple-chats", Conversation));
+        Assert.False(AgentsUrlCodec.RetainsConversation(location, "https://another.test/agents?tab=simple-chats", Conversation));
+    }
+
     [Theory]
     [InlineData(AgentWorkspaceSection.Overview, "")]
     [InlineData(AgentWorkspaceSection.Agents, "?tab=agents")]

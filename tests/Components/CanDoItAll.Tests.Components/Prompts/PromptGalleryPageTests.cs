@@ -159,6 +159,73 @@ public sealed class PromptGalleryPageTests
     }
 
     [Fact]
+    public void A_blocked_section_change_keeps_the_private_suite_and_its_unsaved_input_until_discard() {
+        using var context = CreateContext(new ScriptedPromptGalleryService(), new UnavailableCuratorLauncher());
+        var navigation = Navigation(context);
+        navigation.NavigateTo("/prompt-gallery?tab=test-cases");
+        var cut = RenderPage(context);
+        cut.WaitForElement("[data-testid='prompt-suite-new']").Click();
+        cut.Find("[data-testid='prompt-suite-title']").Input("Local cases");
+        var owner = cut.FindComponent<PromptTestSuiteHost>().Instance;
+        void SelectAllItems() => cut.FindAll("[data-testid='prompt-gallery-tabs'] button")
+            .Single(button => button.TextContent.Trim() == "All items").Click();
+
+        SelectAllItems();
+
+        cut.WaitForElement("[data-testid='prompt-suite-error']");
+        Assert.Equal("/prompt-gallery?tab=test-cases", Location(navigation));
+        Assert.Same(owner, cut.FindComponent<PromptTestSuiteHost>().Instance);
+        Assert.Equal("Local cases", cut.Find("[data-testid='prompt-suite-title']").GetAttribute("value"));
+
+        cut.Find("[data-testid='prompt-suite-back']").Click();
+        cut.Find("[data-testid='prompt-suite-discard']").Click();
+        SelectAllItems();
+        cut.WaitForElement("[data-testid='prompt-gallery-grid']");
+        Assert.Equal("/prompt-gallery", Location(navigation));
+        Assert.Empty(cut.FindComponents<PromptTestSuiteHost>());
+    }
+
+    [Fact]
+    public async Task A_tab_url_that_ignores_promptId_cannot_silently_close_a_dirty_editor() {
+        using var context = CreateContext(new ScriptedPromptGalleryService(), new UnavailableCuratorLauncher());
+        var navigation = Navigation(context);
+        var id = Guid.NewGuid();
+        var location = $"/prompt-gallery?promptId={id:D}";
+        navigation.NavigateTo(location);
+        var cut = RenderPage(context);
+        cut.WaitForElement("[data-testid='prompt-gallery-editor-title']").Input("Local changes");
+
+        await cut.InvokeAsync(() => navigation.NavigateTo($"{location}&tab=test-cases"));
+        cut.WaitForElement("[data-testid='prompt-dirty-continue']").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-testid='prompt-dirty-close-dialog']")));
+        Assert.Equal(location, Location(navigation));
+        var editor = cut.FindComponent<PromptGalleryItemEditorHost>().Instance;
+        Assert.Equal(id, editor.CurrentTarget);
+        Assert.Equal("Local changes", editor.Surface!.CurrentForm!.Title);
+    }
+
+    [Fact]
+    public async Task A_superseded_navigation_dismisses_its_discard_question_without_approving_the_next_close() {
+        using var context = CreateContext(new ScriptedPromptGalleryService(), new UnavailableCuratorLauncher());
+        var navigation = Navigation(context);
+        var location = $"/prompt-gallery?promptId={Guid.NewGuid():D}";
+        navigation.NavigateTo(location);
+        var cut = RenderPage(context);
+        cut.WaitForElement("[data-testid='prompt-gallery-editor-title']").Input("Local changes");
+
+        await cut.InvokeAsync(() => navigation.NavigateTo("/agents"));
+        cut.WaitForElement("[data-testid='prompt-dirty-close-dialog']");
+        await cut.InvokeAsync(() => navigation.NavigateTo($"{location}&q=local"));
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-testid='prompt-dirty-close-dialog']")));
+        Assert.Equal($"{location}&q=local", Location(navigation));
+        cut.Find("[data-testid='prompt-gallery-editor-cancel']").Click();
+        cut.WaitForElement("[data-testid='prompt-dirty-continue']").Click();
+        Assert.Equal("Local changes", cut.FindComponent<PromptGalleryItemEditorHost>().Instance.Surface!.CurrentForm!.Title);
+    }
+
+    [Fact]
     public void Editing_from_the_list_pushes_the_prompt_and_close_returns_through_history()
     {
         var gallery = new ScriptedPromptGalleryService();
@@ -443,6 +510,7 @@ public sealed class PromptGalleryPageTests
         context.Services.AddCanDoItAllBaseLib();
         context.Services.AddScoped<AppToolbarState>();
         context.Services.AddSingleton<IPromptGalleryService>(gallery);
+        context.Services.AddSingleton<IPromptTestSuiteService>(new PromptTestSuiteHostTests.Suites());
         CanDoItAll.Tests.Support.PromptGalleryUiTestAccess.Register(context.Services);
         context.Services.AddSingleton(launcher);
         var history = back ?? new ScriptedBack();

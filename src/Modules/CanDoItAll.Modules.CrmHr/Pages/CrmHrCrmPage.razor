@@ -51,7 +51,7 @@
     OpportunityProjectSelected="@(id => opportunityEditing.SelectProjectAsync(id, opportunityOpening))"
     ConversionOpening="opportunityConversion.Opening" ConversionSaveDisabled="@(!conversionEditing.CanSave)"
     ConversionBasis="opportunityConversion.Basis"
-    ConversionInputChanged="@(() => opportunityConversion.Input(conversionOpening))"
+    ConversionInputChanged="@(() => ConversionInputChanged(conversionOpening))"
     ConversionPickerChanged="@(pending => opportunityConversion.Picker(conversionOpening, pending))"
     ConversionProjectSelected="@(selection => ObserveConversionProjectAsync(selection.ProjectId, conversionOpening))"
     OpportunitySaveDisabled="@(opportunityEditing.ReadingReview || opportunityEditing.State.IsSaving || opportunityEditing.State.IsUnknown || opportunityEditing.State.IsOutdated || opportunityEditing.State.Missing || opportunityEditing.State.Review is not null)"
@@ -85,13 +85,14 @@
     </ConversionEditing>
     <EditorOverlays>
         <CrmHrEditorLeaveGuard @ref="accountLeaveGuard" TestIdPrefix="crmhr-account" HasLocalChanges="HasAccountChanges" IsSameEditorRoute="IsSameAccountRoute"
-            InputRevision="@accountInputRevision" HasInput="@hasAccountInput" IsBusy="@(() => AccountMutationInFlight)" Unknown="@(accountEditing.State.IsUnknown || opportunityEditing.State.IsUnknown || opportunityConversion.IsUnknown || interactionAppend.IsUnknown || connections.IsUnknown)" />
-        <CrmHrEditorLeaveGuard @ref="opportunityLeaveGuard" TestIdPrefix="crmhr-opportunity" HasLocalChanges="@(() => opportunityEditing.State.IsDirty || opportunityEditing.State.Review is not null)"
-            IsSameEditorRoute="IsSameOpportunityRoute" Opening="opportunityEditing.Opening" InputRevision="opportunityEditing.State.InputRevision" HasInput="@(opportunityEditing.State.IsDirty)"
+            InputRevision="@accountInputRevision" HasInput="HasAccountChanges()" IsBusy="@(() => AccountMutationInFlight)" Unknown="AccountOutcomeUnknown" />
+        <CrmHrEditorLeaveGuard @ref="opportunityLeaveGuard" TestIdPrefix="crmhr-opportunity" HasLocalChanges="HasOpportunityChanges"
+            ObserveNavigation="@(isOpportunityCreateDialogOpen || isOpportunityEditDialogOpen)" IsSameEditorRoute="IsSameOpportunityRoute"
+            Opening="opportunityEditing.Opening" InputRevision="opportunityEditing.State.InputRevision" HasInput="HasOpportunityChanges()"
             IsBusy="@(() => opportunityEditing.State.IsSaving)" Unknown="opportunityEditing.State.IsUnknown" />
         <CrmHrEditorLeaveGuard @ref="conversionLeaveGuard" TestIdPrefix="crmhr-conversion"
-            HasLocalChanges="@(() => opportunityConversion.HasChanges || opportunityConversion.Review is not null)" IsSameEditorRoute="IsSameOpportunityRoute"
-            Opening="opportunityConversion.Opening" InputRevision="opportunityConversion.InputRevision" HasInput="@(opportunityConversion.HasChanges)"
+            HasLocalChanges="HasConversionChanges" ObserveNavigation="isOpportunityConversionDialogOpen" IsSameEditorRoute="IsSameOpportunityRoute"
+            Opening="opportunityConversion.Opening" InputRevision="opportunityConversion.InputRevision" HasInput="HasConversionChanges()"
             IsBusy="@(() => opportunityConversion.IsSaving || opportunityConversion.PickerPending)" Unknown="opportunityConversion.IsUnknown" />
     </EditorOverlays>
     <SecondaryNavigation>
@@ -165,7 +166,6 @@
     private CrmAccountProfileEditorModel profileEditor => accountEditing.Draft;
     private CrmHrEditorLeaveGuard? accountLeaveGuard;
     private long accountInputRevision;
-    private bool hasAccountInput;
     private long accountCatalogVersion;
     private readonly ConnectionReconciliation connections = new();
     private List<CrmAccountConnectionEditorModel> connectedRecordEditors => connections.Draft;
@@ -836,7 +836,6 @@
         accountEditing.Clear();
         accountRecords.Clear();
         accountActivityOutdated = false;
-        hasAccountInput = false;
         connections.Clear();
         connectionReviewRead?.Cancel();
         connectionsMessage = null;
@@ -962,7 +961,6 @@
             return;
         }
 
-        hasAccountInput = HasAccountChanges();
         accountCatalogVersion++;
         if (accountEditing.Message is { } warning) {
             NotificationService.Warning("CRM account saved", warning);
@@ -1951,24 +1949,30 @@
         Guid? SelectedInteractionId);
 
     private bool AccountMutationInFlight => accountEditing.State.IsSaving || opportunityEditing.State.IsSaving || interactionAppend.IsSaving || connections.IsSaving || connections.PickerPending ||
+        opportunityConversion.IsSaving || opportunityConversion.PickerPending ||
         activeQueryLoadStamp is { } stamp && mutationGate.IsInFlight(stamp.Generation);
+
+    private bool AccountOutcomeUnknown => accountEditing.State.IsUnknown || opportunityEditing.State.IsUnknown ||
+        opportunityConversion.IsUnknown || interactionAppend.IsUnknown || connections.IsUnknown;
 
     private void ProfileInputChanged(AccountProfileField field) {
         accountEditing.State.InputChanged(field);
         MarkAccountInput();
     }
 
-    private void MarkAccountInput() {
-        hasAccountInput = true;
-        accountInputRevision++;
-    }
+    private void MarkAccountInput() => accountInputRevision++;
+
+    private bool HasOpportunityChanges() => (isOpportunityCreateDialogOpen || isOpportunityEditDialogOpen) &&
+        (opportunityEditing.State.IsDirty || opportunityEditing.State.Review is not null);
+
+    private bool HasConversionChanges() => isOpportunityConversionDialogOpen &&
+        (opportunityConversion.HasChanges || opportunityConversion.Review is not null);
 
     private bool HasAccountChanges() => accountEditing.State.IsDirty(profileEditor) || accountEditing.State.Review is not null ||
-        connections.IsDirty || interactionAppend.IsDirty ||
-        isOpportunityCreateDialogOpen || isOpportunityEditDialogOpen || isOpportunityConversionDialogOpen;
+        connections.IsDirty || interactionAppend.IsDirty || HasOpportunityChanges() || HasConversionChanges();
 
     private Task<bool> RequestAccountLeaveAsync() {
-        if (!HasAccountChanges() && !AccountMutationInFlight && !accountEditing.State.IsUnknown && !opportunityEditing.State.IsUnknown && !interactionAppend.IsUnknown && !connections.IsUnknown) {
+        if (!HasAccountChanges() && !AccountMutationInFlight && !AccountOutcomeUnknown) {
             return Task.FromResult(true);
         }
         return (accountLeaveGuard ?? throw new InvalidOperationException("An active dirty account requires its leave guard.")).RequestLeaveAsync();
@@ -1976,20 +1980,27 @@
 
     private bool IsSameAccountRoute(string target) {
         var destination = Navigation.ToAbsoluteUri(target);
-        return destination.AbsolutePath == new Uri(Navigation.Uri).AbsolutePath &&
-            CrmUrlCodec.Instance.Read(destination.AbsoluteUri).AccountId == url.State.AccountId;
+        var next = CrmUrlCodec.Instance.Read(destination.AbsoluteUri);
+        return destination.AbsolutePath == new Uri(Navigation.Uri).AbsolutePath && next.AccountId == url.State.AccountId &&
+            (next.AccountId.HasValue || !IsOtherRecord(url.State, next));
     }
 
     private Task<bool> RequestOpportunityLeaveAsync() =>
         (opportunityLeaveGuard ?? throw new InvalidOperationException("The opportunity leave guard is unavailable.")).RequestLeaveAsync();
 
     private bool IsSameOpportunityRoute(string target) {
-        if (!isOpportunityCreateDialogOpen && !isOpportunityEditDialogOpen) {
+        // The account guard owns departure from the account. Only a change within it retires the child draft alone.
+        if (!IsSameAccountRoute(target)) {
             return true;
         }
-        var destination = Navigation.ToAbsoluteUri(target);
-        var state = CrmUrlCodec.Instance.Read(destination.AbsoluteUri);
-        return destination.AbsolutePath == new Uri(Navigation.Uri).AbsolutePath && state.AccountId == url.State.AccountId && state.OpportunityId == url.State.OpportunityId;
+        return !IsOtherRecord(url.State, CrmUrlCodec.Instance.Read(Navigation.ToAbsoluteUri(target).AbsoluteUri));
+    }
+
+    private void ConversionInputChanged(long opening) {
+        if (opening == opportunityConversion.Opening) {
+            opportunityConversion.Input(opening);
+            MarkAccountInput();
+        }
     }
 
     private void OpportunityInputChanged(long opening, OpportunityInput input) {

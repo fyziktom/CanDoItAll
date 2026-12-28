@@ -838,8 +838,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var chat = page.GetByTestId("floating-agent-chat-window");
         var hide = chat.GetByRole(AriaRole.Button, new() { Name = "Hide window", Exact = true });
         var confirmation = page.GetByTestId("floating-agent-chat-close-confirmation");
+        await chat.GetByRole(AriaRole.Button, new() { Name = "Minimize window", Exact = true }).ClickAsync();
         await hide.ClickAsync();
         await confirmation.GetByTestId("floating-agent-chat-cancel-close").ClickAsync();
+        await Assertions.Expect(confirmation).ToHaveCountAsync(0);
+        var expand = chat.GetByRole(AriaRole.Button, new() { Name = "Expand window", Exact = true });
+        await Assertions.Expect(expand).ToBeVisibleAsync();
+        await expand.ClickAsync();
         await Assertions.Expect(chat).ToBeVisibleAsync();
         await hide.ClickAsync();
         await confirmation.GetByTestId("floating-agent-chat-keep-active").ClickAsync();

@@ -78,18 +78,11 @@ public partial class ConversationShellHost
             .Select(message => message!)
             .ToArray();
 
-    private IEnumerable<ConversationShellWindowDescriptor> RenderedWindows {
-        get {
-            var windows = ContributorSnapshots.SelectMany(source => source.Snapshot.Windows).ToArray();
-            var live = windows.Select(window => window.Key).ToHashSet();
-            foreach (var retired in windowStates.Keys.Where(key => !live.Contains(key)).ToArray()) {
-                windowStates.Remove(retired);
-            }
-            return windows.Where(window => window.KeepContentMounted || state.IsOpen(window.Key))
-                .OrderBy(window => window.Key.SourceId, StringComparer.Ordinal)
-                .ThenBy(window => window.Key.WindowId, StringComparer.Ordinal);
-        }
-    }
+    private IEnumerable<ConversationShellWindowDescriptor> RenderedWindows =>
+        ContributorSnapshots.SelectMany(source => source.Snapshot.Windows)
+            .Where(window => window.KeepContentMounted || state.IsOpen(window.Key))
+            .OrderBy(window => window.Key.SourceId, StringComparer.Ordinal)
+            .ThenBy(window => window.Key.WindowId, StringComparer.Ordinal);
 
     private IReadOnlyList<(string SourceId, ConversationParticipantKind Kind, ConversationShellContributorSnapshot Snapshot)> ContributorSnapshots
         => contributors.Select(item => (item.SourceId, item.Kind, item.Snapshot())).ToArray();
@@ -225,21 +218,19 @@ public partial class ConversationShellHost
         return geometry;
     }
 
-    private async Task HandleWindowStateChangedAsync(
+    private Task HandleWindowStateChangedAsync(
         ConversationShellWindowDescriptor window,
-        OverlayWindowState value)
-    {
-        var normalized = OverlayWindowState.Normalize(value);
-        var closeRequested = !normalized.IsVisible;
-        normalized.IsVisible = true;
-        windowStates[window.Key] = normalized;
-        if (!closeRequested)
-        {
-            return;
+        OverlayWindowState value) {
+        if (!state.IsOpen(window.Key)) {
+            return Task.CompletedTask;
         }
 
-        var contributor = ResolveContributor(window.Key.SourceId);
-        await contributor.HandleWindowCloseAsync(window.Key.WindowId, lifetimeToken);
+        if (!value.IsVisible) {
+            return ResolveContributor(window.Key.SourceId).HandleWindowCloseAsync(window.Key.WindowId, lifetimeToken);
+        }
+
+        windowStates[window.Key] = OverlayWindowState.Normalize(value);
+        return Task.CompletedTask;
     }
 
     private async Task HandleParticipantDoubleClickedAsync(ConversationPresentationKey key)
@@ -307,9 +298,24 @@ public partial class ConversationShellHost
         => _ = RenderIfAliveAsync(refreshState: true);
 
     private void HandleContributorChanged(object? sender, EventArgs eventArgs)
-        => _ = RenderIfAliveAsync();
+        => _ = RenderIfAliveAsync(changed: sender as IConversationShellContributor);
 
-    private async Task RenderIfAliveAsync(bool refreshState = false) {
+    private void RetireMissingWindows(IConversationShellContributor source) {
+        var known = windowStates.Keys.Where(key => key.SourceId == source.SourceId).ToArray();
+        if (known.Length == 0) {
+            return;
+        }
+
+        var live = source.Snapshot().Windows.Select(window => window.Key).ToHashSet();
+        foreach (var key in known) {
+            if (!live.Contains(key)) {
+                windowStates.Remove(key);
+                Coordinator.ClearFocusedWindow(key.SourceId, key.WindowId);
+            }
+        }
+    }
+
+    private async Task RenderIfAliveAsync(bool refreshState = false, IConversationShellContributor? changed = null) {
         if (Volatile.Read(ref disposed) != 0) {
             return;
         }
@@ -317,6 +323,9 @@ public partial class ConversationShellHost
             await InvokeAsync(() => {
                 if (Volatile.Read(ref disposed) != 0) {
                     return;
+                }
+                if (changed is not null) {
+                    RetireMissingWindows(changed);
                 }
                 if (refreshState) {
                     var next = Coordinator.Snapshot();

@@ -185,6 +185,11 @@ public sealed record ConversationShellState(
         ImmutableDictionary<ConversationShellWindowKey, int>.Empty;
 
     public bool IsOpen(ConversationShellWindowKey key) => WindowSlots.ContainsKey(key);
+
+    public bool CanReveal(ConversationShellWindowKey key, ConversationShellState requested) =>
+        FocusGeneration == requested.FocusGeneration &&
+        (!requested.IsCatalogVisible || IsCatalogVisible) &&
+        (!requested.IsOpen(key) || IsOpen(key));
 }
 
 public interface IConversationShellLauncher

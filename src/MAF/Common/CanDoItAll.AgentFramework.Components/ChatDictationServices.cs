@@ -79,8 +79,11 @@ public sealed class ChatDictationServices(IJSRuntime js, IAgentVoiceService? voi
             chatProviderId: chatProviderId, draftOnly: draftOnly);
     }
 
-    public Task<AgentVoiceTranscriptionResult> StopAsync(BrowserVoiceCapture capture, string owner, Func<CancellationToken, ValueTask> verify,
-        HistoryCaller? caller, CancellationToken token) => capture.StopAsync(js, owner, voice!, verify, token, caller);
+    public async Task<(string Text, bool AutoSendRecording)> StopAsync(BrowserVoiceCapture capture, string owner,
+        Func<CancellationToken, ValueTask> verify, HistoryCaller? caller, CancellationToken token) {
+        var result = await capture.StopAsync(js, owner, voice!, verify, token, caller);
+        return (result.Text, result.AutoSendRecording);
+    }
 
     public ValueTask ReleaseAsync(string owner) => BrowserVoiceCapture.DisposeOwnerAsync(js, owner);
 }

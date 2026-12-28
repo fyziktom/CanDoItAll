@@ -129,6 +129,34 @@ public sealed class PromptGalleryPickerDialogTests
     }
 
     [Fact]
+    public async Task Nested_editor_guards_even_a_matching_query_and_closes_on_one_confirmed_navigation() {
+        var gallery = new ScriptedPromptGalleryService();
+        using var context = CreateContext(gallery);
+        var navigation = context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/agents/workflows");
+        var dialogs = context.Services.GetRequiredService<DialogService>();
+        var host = context.Render<DialogHost>();
+        var picker = dialogs.OpenAsync<PromptGalleryPickerDialog>("Choose a prompt");
+        host.WaitForElement("[data-testid='prompt-gallery-edit']").Click();
+        host.WaitForElement("[data-testid='prompt-gallery-editor-title']").Input("Local changes");
+        var editor = host.FindComponent<PromptGalleryItemEditorHost>().Instance;
+
+        await host.InvokeAsync(() => navigation.NavigateTo($"/agents/workflows?promptId={editor.CurrentTarget:D}"));
+        host.WaitForElement("[data-testid='prompt-dirty-continue']").Click();
+
+        host.WaitForAssertion(() => Assert.Empty(host.FindAll("[data-testid='prompt-dirty-close-dialog']")));
+        Assert.EndsWith("/agents/workflows", navigation.Uri, StringComparison.Ordinal);
+        Assert.Equal("Local changes", editor.Surface!.CurrentForm!.Title);
+        Assert.Equal(2, dialogs.Dialogs.Count);
+
+        await host.InvokeAsync(() => navigation.NavigateTo("/agents"));
+        host.WaitForElement("[data-testid='prompt-dirty-discard']").Click();
+        await picker.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Empty(dialogs.Dialogs);
+        Assert.EndsWith("/agents", navigation.Uri, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Nested_editor_commit_refreshes_the_picker_list_and_leaves_unrelated_dialogs_open()
     {
         var gallery = new ScriptedPromptGalleryService();

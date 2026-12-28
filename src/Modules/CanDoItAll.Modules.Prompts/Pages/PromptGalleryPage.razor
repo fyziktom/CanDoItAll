@@ -137,7 +137,13 @@
         if (url.State.Section == section && section != PromptLibrarySection.All) {
             return;
         }
-        url.Navigate(url.State.Select(section), UrlHistoryMode.Push);
+        var next = url.State.Select(section);
+        if (editorOpen || url.State.Tab == PromptLibrarySection.TestCases) {
+            // Keep the editor mounted until its navigation guard accepts the new location.
+            Navigation.NavigateTo(url.Href(next));
+            return;
+        }
+        url.Navigate(next, UrlHistoryMode.Push);
     }
 
     private bool historyOpen;
@@ -205,8 +211,7 @@
             historyOpen = false;
         }
         if (!CanEdit) {
-            editorOpen = false;
-            selectedItemId = null;
+            ResetEditor();
             return Task.CompletedTask;
         }
         if (!change.IsChanged || !change.IsInitial && change.Previous.PromptId == change.Current.PromptId)
@@ -233,9 +238,16 @@
             return;
         }
 
-        editorOpen = false;
-        selectedItemId = null;
+        ResetEditor();
         await RefreshAfterEditorAsync();
+    }
+
+    private void ResetEditor() {
+        editorOpen = false;
+        creatingNew = false;
+        historyOpen = false;
+        selectedItemId = null;
+        editorHost = null;
     }
 
     private void HandleSearchCommitted(PromptGallerySearchCommit commit)
@@ -429,9 +441,7 @@
         if (editorHost is not null && !await editorHost.RequestCloseAsync()) {
             return;
         }
-        editorOpen = false;
-        creatingNew = false;
-        selectedItemId = null;
+        ResetEditor();
         if (url.State.PromptId is not null)
         {
             await url.CloseOverlayAsync(url.State with { PromptId = null });

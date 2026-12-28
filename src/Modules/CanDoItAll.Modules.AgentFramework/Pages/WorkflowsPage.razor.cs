@@ -1650,6 +1650,7 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
 
         var owner = CaptureOwner();
+        var previewTab = tabGeneration;
         var operation = ++effectSequence;
         activeTestOperation = operation;
         isRunningTest = true;
@@ -1693,9 +1694,15 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
             }
 
             analyticsRefreshVersion++;
+            if (previewTab != tabGeneration) {
+                if (activeWorkflowTabIndex != HistoryTabIndex) {
+                    historyLoaded = false;
+                }
+                return;
+            }
             await LoadRunsPageAsync(definition.Id, pageIndex: 0, preferredRunId: result.Run?.RunId,
                 expectedDefinitionGeneration: selectedDefinitionGeneration);
-            if (Owns(owner) && activeTestOperation == operation && result.Run is { } completed) {
+            if (Owns(owner) && previewTab == tabGeneration && activeTestOperation == operation && result.Run is { } completed) {
                 await OpenRunDetailsAsync(selectedRun ?? completed);
             }
         } catch (Exception exception) {
@@ -2046,11 +2053,15 @@ public partial class WorkflowsPage : IDisposable, IAsyncDisposable {
         }
 
         analyticsRefreshVersion++;
+        if (activeWorkflowTabIndex != EditorTabIndex) {
+            return;
+        }
+        var previewTab = tabGeneration;
         if (owner.DefinitionId.HasValue) {
             await LoadRunsPageAsync(run.WorkflowId, pageIndex: 0, preferredRunId: run.RunId);
         }
 
-        if (Owns(owner)) {
+        if (Owns(owner) && previewTab == tabGeneration) {
             await OpenRunDetailsAsync(selectedRun ?? run);
         }
     }

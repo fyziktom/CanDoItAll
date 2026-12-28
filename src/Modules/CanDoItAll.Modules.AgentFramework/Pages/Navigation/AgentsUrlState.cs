@@ -42,6 +42,17 @@ public sealed class AgentsUrlCodec : IUrlStateCodec<AgentsUrlState> {
 
     public static AgentsUrlCodec Instance { get; } = new();
 
+    public static bool RetainsConversation(string currentLocation, string location, Guid? conversationId) {
+        var current = new Uri(currentLocation);
+        if (!Uri.TryCreate(current, location, out var destination) ||
+            destination.GetLeftPart(UriPartial.Path) != current.GetLeftPart(UriPartial.Path)) {
+            return false;
+        }
+        var next = Instance.Read(UrlQuery.Parse(destination.Query));
+        return next.Tab == AgentWorkspaceSection.SimpleChats && (next.SimpleChat.View == SimpleChatWorkspaceView.Definitions ||
+            next.SimpleChat.ConversationId == conversationId);
+    }
+
     public static UrlTokenMap<AgentWorkspaceSection> Tabs { get; } = new(
         (AgentWorkspaceSection.Overview, AgentWorkspaceTabs.Overview),
         (AgentWorkspaceSection.Agents, AgentWorkspaceTabs.Agents),

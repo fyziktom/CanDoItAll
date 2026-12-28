@@ -1,10 +1,12 @@
 @namespace CanDoItAll.Workbench.Planning.UI
+@using CanDoItAll.Editing.UI
 @using Microsoft.AspNetCore.Components.Routing
 @implements IDisposable
+@inject NavigationManager Navigation
 
 <NavigationLock OnBeforeInternalNavigation="BeforeNavigationAsync" ConfirmExternalNavigation="@(ReadCurrent().NeedsDecision)" />
-<Dialog IsOpen="@(decision is not null)" Title="Leave this task editor?" Size="ModalSize.Compact" CloseOnBackdrop="false"
-        OnClose="@(() => Complete(false))" TestId="planning-task-dirty-close">
+<Dialog IsOpen="decision.IsPending" Title="Leave this task editor?" Size="ModalSize.Compact" CloseOnBackdrop="false"
+        OnClose="@(() => decision.Complete(false))" TestId="planning-task-dirty-close">
     <ChildContent>
         <TextBlock Value="Continue editing or discard this local draft. Unsaved task input will be lost." />
         @if (submittedOperation) {
@@ -13,47 +15,54 @@
     </ChildContent>
     <Footer>
         <Cluster Wrap="FlexWrap.Wrap">
-            <Button Text="Continue editing" Click="@(() => Complete(false))" data-testid="planning-task-dirty-continue" />
-            <Button Text="Discard local draft and leave" Tone="ButtonTone.Danger" Click="@(() => Complete(true))" data-testid="planning-task-dirty-discard" />
+            <Button Text="Continue editing" Click="@(() => decision.Complete(false))" data-testid="planning-task-dirty-continue" />
+            <Button Text="Discard local draft and leave" Tone="ButtonTone.Danger" Click="@(() => decision.Complete(true))" data-testid="planning-task-dirty-discard" />
         </Cluster>
     </Footer>
 </Dialog>
 
 @code {
     [Parameter, EditorRequired] public Func<PlanningTaskCloseRequest> ReadCurrent { get; set; } = default!;
-    private TaskCompletionSource<bool>? decision;
+    private readonly DraftLeaveDecision decision = new();
+    private (string Target, PlanningTaskCloseRequest Input)? approvedNavigation;
     private bool submittedOperation;
     private bool disposed;
 
-    public async Task<bool> RequestLeaveAsync() {
-        if (disposed || decision is not null) {
+    public Task<bool> RequestLeaveAsync() => RequestLeaveAsync(null);
+
+    private async Task<bool> RequestLeaveAsync(LocationChangingContext? navigation) {
+        var approved = approvedNavigation;
+        approvedNavigation = null;
+        if (disposed || decision.IsPending) {
             return false;
         }
         var captured = ReadCurrent();
+        // DialogService requests closure again after the approved location has actually arrived.
+        if (navigation is null && approved is { } arrival && arrival.Target == Navigation.Uri && arrival.Input == captured) {
+            return true;
+        }
         if (!captured.NeedsDecision) {
             return true;
         }
         submittedOperation = captured.IsSaving || captured.Outcome is { Status: PlanningTaskSaveStatus.Unknown or PlanningTaskSaveStatus.Partial };
-        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        decision = pending;
-        await InvokeAsync(StateHasChanged);
-        return await pending.Task && !disposed && ReadCurrent() == captured;
-    }
-
-    private void Complete(bool leave) {
-        var pending = decision;
-        decision = null;
-        pending?.TrySetResult(leave);
+        if (!await decision.RequestAsync(() => InvokeAsync(StateHasChanged), navigation?.CancellationToken ?? default) ||
+            disposed || ReadCurrent() != captured) {
+            return false;
+        }
+        if (navigation is not null) {
+            approvedNavigation = (navigation.TargetLocation, captured);
+        }
+        return true;
     }
 
     private async Task BeforeNavigationAsync(LocationChangingContext context) {
-        if (!await RequestLeaveAsync() || context.CancellationToken.IsCancellationRequested) {
+        if (!await RequestLeaveAsync(context) || context.CancellationToken.IsCancellationRequested) {
             context.PreventNavigation();
         }
     }
 
     public void Dispose() {
         disposed = true;
-        Complete(false);
+        decision.Complete(false);
     }
 }

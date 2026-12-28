@@ -12,6 +12,30 @@ namespace CanDoItAll.Tests.Components.ProjectsUi;
 
 public sealed class ProjectEditorSurfaceTests {
     [Fact]
+    public async Task A_navigation_denied_by_another_guard_clears_the_prompt_without_approving_a_future_close() {
+        using var context = Context();
+        var navigation = context.Services.GetRequiredService<NavigationManager>();
+        var draft = NewDraft();
+        var cut = Render(context, draft);
+        cut.Render(parameters => parameters.Add(component => component.ObserveNavigation, true)
+            .Add(component => component.IsSameEditorRoute, _ => false));
+        var deny = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var blocker = navigation.RegisterLocationChangingHandler(async change => {
+            await deny.Task;
+            change.PreventNavigation();
+        });
+
+        await cut.InvokeAsync(() => navigation.NavigateTo("/agents"));
+        cut.WaitForElement("[data-testid='project-dirty-close']");
+        deny.SetResult();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-testid='project-dirty-close']")));
+        var closing = cut.InvokeAsync(() => cut.Instance.RequestLeaveAsync());
+        await cut.WaitForElement("[data-testid='project-dirty-continue']").ClickAsync(new());
+        Assert.False(await closing);
+        Assert.Same(draft, cut.Instance.Draft);
+    }
+
+    [Fact]
     public async Task A_late_comparison_result_invalidates_an_older_leave_decision_without_changing_the_native_form() {
         using var context = Context();
         var original = ProjectDefinitionReviewTests.Original();

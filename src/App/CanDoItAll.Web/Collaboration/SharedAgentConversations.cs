@@ -250,7 +250,7 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
     }
 
     private async Task RevealAsync(Window window, CancellationToken token) {
-        var focus = shell.Snapshot().FocusGeneration;
+        var requested = shell.Snapshot();
         var session = window.SessionId;
         var agentId = active.Snapshot().Single(item => item.HandleId == window.Handle).Agent.AgentId;
         try {
@@ -268,8 +268,8 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
             }
             return;
         }
-        if (!token.IsCancellationRequested && shell.Snapshot().FocusGeneration == focus &&
-            windows.ContainsKey(window.Id) && window.SessionId == session) {
+        if (!token.IsCancellationRequested && shell.Snapshot().CanReveal(window.Descriptor.Key, requested) &&
+            windows.ContainsKey(window.Id) && window.Closing is null && window.SessionId == session) {
             active.Show(window.Handle);
             shell.FocusWindow(SourceId, window.Id);
         }
@@ -301,8 +301,6 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
                 shell.ClearFocusedWindow(SourceId, windowId);
             } else if (decision == FloatingAgentChatCloseDecision.Stop && presented.CanStop && Snapshot() == presented) {
                 CloseWindow(windowId);
-            } else if (presented.IsVisible && shell.Snapshot().IsOpen(window.Descriptor.Key)) {
-                shell.FocusWindow(SourceId, windowId);
             }
         } catch (OperationCanceledException) when (owner.IsCancellationRequested) {
         } finally {

@@ -92,6 +92,60 @@ public sealed class ConversationShellHostTests
     }
 
     [Fact]
+    public async Task Cancelling_hide_from_a_minimized_chat_keeps_the_editor_hidden_and_the_other_window_focused() {
+        var agent = RecordingContributor.Create("agents", ConversationParticipantKind.Agent, "agent:a", "Agent A",
+            "agent-action", windowId: "agent-window", keepContentMounted: true);
+        var chat = RecordingContributor.Create("simple-chats", ConversationParticipantKind.Chat, "chat:b", "Chat B",
+            "chat-action", windowId: "chat-window");
+        await using var context = CreateContext(agent, chat);
+        var coordinator = context.Services.GetRequiredService<IConversationShellCoordinator>();
+        var cut = context.Render<ConversationShellHost>();
+        await cut.InvokeAsync(() => coordinator.FocusWindow(agent.SourceId, "agent-window"));
+        var window = cut.FindComponent<ConversationFloatingWindow>().Instance;
+        await cut.InvokeAsync(() => window.StateChanged.InvokeAsync(new() {
+            IsVisible = true, IsMinimized = true, Left = 30, Width = 720
+        }));
+        await cut.InvokeAsync(() => coordinator.FocusWindow(chat.SourceId, "chat-window"));
+        var focused = coordinator.Snapshot();
+
+        await cut.Find("[data-testid='agents-focused-window'] [aria-label='Hide window']").ClickAsync();
+
+        Assert.Equal("agent-window", Assert.Single(agent.CloseRequests));
+        Assert.True(window.State.IsMinimized);
+        Assert.Equal(30, window.State.Left);
+        Assert.Equal(720, window.State.Width);
+        Assert.Equal(focused, coordinator.Snapshot());
+    }
+
+    [Fact]
+    public async Task Initial_focus_waits_for_a_window_but_recovering_a_retired_handle_does_not_reopen_it() {
+        var agent = RecordingContributor.Create("agents", ConversationParticipantKind.Agent, "agent:a", "Agent A",
+            "agent-action", windowId: "agent-window", keepContentMounted: true);
+        agent.IncludeWindows = false;
+        await using var context = CreateContext(agent);
+        var coordinator = context.Services.GetRequiredService<IConversationShellCoordinator>();
+        var key = new ConversationShellWindowKey(agent.SourceId, "agent-window");
+        coordinator.FocusWindow(key.SourceId, key.WindowId);
+        var cut = context.Render<ConversationShellHost>();
+        await cut.InvokeAsync(agent.PublishChanged);
+        Assert.True(coordinator.Snapshot().IsOpen(key));
+
+        agent.IncludeWindows = true;
+        await cut.InvokeAsync(agent.PublishChanged);
+        Assert.True(cut.FindComponent<ConversationFloatingWindow>().Instance.State.IsVisible);
+        agent.IncludeWindows = false;
+        await cut.InvokeAsync(agent.PublishChanged);
+        Assert.False(coordinator.Snapshot().IsOpen(key));
+        Assert.Null(coordinator.Snapshot().FocusedWindow);
+
+        agent.IncludeWindows = true;
+        await cut.InvokeAsync(agent.PublishChanged);
+        Assert.False(cut.FindComponent<ConversationFloatingWindow>().Instance.State.IsVisible);
+        await cut.InvokeAsync(() => coordinator.FocusWindow(key.SourceId, key.WindowId));
+        Assert.True(cut.FindComponent<ConversationFloatingWindow>().Instance.State.IsVisible);
+    }
+
+    [Fact]
     public void Retained_window_keeps_the_same_content_when_hidden_or_another_source_gets_focus() {
         var chat = RecordingContributor.Create("simple-chats", ConversationParticipantKind.Chat, "chat:beta", "Chat Beta",
             "chat-action", windowId: "chat-window", keepContentMounted: true);
@@ -335,6 +389,8 @@ public sealed class ConversationShellHostTests
 
         public List<ParticipantActionRequest> ParticipantRequests { get; } = [];
 
+        public List<string> CloseRequests { get; } = [];
+
         private EventHandler? changed;
         public int Subscribers { get; private set; }
         public int InitializeCalls { get; private set; }
@@ -409,9 +465,10 @@ public sealed class ConversationShellHostTests
         }
 
         public Func<CancellationToken, Task>? Refresh { get; set; }
+        public bool IncludeWindows { get; set; } = true;
 
         public ConversationShellContributorSnapshot Snapshot()
-            => snapshot with { Refresh = Refresh };
+            => snapshot with { Refresh = Refresh, Windows = IncludeWindows ? snapshot.Windows : [] };
 
         public Task HandleParticipantActionAsync(
             ParticipantActionRequest request,
@@ -428,8 +485,10 @@ public sealed class ConversationShellHostTests
 
         public Task HandleWindowCloseAsync(
             string windowId,
-            CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+            CancellationToken cancellationToken = default) {
+            CloseRequests.Add(windowId);
+            return Task.CompletedTask;
+        }
 
         public void PublishChanged()
             => changed?.Invoke(this, EventArgs.Empty);

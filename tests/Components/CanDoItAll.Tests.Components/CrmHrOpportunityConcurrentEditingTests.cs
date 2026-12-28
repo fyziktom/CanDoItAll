@@ -10,12 +10,41 @@ using CanDoItAll.Modules.CrmHr.Pages;
 using CanDoItAll.SharedKernel;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace CanDoItAll.Tests.Components.CrmHr;
 
 public sealed class CrmHrOpportunityConcurrentEditingTests {
+    [Fact]
+    public async Task Leaving_the_account_asks_once_for_a_nested_draft_and_discard_releases_external_navigation() {
+        await using var harness = await ComponentTestHarness.CreateAsync();
+        var (original, _) = await SeedAsync(harness);
+        var cut = Open(harness, original);
+        var view = (ICrmHrCrmWorkspaceView)cut.Instance;
+        var navigation = harness.Context.Services.GetRequiredService<NavigationManager>();
+        WaitReady(cut);
+        await cut.InvokeAsync(view.OpenOpportunityEditDialog);
+        await cut.Find("[data-testid='crmhr-opportunity-title']").InputAsync(new ChangeEventArgs { Value = "Unsaved pursuit" });
+        var current = navigation.Uri;
+        await cut.InvokeAsync(() => navigation.NavigateTo("/projects"));
+
+        cut.WaitForElement("[data-testid='crmhr-account-dirty-close']");
+        Assert.Empty(cut.FindAll("[data-testid='crmhr-opportunity-dirty-close']"));
+        await cut.Find("[data-testid='crmhr-account-dirty-continue']").ClickAsync(new());
+        Assert.Equal(current, navigation.Uri);
+        Assert.Equal("Unsaved pursuit", view.OpportunityEditor.Title);
+
+        var close = cut.InvokeAsync(view.CloseOpportunityEditDialogAsync);
+        await cut.WaitForElement("[data-testid='crmhr-opportunity-dirty-discard']").ClickAsync(new());
+        await close;
+        cut.WaitForAssertion(() => Assert.DoesNotContain(cut.FindComponents<NavigationLock>(), guard => guard.Instance.ConfirmExternalNavigation));
+        await cut.InvokeAsync(view.OpenOpportunityEditDialog);
+        await cut.InvokeAsync(() => navigation.NavigateTo("/projects"));
+        cut.WaitForAssertion(() => Assert.Equal(navigation.ToAbsoluteUri("/projects").AbsoluteUri, navigation.Uri));
+    }
+
     [Fact]
     public async Task Native_unblurred_draft_keeps_its_model_and_context_through_a_peer_change_and_explicit_merge() {
         await using var harness = await ComponentTestHarness.CreateAsync();

@@ -1,23 +1,23 @@
 @implements IDisposable
+@using CanDoItAll.Editing.UI
 @using Microsoft.AspNetCore.Components.Routing
 @inject NotificationService Notifications
 
 @if (ObserveNavigation) {
     <NavigationLock OnBeforeInternalNavigation="BeforeNavigationAsync" ConfirmExternalNavigation="@(HasInput || IsBusy() || Unknown)" />
 }
-<Dialog IsOpen="@(decision is not null)" Title="Keep your unsaved draft?" Size="ModalSize.Compact" CloseOnBackdrop="false" OnClose="@(() => Complete(false))" TestId="@($"{TestIdPrefix}-dirty-close")">
+<Dialog IsOpen="decision.IsPending" Title="Keep your unsaved draft?" Size="ModalSize.Compact" CloseOnBackdrop="false" OnClose="@(() => decision.Complete(false))" TestId="@($"{TestIdPrefix}-dirty-close")">
     <ChildContent><TextBlock Value="Continue editing or discard the local changes and leave this record." /></ChildContent>
     <Footer>
         <Cluster Gap="LayoutGap.Small">
-            <Button Text="Continue editing" Click="@(() => Complete(false))" data-testid="@($"{TestIdPrefix}-dirty-continue")" />
-            <Button Text="Discard draft and leave" Tone="ButtonTone.Danger" Click="@(() => Complete(true))" data-testid="@($"{TestIdPrefix}-dirty-discard")" />
+            <Button Text="Continue editing" Click="@(() => decision.Complete(false))" data-testid="@($"{TestIdPrefix}-dirty-continue")" />
+            <Button Text="Discard draft and leave" Tone="ButtonTone.Danger" Click="@(() => decision.Complete(true))" data-testid="@($"{TestIdPrefix}-dirty-discard")" />
         </Cluster>
     </Footer>
 </Dialog>
 
 @code {
-    private TaskCompletionSource<bool>? decision;
-    private long? approvedRevision;
+    private readonly DraftLeaveDecision decision = new();
     private long configuredOpening;
     private bool disposed;
     [Parameter, EditorRequired] public Func<bool> HasLocalChanges { get; set; } = default!;
@@ -33,46 +33,37 @@
     protected override void OnParametersSet() {
         if (configuredOpening != Opening) {
             configuredOpening = Opening;
-            approvedRevision = null;
-            Complete(false);
+            decision.Complete(false);
         }
     }
 
-    public async Task<bool> RequestLeaveAsync() {
-        if (disposed) {
+    public Task<bool> RequestLeaveAsync() => RequestLeaveAsync(CancellationToken.None);
+
+    private async Task<bool> RequestLeaveAsync(CancellationToken cancellationToken) {
+        if (disposed || cancellationToken.IsCancellationRequested || decision.IsPending) {
             return false;
         }
         if (IsBusy() || Unknown) {
             Notifications.Warning("Draft retained", "Wait for the operation to finish. An unknown save outcome requires observation before leaving.");
             return false;
         }
-        if (!HasLocalChanges() || approvedRevision == InputRevision) {
+        if (!HasLocalChanges()) {
             return true;
         }
         var revision = InputRevision;
-        decision ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
-        StateHasChanged();
-        if (!await decision.Task || revision != InputRevision) {
-            return false;
-        }
-        approvedRevision = revision;
-        return true;
-    }
-
-    private void Complete(bool discard) {
-        var current = decision;
-        decision = null;
-        current?.TrySetResult(discard);
+        var opening = Opening;
+        return await decision.RequestAsync(() => InvokeAsync(StateHasChanged), cancellationToken) &&
+            !disposed && opening == Opening && revision == InputRevision && !IsBusy() && !Unknown;
     }
 
     private async Task BeforeNavigationAsync(LocationChangingContext context) {
-        if (!IsSameEditorRoute(context.TargetLocation) && !await RequestLeaveAsync()) {
+        if (!IsSameEditorRoute(context.TargetLocation) && !await RequestLeaveAsync(context.CancellationToken)) {
             context.PreventNavigation();
         }
     }
 
     public void Dispose() {
         disposed = true;
-        Complete(false);
+        decision.Complete(false);
     }
 }

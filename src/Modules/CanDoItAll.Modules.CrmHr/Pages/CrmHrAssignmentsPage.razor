@@ -1024,8 +1024,7 @@
         var absolute = Navigation.ToAbsoluteUri(target);
         var current = Navigation.ToAbsoluteUri(Navigation.Uri);
         return absolute.AbsolutePath == current.AbsolutePath &&
-            Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(absolute.Query).GetValueOrDefault(AssignmentsUrlCodec.ProjectKey).ToString() ==
-            Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(current.Query).GetValueOrDefault(AssignmentsUrlCodec.ProjectKey).ToString();
+            AssignmentsUrlCodec.Instance.Read(absolute.AbsoluteUri).ProjectId == url.State.ProjectId;
     }
 
     private Task<bool> RequestDiscardAsync(AssignmentEditorKind kind) => kind switch {

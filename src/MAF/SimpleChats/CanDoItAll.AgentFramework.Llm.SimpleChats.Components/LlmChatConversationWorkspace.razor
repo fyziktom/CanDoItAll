@@ -70,7 +70,7 @@
     private bool unconfirmedCreate;
     private string createNotice = "";
     private ConversationWorkspaceIntent? pendingTransition;
-    private string? pendingNavigation;
+    private (string Location, string? State)? pendingNavigation;
     private int composerKey;
     private bool startDialogOpen;
     private bool renameDialogOpen;
@@ -296,8 +296,8 @@
             CloseOwnedDialogs();
             if (next is not null) {
                 await HandleAuthorizedIntentAsync(next, draftPrompt, draftRevision);
-            } else if (location is not null) {
-                Navigation.NavigateTo(location);
+            } else if (location is { } request) {
+                Navigation.NavigateTo(request.Location, new NavigationOptions { HistoryEntryState = request.State });
             }
             return;
         }
@@ -595,7 +595,7 @@
                 return;
             }
             context.PreventNavigation();
-            pendingNavigation = context.TargetLocation;
+            pendingNavigation = (context.TargetLocation, context.HistoryEntryState);
             await NavigationBlocked.InvokeAsync();
             await InvokeAsync(StateHasChanged);
         }

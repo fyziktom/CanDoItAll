@@ -197,6 +197,41 @@ public sealed class WorkflowsPageTests
         cut.WaitForAssertion(() => Assert.Equal(manual, cut.Find("[data-testid='workflows-test-input']").GetAttribute("value")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_late_preview_completion_does_not_open_run_details_over_another_workspace_tab(bool fromCanvas) {
+        await using var environment = CanDoItAllTestEnvironment.Create("workflow-preview-navigation");
+        var pending = new TaskCompletionSource<WorkflowTestRunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runner = new CapturingWorkflowTestRunner { Pending = pending.Task };
+        await using var harness = await CreateInMemoryWorkflowHarnessAsync(environment, services => services.AddSingleton<IWorkflowTestRunner>(runner));
+        var definition = await CreateCanvasLoadDefinitionAsync(harness.Context.Services.GetRequiredService<IWorkflowCatalogService>());
+        var navigation = harness.Context.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/agents/workflows/{definition.Id.Value:D}");
+        var cut = harness.Context.Render<WorkflowsPage>();
+        cut.WaitForElement("[data-testid='workflow-canvas-editor']");
+        if (!fromCanvas) {
+            await cut.Find("[data-testid='workflows-tab-history']").ClickAsync();
+        }
+        var launch = fromCanvas ? "workflow-canvas-run-preview" : "workflows-run-test";
+        var tab = fromCanvas ? "workflows-tab-history" : "workflows-tab-editor";
+        var preview = cut.WaitForElement($"[data-testid='{launch}']:not([disabled])").ClickAsync();
+        await runner.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await cut.Find($"[data-testid='{tab}']").ClickAsync();
+        var location = navigation.Uri;
+
+        var run = CreateRun(definition, "late-preview", DateTimeOffset.UtcNow);
+        pending.SetResult(new(true, WorkflowValidationResult.Success, run, Events: [], Artifacts: [], PendingExternalRequests: [], ErrorMessage: string.Empty));
+        await preview;
+
+        Assert.Equal(run.RunId, fromCanvas
+            ? cut.FindComponent<WorkflowCanvasEditor>().Instance.PreviewOwner.Accepted?.RunId
+            : cut.Instance.AcceptedPreviewRun?.RunId);
+        Assert.Equal("true", cut.Find($"[data-testid='{tab}']").GetAttribute("aria-selected"));
+        Assert.Equal(location, navigation.Uri);
+        Assert.Empty(cut.FindAll("[data-testid='workflows-run-detail-dialog']"));
+    }
+
     [Fact]
     public async Task Refreshing_a_record_workspace_retains_a_stale_draft_and_rejects_its_save() {
         await using var environment = CanDoItAllTestEnvironment.Create("workflow-record-live");
@@ -3909,6 +3944,8 @@ public sealed class WorkflowsPageTests
 
     private sealed class CapturingWorkflowTestRunner : IWorkflowTestRunner
     {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<WorkflowTestRunResult>? Pending { get; init; }
         public Exception? Failure { get; init; }
         public string? PublicFailure { get; init; }
         public WorkflowTestRunRequest? LastRequest { get; private set; }
@@ -3918,6 +3955,10 @@ public sealed class WorkflowsPageTests
             CancellationToken cancellationToken = default)
         {
             LastRequest = request;
+            Started.TrySetResult();
+            if (Pending is not null) {
+                return Pending;
+            }
             if (Failure is not null) {
                 return Task.FromException<WorkflowTestRunResult>(Failure);
             }

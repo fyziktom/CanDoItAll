@@ -16,6 +16,25 @@ namespace CanDoItAll.Tests.Components.CrmHr;
 public sealed class CrmHrOpportunityConversionHostTests
 {
     [Fact]
+    public async Task Returning_to_the_same_account_protects_the_conversion_draft() {
+        await using var harness = await ComponentTestHarness.CreateAsync();
+        var seed = await SeedConvertedOpportunityAsync(harness, "Keep the conversion");
+        var cut = RenderOpportunity(harness, seed);
+        var view = (ICrmHrCrmWorkspaceView)cut.Instance;
+        var navigation = harness.Context.Services.GetRequiredService<NavigationManager>();
+        await cut.InvokeAsync(view.OpenConversionDialogAsync);
+        await cut.Find("[data-testid='crmhr-opportunity-conversion-link-existing']").ChangeAsync(new ChangeEventArgs { Value = false });
+        var current = navigation.Uri;
+
+        await cut.InvokeAsync(() => navigation.NavigateTo($"/crm-hr/crm?accountId={seed.AccountId:D}"));
+
+        await cut.WaitForElement("[data-testid='crmhr-conversion-dirty-continue']").ClickAsync(new());
+        Assert.Equal(current, navigation.Uri);
+        Assert.True(view.IsOpportunityConversionDialogOpen);
+        Assert.False(view.OpportunityConversionEditor.LinkExistingProject);
+    }
+
+    [Fact]
     public async Task A_native_conversion_keeps_unblurred_later_input_and_its_form_until_explicit_discard() {
         var gate = new ConversionResponseGate();
         await using var harness = await ComponentTestHarness.CreateAsync(services => {

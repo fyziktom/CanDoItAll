@@ -1,9 +1,14 @@
 using System.Reflection;
+using CanDoItAll.AgentFramework.Components;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.Components.BaseLib;
+using CanDoItAll.Conversations.Components.Presentation;
+using CanDoItAll.Conversations.Shell;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.AgentFramework;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
@@ -154,6 +159,74 @@ public sealed class AgentChatRecoveryServiceTests {
         Assert.Equal(0, fixture.Catalog.DismissCalls);
     }
 
+    public enum LaterAction { Navigate, FocusOther, HideChat, HideCatalog }
+
+    [Theory]
+    [InlineData(LaterAction.Navigate)]
+    [InlineData(LaterAction.FocusOther)]
+    [InlineData(LaterAction.HideChat)]
+    [InlineData(LaterAction.HideCatalog)]
+    public async Task Reopening_after_a_delayed_owner_check_respects_the_newer_action(LaterAction action) {
+        await using var fixture = new Fixture();
+        var run = fixture.AddExecution();
+        await fixture.Service.InitializeAsync();
+        var handle = run.ConversationHandleId!.Value;
+        var key = new ConversationShellWindowKey(AgentConversationShellContributor.SourceIdentifier,
+            AgentConversationShellContributor.BuildWindowId(handle));
+        var shell = new ConversationShellCoordinator();
+        shell.ShowCatalog(lifecycle: ConversationCatalogLifecycle.Active);
+        var navigation = new RecoveryNavigation();
+        using var dialogs = new DialogService(navigation);
+        var workspace = (IAgentFrameworkWorkspaceService)fixture.Workspace;
+        var referenceData = DispatchProxy.Create<IAgentReferenceDataProvider, WorkspaceProxy>();
+        using var preparation = new AgentChatPreparationPool(referenceData, TimeProvider.System);
+        await using var coordinator = new FloatingAgentChatCoordinator(workspace, fixture.Chats, preparation,
+            DispatchProxy.Create<IFloatingAgentChatSettingsService, WorkspaceProxy>(), TimeProvider.System,
+            NullLogger<FloatingAgentChatCoordinator>.Instance);
+        await using var source = new AgentConversationShellContributor(coordinator, shell,
+            new AgentChatContextRegistry(TimeProvider.System), workspace, referenceData, new AgentReferenceDataInvalidationHub(),
+            dialogs, new NotificationService(), NullLogger<AgentConversationShellContributor>.Instance, fixture.Service, navigation);
+        if (action == LaterAction.HideChat) {
+            coordinator.ShowChat(handle);
+            shell.FocusWindow(key.SourceId, key.WindowId);
+        }
+        var row = Assert.Single(source.Snapshot().Active).Presentation;
+        var open = Assert.Single(row.Actions, item =>
+            AgentActiveChatPresentationMapper.ResolveAction(item.Key) == AgentActiveChatPresentationAction.Open);
+        var request = new ConversationActionRequest(row.Key, open.Key);
+        var owner = new TaskCompletionSource<AgentChatOwnerId>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Owner.Pending = owner.Task;
+        var delayed = source.HandleActiveActionAsync(request);
+        Assert.False(delayed.IsCompleted);
+        switch (action) {
+            case LaterAction.Navigate:
+                navigation.NavigateTo("/settings");
+                break;
+            case LaterAction.FocusOther:
+                shell.FocusWindow("other", "another-window");
+                break;
+            case LaterAction.HideChat:
+                coordinator.KeepActive(handle);
+                shell.ClearFocusedWindow(key.SourceId, key.WindowId);
+                break;
+            case LaterAction.HideCatalog:
+                shell.HideCatalog();
+                break;
+        }
+        var expected = shell.Snapshot();
+        var route = navigation.Uri;
+        owner.SetResult(fixture.Owner.Value);
+        await delayed.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(route, navigation.Uri);
+        Assert.Equal(expected, shell.Snapshot());
+        Assert.False(Assert.Single(fixture.Chats.Snapshot()).IsVisible);
+
+        shell.ShowCatalog(lifecycle: ConversationCatalogLifecycle.Active);
+        await source.HandleActiveActionAsync(request);
+        Assert.Equal(key, shell.Snapshot().FocusedWindow);
+        Assert.Equal(run.ReturnLocation!.ResolveUri(new Uri(navigation.BaseUri)).AbsoluteUri, navigation.Uri);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -224,10 +297,17 @@ public sealed class AgentChatRecoveryServiceTests {
     private sealed class MutableOwner : IAgentChatOwnerProvider {
         public event EventHandler? Changed;
         public AgentChatOwnerId Value { get; set; }
+        public Task<AgentChatOwnerId>? Pending { get; set; }
         public bool Denied { get; set; }
         public void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
         public ValueTask<AgentChatOwnerId> GetOwnerAsync(CancellationToken cancellationToken = default)
-            => Denied ? throw new UnauthorizedAccessException("Owner unavailable.") : ValueTask.FromResult(Value);
+            => Denied ? throw new UnauthorizedAccessException("Owner unavailable.")
+                : Pending is { } task ? new(task) : ValueTask.FromResult(Value);
+    }
+
+    private sealed class RecoveryNavigation : NavigationManager {
+        public RecoveryNavigation() => Initialize("https://chat.test/", "https://chat.test/");
+        protected override void NavigateToCore(string uri, bool forceLoad) => Uri = ToAbsoluteUri(uri).AbsoluteUri;
     }
 
     private sealed class MutableProfile(Guid id) : IDatabaseProfileRuntimeAccessor, IAgentExecutionProfileGenerationSource {
@@ -274,6 +354,10 @@ public sealed class AgentChatRecoveryServiceTests {
         public Task<IReadOnlyList<AgentDefinition>>? Pending { get; set; }
         public int ReadCount { get; private set; }
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) {
+            if (targetMethod is { IsSpecialName: true } &&
+                targetMethod.Name.EndsWith(nameof(IAgentFrameworkWorkspaceService.ExecutionUpdated), StringComparison.Ordinal)) {
+                return null;
+            }
             if (targetMethod?.Name != nameof(IAgentFrameworkWorkspaceService.ListAgentsAsync)) {
                 throw new InvalidOperationException($"Unexpected workspace operation {targetMethod?.Name}.");
             }

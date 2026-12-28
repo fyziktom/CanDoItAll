@@ -41,6 +41,8 @@ public sealed class LlmChatConversationVoiceTests : IDisposable {
         context.Services.AddSingleton<IAgentVoiceService>(microphone);
         context.Services.AddSingleton<IAgentLiveTranscriptionService>(microphone);
         context.Services.AddScoped<ChatDictationServices>();
+        context.Services.AddSimpleChatsComponents();
+        context.Services.AddSingleton<ILlmChatDefinitionEditorAccess>(new LlmChatDefinitionUiTests.StubDefinitionEditorAccess(new StubAuthorization()));
         context.SetRendererInfo(new RendererInfo("Server", true));
         context.JSInterop.Setup<bool>("confirm", _ => true).SetResult(true);
     }
@@ -76,6 +78,25 @@ public sealed class LlmChatConversationVoiceTests : IDisposable {
         await cut.WaitForAssertionAsync(() => Assert.Equal($"{draft} final words".TrimStart(), Draft(cut)));
         Assert.Empty(cut.FindAll(Transcript));
         Assert.Empty(operations.Sends);
+    }
+
+    [Fact]
+    public async Task Switching_to_definitions_releases_the_hidden_microphone_but_keeps_the_draft() {
+        var workspace = context.Render<SimpleChatsWorkspace>(parameters => parameters
+            .Add(item => item.View, SimpleChatWorkspaceView.Conversations)
+            .Add(item => item.ConversationId, first.ConversationId));
+        var chat = workspace.FindComponent<LlmChatConversationWorkspace>();
+        await chat.WaitForElement(Prompt).InputAsync("Unsent");
+        await StartRecordingAsync(chat);
+
+        workspace.Render(parameters => parameters.Add(item => item.View, SimpleChatWorkspaceView.Definitions));
+        await chat.InvokeAsync(() => microphone.Partial!("late words"));
+        AssertReleased(chat);
+
+        workspace.Render(parameters => parameters.Add(item => item.View, SimpleChatWorkspaceView.Conversations));
+        Assert.Same(chat.Instance, workspace.FindComponent<LlmChatConversationWorkspace>().Instance);
+        Assert.Equal("Unsent", Draft(chat));
+        Assert.False(chat.Find(Record).HasAttribute("disabled"));
     }
 
     [Fact]

@@ -225,7 +225,7 @@ public sealed class PromptTestSuiteHostTests {
         return context;
     }
 
-    private sealed class Suites : IPromptTestSuiteService {
+    internal sealed class Suites : IPromptTestSuiteService {
         private PromptTestSuiteSnapshot? snapshot;
         public Task<PromptTestSuitePage>? PendingList { get; init; }
         public List<SavePromptTestSuite> Saves { get; } = [];

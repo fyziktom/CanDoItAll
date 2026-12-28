@@ -31,7 +31,6 @@ public partial class MainLayout
         if (!IsLayoutCurrent) {
             return Task.CompletedTask;
         }
-        activeWorkspaceId = workspaceId;
         var workspace = workspaces.FirstOrDefault(item => item.Id == workspaceId);
         if (workspace is not null)
         {
@@ -41,17 +40,12 @@ public partial class MainLayout
         return Task.CompletedTask;
     }
 
-    private Task HandleSelectTabAsync(string tabId) => RunLayoutWorkAsync(nameof(HandleSelectTabAsync), async () => {
-        var tab = Workbench.Tabs.FirstOrDefault(candidate => string.Equals(candidate.TabId, tabId, StringComparison.Ordinal));
-        if (tab is null || tab.TabId != Workbench.ActiveTabId && !CanLeaveCurrentDefinition())
-        {
-            return;
+    private Task HandleSelectTabAsync(string tabId) => RunLayoutWorkAsync(nameof(HandleSelectTabAsync), () => {
+        var tab = Workbench.Tabs.FirstOrDefault(candidate => candidate.TabId == tabId);
+        if (tab is not null && tab.TabId != Workbench.ActiveTabId && CanLeaveCurrentDefinition()) {
+            NavigateToTab(tab);
         }
-
-        NavigateToTab(tab.Route);
-        if (IsLayoutCurrent) {
-            await Workbench.ActivateAsync(tab.TabId, layoutLifetime.Token);
-        }
+        return Task.CompletedTask;
     });
 
     private Task HandleCloseTabAsync(string tabId)
@@ -60,27 +54,25 @@ public partial class MainLayout
 
     private bool CanLeaveCurrentDefinition() => CurrentDefinitionDraft?.CanLeave?.Invoke() != false;
 
-    private Task CloseTabsAndNavigateAsync(string operation, Func<Task> close, bool leavesActive) => RunLayoutWorkAsync(operation, async () => {
-        if (leavesActive && !CanLeaveCurrentDefinition()) {
+    private Task CloseTabsAndNavigateAsync(string operation, Func<Task> close, bool leavesActive, string? keepId = null) => RunLayoutWorkAsync(operation, async () => {
+        if (!leavesActive || Workbench.GetActiveTab() is not { } active) {
+            await close();
             return;
         }
-        var originalUri = CurrentUri;
-        var originalNavigationGeneration = navigationGeneration;
-        var originalNavigation = NavigationCompletion;
-        var originalActiveTabId = Workbench.ActiveTabId;
-        await close();
-        if (!IsLayoutCurrent || CurrentUri != originalUri || navigationGeneration != originalNavigationGeneration ||
-            Workbench.ActiveTabId == originalActiveTabId) {
+        if (!CanLeaveCurrentDefinition()) {
             return;
         }
-        await originalNavigation;
-        if (!IsLayoutCurrent || CurrentUri != originalUri || navigationGeneration != originalNavigationGeneration) {
+        var arrival = NavigationCompletion;
+        if (!arrival.IsCompleted && Navigation.ToAbsoluteUri(active.Route).AbsolutePath != CurrentUri.AbsolutePath) {
+            await close();
+            await arrival;
             return;
         }
-        var activeTab = Workbench.GetActiveTab();
-        if (activeTab is not null && !string.Equals(CurrentRouteDisplay, activeTab.Route, StringComparison.Ordinal))
-        {
-            NavigateToTab(activeTab.Route);
+        var destination = keepId is null
+            ? Workbench.Tabs.LastOrDefault(tab => tab.TabId != active.TabId)
+            : Workbench.Tabs.FirstOrDefault(tab => tab.TabId == keepId);
+        if (destination is not null || keepId is null && active.Route != "/") {
+            NavigateToTab(destination, close);
         }
     });
 
@@ -93,29 +85,21 @@ public partial class MainLayout
     private Task HandleToggleSleepAsync(string tabId) => RunLayoutWorkAsync(nameof(Workbench.ToggleSleepAsync), () => Workbench.ToggleSleepAsync(tabId, layoutLifetime.Token));
 
     private Task HandleCloseOthersAsync(string tabId) => CloseTabsAndNavigateAsync(nameof(Workbench.CloseOthersAsync),
-        () => Workbench.CloseOthersAsync(tabId, layoutLifetime.Token), tabId != Workbench.ActiveTabId);
+        () => Workbench.CloseOthersAsync(tabId, layoutLifetime.Token), tabId != Workbench.ActiveTabId, tabId);
 
     private Task HandleCloseRightAsync(string tabId) => CloseTabsAndNavigateAsync(nameof(Workbench.CloseRightAsync),
         () => Workbench.CloseRightAsync(tabId, layoutLifetime.Token), Workbench.GetActiveTab() is { IsPinned: false } active &&
-            active.Order > Workbench.Tabs.FirstOrDefault(tab => tab.TabId == tabId)?.Order);
+            active.Order > Workbench.Tabs.FirstOrDefault(tab => tab.TabId == tabId)?.Order, tabId);
 
     private Task HandleCloseBackgroundAsync(string tabId) => CloseTabsAndNavigateAsync(nameof(Workbench.CloseAllBackgroundAsync),
-        () => Workbench.CloseAllBackgroundAsync(tabId, layoutLifetime.Token), tabId != Workbench.ActiveTabId && Workbench.GetActiveTab()?.IsPinned == false);
+        () => Workbench.CloseAllBackgroundAsync(tabId, layoutLifetime.Token), tabId != Workbench.ActiveTabId && Workbench.GetActiveTab()?.IsPinned == false, tabId);
 
-    private Task HandleReopenRecentAsync(string tabId) => RunLayoutWorkAsync(nameof(HandleReopenRecentAsync), async () => {
-        if (!CanLeaveCurrentDefinition()) {
-            return;
+    private Task HandleReopenRecentAsync(string tabId) => RunLayoutWorkAsync(nameof(HandleReopenRecentAsync), () => {
+        var recent = Workbench.RecentTabs.FirstOrDefault(tab => tab.TabId == tabId);
+        if (recent is not null && CanLeaveCurrentDefinition()) {
+            NavigateToTab(recent, () => Workbench.ReopenRecentAsync(tabId, layoutLifetime.Token));
         }
-        var originalUri = CurrentUri;
-        await Workbench.ReopenRecentAsync(tabId, layoutLifetime.Token);
-        if (!IsLayoutCurrent || CurrentUri != originalUri) {
-            return;
-        }
-        var reopened = Workbench.GetActiveTab();
-        if (reopened is not null)
-        {
-            NavigateToTab(reopened.Route);
-        }
+        return Task.CompletedTask;
     });
 
     private Task HandleClearRecentTabsAsync() => RunLayoutWorkAsync(nameof(Workbench.ClearRecentTabsAsync), () => Workbench.ClearRecentTabsAsync(layoutLifetime.Token));
@@ -374,10 +358,25 @@ public partial class MainLayout
         return BuildPageDescriptor(path, route);
     }
 
-    private void NavigateToTab(string route, bool replace = false)
+    private const string ArtifactChangePrefix = WorkbenchNavigation.OpenTabHistoryState + ":";
+    private const string PageChangePrefix = "cda-workbench:page:";
+    private sealed record TabChange(string EntryState, Func<Task> Commit);
+    private TabChange? pendingTabChange;
+
+    private void NavigateToTab(WorkbenchTabState? target, Func<Task>? onArrival = null) {
+        var page = target is null or { TabKind: WorkbenchTabKinds.Page };
+        var state = page ? null : WorkbenchNavigation.OpenTabHistoryState;
+        if (onArrival is not null) {
+            state = $"{(page ? PageChangePrefix : ArtifactChangePrefix)}{Guid.NewGuid():N}";
+            pendingTabChange = new(state, onArrival);
+        }
+        NavigateToTab(target?.Route ?? "/", entryState: state);
+    }
+
+    private void NavigateToTab(string route, bool replace = false, string? entryState = WorkbenchNavigation.OpenTabHistoryState)
         => Navigation.NavigateTo(route, new NavigationOptions {
             ReplaceHistoryEntry = replace,
-            HistoryEntryState = WorkbenchNavigation.OpenTabHistoryState
+            HistoryEntryState = entryState
         });
 
     private static bool TryReadGuid(IDictionary<string, Microsoft.Extensions.Primitives.StringValues> query, string key, out Guid value)
