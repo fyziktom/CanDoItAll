@@ -17,8 +17,9 @@ public sealed class AgentSettingsConcurrentEditingTests {
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]
-    public void Navigation_keeps_a_dirty_draft_and_requires_explicit_discard_without_leaving_during_pending_or_unknown_work(bool busy, bool unknown) {
-        using var context = new BunitContext();
+    public async Task Navigation_keeps_a_dirty_draft_and_requires_explicit_discard_without_leaving_during_pending_or_unknown_work(bool busy, bool unknown) {
+        const string target = "/after-settings";
+        await using var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddCanDoItAllBaseLib();
         context.SetRendererInfo(new("Server", isInteractive: true));
@@ -26,14 +27,20 @@ public sealed class AgentSettingsConcurrentEditingTests {
         var cut = context.Render<DraftNavigationGuard>(parameters => parameters
             .Add(component => component.MustRetain, true).Add(component => component.IsBusy, busy)
             .Add(component => component.OutcomeUnknown, unknown));
-        navigation.NavigateTo("/after-settings");
+        var original = navigation.Uri;
+        var navigated = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        navigation.LocationChanged += (_, args) => navigated.TrySetResult(args.Location);
+        navigation.NavigateTo(target);
         cut.WaitForElement("[data-testid='draft-navigation-guard']");
-        Assert.DoesNotContain("after-settings", navigation.Uri, StringComparison.Ordinal);
+        Assert.Equal(original, navigation.Uri);
+        Assert.False(navigated.Task.IsCompleted);
         var discard = cut.FindAll("button").Single(button => button.TextContent.Trim() == "Discard draft and continue");
         Assert.Equal(busy || unknown, discard.HasAttribute("disabled"));
         if (!busy && !unknown) {
-            discard.Click();
-            cut.WaitForAssertion(() => Assert.EndsWith("/after-settings", navigation.Uri, StringComparison.Ordinal));
+            await discard.ClickAsync(new());
+            var destination = await navigated.Task.WaitAsync(BunitContext.DefaultWaitTimeout);
+            Assert.Equal(navigation.ToAbsoluteUri(target).AbsoluteUri, destination);
+            Assert.Equal(destination, navigation.Uri);
         }
     }
 
