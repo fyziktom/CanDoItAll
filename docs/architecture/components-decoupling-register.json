@@ -6806,7 +6806,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor.cs",
-      "sha256_lf": "d75b96fde7769e50fd3c98834cadb9b50206dc4128fb519d0dbb69392586d7b4",
+      "sha256_lf": "60177d923d8c7c9d2913a918c8900bff93d2c81af8d3960302ad222ada6c8ac2",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -9071,7 +9071,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ContextualAgentWorkspaceWindows.razor",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ContextualAgentWorkspaceWindows.razor",
-      "sha256_lf": "4539b88f6d151ebaa3cbb6a82b22efad234ed72f03abb228e8e4ac6c89c39b18",
+      "sha256_lf": "54939acc9094d64e74200e718c477625a30a42c09df5799c6593f018cb430660",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Components.ContextualAgentWorkspaceWindows",
@@ -9799,7 +9799,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.Dictation.cs",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.Dictation.cs",
-      "sha256_lf": "991dc6f83bb15501ef5377ac9622073a24ff7f11b0f07304457bb6f880e8fa9c",
+      "sha256_lf": "f05994318f6d9333b41a32b0a328c52e9977d133852a2dc44116cc9b1d97fec5",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.LlmChatConversationWorkspace",
@@ -9819,7 +9819,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.razor",
-      "sha256_lf": "8c6bacac7fa1ec9e952a6acd682666a2ba5f8fb27649ec5b596ee97d253b021b",
+      "sha256_lf": "53a07cef3e2102f3c75f47f3df594956185574f39b55a78db61afdcd089c4568",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.LlmChatConversationWorkspace",
@@ -9868,7 +9868,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatDefinitionEditorDialog.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatDefinitionEditorDialog.razor",
-      "sha256_lf": "6771af65fbf8ea95f75d9f95fe2e32df728651e17badc4d5e14dddc546c9a013",
+      "sha256_lf": "a47a61c0899a190c6e725853d89363c75f59288cce1a6f049ba9da8ae50d1d11",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.LlmChatDefinitionEditorDialog",
@@ -9911,7 +9911,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatFloatingConversationContent.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatFloatingConversationContent.razor",
-      "sha256_lf": "dbf4c57e0bb9e608a61499a05ea39d19cb08f4f46d79683f9e66c5855ed667eb",
+      "sha256_lf": "5eb05d453f5dc535e063405ae1b8bbfacf12969142b4768ea1f5df9247dd1f72",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.LlmChatFloatingConversationContent",
@@ -10182,7 +10182,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/DefinitionComparisonSurface.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/DefinitionComparisonSurface.razor",
-      "sha256_lf": "c3ea4a67acc7e031adb76e4825c869d1df8495b26eec9cc31cd932526341c284",
+      "sha256_lf": "14ebeeebf8d04909f379fbf52bec4f363fee1d62d742861bd28b5b5f3e3c26a9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI.DefinitionComparisonSurface",
@@ -10231,7 +10231,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
-      "sha256_lf": "3e1e5c7791cc799a3205778a0556b068839f3ead4875add2393cc104bbd1d9cb",
+      "sha256_lf": "b00692df4f05022cfb35c6d2638c15818ccafd20ada7d5100b610ef692035827",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI.LlmChatConversationSurface",
@@ -10324,7 +10324,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatDefinitionEditorSurface.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatDefinitionEditorSurface.razor",
-      "sha256_lf": "b265f62ab4c963e60ce5a575c6825970cf84b4eaa2ab57211c837f9bcc236445",
+      "sha256_lf": "dde36a212f6912a82ef36e97a667e206db452960cc0a4fca7934d26a44f880c4",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI.LlmChatDefinitionEditorSurface",
@@ -11643,7 +11643,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor.cs",
-      "sha256_lf": "278b886afabb3a9eeb59c4aa16d4ead7be4a09e5b1e9071bab8fb3717608d805",
+      "sha256_lf": "3e81f55bcd4a3e4468e6834443bddf2e69a973004add181854ea6761cfead991",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentChatPanel, CanDoItAll.Modules.AgentFramework.Pages.Components.VoiceOperation",
@@ -11834,7 +11834,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
-      "sha256_lf": "1a342f54f1396c114dc23dac27d9892e5ee885d65083251174970149979b3ca0",
+      "sha256_lf": "e976765c87a8426d588d8cb8926e2e896be02166b0b7b1b76ed7bf972d7602f3",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDetailsDialogResult, CanDoItAll.Modules.AgentFramework.Pages.Components.AgentDetailsDialog, CanDoItAll.Modules.AgentFramework.Pages.Components.AgentWorkspaceRiskRequest",
@@ -14601,7 +14601,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
       "path": "src/Modules/CanDoItAll.Modules.Processes/Components/ProcessWorkspaceShell.razor",
-      "sha256_lf": "d0011ecdf4afc4775647dbfc44fbd80e35be57f5bf890b68df59835f1ff1cba9",
+      "sha256_lf": "edf596c1e2e4a738cbec31183ef2bd3ddc68947fcf3fe19f4f0251079e2a0725",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Processes.ProcessWorkspaceShell",
@@ -27160,7 +27160,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentDefinitionComparisonSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentDefinitionComparisonSurface.razor",
-      "sha256_lf": "6d8ae7ebbeb4d0c1c06fed813de57d36bfc70a1d9cfa15209456470311516c73",
+      "sha256_lf": "62eea5aaa8dd892750dc6cf6a5e12942dac0377e0ac92d3b1442eef4304f5a86",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Editor.UI.AgentDefinitionComparisonSurface",
@@ -27513,7 +27513,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentVoiceRouteFields.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Editor.UI/AgentVoiceRouteFields.razor",
-      "sha256_lf": "38aaef283befe9d97054e97862236c58714f11b056aef82feac2fef76b8a9d7d",
+      "sha256_lf": "08a573400d8b875c9d4e54308e648779a18fa68d5857bbf7a1a7a08a25c7ac9c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Editor.UI.AgentVoiceRouteFields",
@@ -29413,7 +29413,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsSurface.razor",
-      "sha256_lf": "ce2221047df5d2a0d6b15885c8d784ebe19cc9e2d0c4b0945a302766ff696673",
+      "sha256_lf": "c9fb4020a284e7dd1a23ceaf95caa2e19ff4edc4cb475939696c6b80b1c1f409",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Settings.VoiceSettingsSurface",

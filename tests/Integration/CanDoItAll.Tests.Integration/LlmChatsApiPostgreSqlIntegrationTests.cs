@@ -9,6 +9,7 @@ using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Components;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Conversations;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Operations;
@@ -27,6 +28,85 @@ public sealed class LlmChatsApiPostgreSqlIntegrationTests
     private const string FastModel = "model-fast";
     private const string DeepModel = "model-deep";
     private static readonly Guid ProviderId = new("71000000-0000-0000-0000-000000000001");
+
+    [Fact]
+    public async Task Microphone_settings_follow_the_current_definition_and_stay_private_to_the_editor() {
+        const string model = AgentVoiceDefaults.OpenAiLiveTranscriptionModel;
+        var provider = CreateProvider() with {
+            Kind = ProviderKind.OpenAi,
+            BaseUrl = "https://api.openai.com/v1",
+            ConfigurationJson = InferenceServices.Write("{}", new(InferenceServices.Version, [
+                new(AgentProviderOperationKind.CompleteChat, [FastModel], FastModel),
+                new(AgentProviderOperationKind.TranscribeRealtimeSpeech, [model], model)
+            ]))
+        };
+        await using var host = await ApiTestHost.CreateAsync(jwtEnabled: false, configureServices: services =>
+            ConfigureProviderBoundary(services, provider, new ControllableLlmChatInvocationPort()));
+        var client = host.Client;
+        var definition = await CreateActiveDefinitionAsync(client);
+        var id = definition.GetProperty("id").GetGuid();
+        var conversation = await CreateConversationAsync(client, id, "Original revision");
+        var conversationId = conversation.GetProperty("id").GetGuid();
+        await using var scope = host.App.Services.CreateAsyncScope();
+        var access = new ConversationVoiceAccess(conversationId);
+        var gateway = new LlmChatConversationUiGateway(
+            scope.ServiceProvider.GetRequiredService<ILlmChatConversationApplicationService>(),
+            new LlmChatUiAuthorizationFacade(access),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<LlmChatConversationUiGateway>.Instance, access);
+        Assert.Equal(new LlmChatVoiceSettings(false), (await gateway.GetVoiceAsync(conversationId)).Value);
+        var microphone = new AgentVoiceRoute {
+            IsEnabled = true, ProviderProfileId = ProviderId, DriverKind = AgentVoiceDriverKind.OpenAiRealtime,
+            Model = model, Language = "cs"
+        };
+        var voice = new LlmChatVoiceSettings(true, microphone, true);
+        var path = $"/api/llm-chats/{id:D}";
+        Task<HttpResponseMessage> UpdateVoiceAsync(LlmChatVoiceSettings settings) {
+            var body = JsonSerializer.SerializeToNode(CreateDefinitionBody(FastModel, null,
+                definition.GetProperty("concurrencyToken").GetInt64()), JsonSerializerOptions.Web)!.AsObject();
+            body["voice"] = JsonSerializer.SerializeToNode(settings, JsonSerializerOptions.Web);
+            return client.PutAsJsonAsync(path, body);
+        }
+
+        using var rejected = await UpdateVoiceAsync(voice with { Microphone = microphone with { Model = "unavailable" } });
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        using var enabled = await UpdateVoiceAsync(voice);
+        Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);
+        definition = await ReadJsonAsync(enabled);
+        Assert.False(definition.TryGetProperty("voice", out _));
+        Assert.Equal(voice, (await gateway.GetVoiceAsync(conversationId)).Value);
+        access.CanExecute = false;
+        Assert.Equal(LlmChatUiFailureCodes.Forbidden, Assert.Single((await gateway.GetVoiceAsync(conversationId)).Failures).Code);
+        access.CanExecute = true;
+        access.OwnsConversation = false;
+        Assert.True((await gateway.GetVoiceAsync(conversationId)).IsFailure);
+        access.OwnsConversation = true;
+
+        definition = await UpdateDefinitionAsync(client, id, definition, FastModel, null);
+        definition = await ChangeDefinitionStatusAsync(client, id, "suspend", definition);
+        Assert.Equal(new LlmChatVoiceSettings(false), (await gateway.GetVoiceAsync(conversationId)).Value);
+        definition = await ChangeDefinitionStatusAsync(client, id, "activate", definition);
+        var editor = await GetJsonAsync(client, $"{path}/editor");
+        Assert.Equal(voice, editor.GetProperty("voice").Deserialize<LlmChatVoiceSettings>(JsonSerializerOptions.Web));
+        Assert.False((await GetJsonAsync(client, path)).TryGetProperty("voice", out _));
+        var current = await GetJsonAsync(client, $"/api/llm-conversations/{conversationId:D}");
+        Assert.Equal(1, current.GetProperty("definitionRevision").GetInt32());
+        Assert.False(current.TryGetProperty("voice", out _));
+        Assert.Equal(voice, (await gateway.GetVoiceAsync(conversationId)).Value);
+
+        using var disabled = await UpdateVoiceAsync(new(false));
+        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
+        Assert.Equal(new LlmChatVoiceSettings(false), (await gateway.GetVoiceAsync(conversationId)).Value);
+    }
+
+    private sealed class ConversationVoiceAccess(Guid id) : ILlmChatUiPolicyEvaluator, ILlmChatUiConversationScope {
+        public bool CanExecute { get; set; } = true;
+        public bool OwnsConversation { get; set; } = true;
+        public ValueTask<bool> IsAllowedAsync(LlmChatUiPermission permission, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(CanExecute && permission == LlmChatUiPermission.Execute);
+        public Task<bool> CanAccessAsync(Guid? conversationId, Guid? operationId, CancellationToken token)
+            => Task.FromResult(OwnsConversation && conversationId == id && operationId is null);
+        public ValueTask<Guid> CurrentOwnerAsync(CancellationToken token) => throw new NotSupportedException();
+    }
 
     [Fact]
     public async Task RealHostPostgreSqlApi_PreservesRevisionsIdempotencyEffortAuditCancellationAndRecovery()

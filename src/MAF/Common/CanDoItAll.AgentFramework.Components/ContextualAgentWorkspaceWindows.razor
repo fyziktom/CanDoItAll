@@ -1713,7 +1713,7 @@ Use these workspace artifacts as input:
                         StateHasChanged();
                     }
                 }),
-                access: SelectedAgentVoiceAccess, chatProviderId: selectedAgent?.ProviderProfileId);
+                access: SelectedAgentVoiceAccess, chatProviderId: selectedAgent?.ProviderProfileId, draftOnly: !voiceDraft.WasEmpty);
             if (!IsCurrentVoiceOwner(voiceOwner)) {
                 return;
             }
@@ -1770,7 +1770,7 @@ Use these workspace artifacts as input:
             draftPrompt = merged.Text;
             draftRevision++;
             composerKey++;
-            if (!merged.Send || transcription.RequiresReview) {
+            if (!merged.Send || !transcription.AutoSendRecording) {
                 SetVoiceStatus("Review draft", "info", transcription.RequiresReview ? "Private transcription. Review the chat destination before sending." : null);
                 return;
             }

@@ -432,7 +432,47 @@ public sealed class AgentChatEffectOwnershipTests {
     }
 
     [Theory]
+    [InlineData(false, null, false)]
+    [InlineData(true, null, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    public async Task Voice_honors_workspace_and_agent_delivery_preferences(bool workspace, bool? agentChoice, bool send) {
+        var (service, reads, original, first, _) = Reads();
+        var agent = original with {
+            ConfigurationJson = AgentVoiceAccessMetadata.Write("{}", new() {
+                CanUseVoiceMode = true,
+                Routing = new() { AutoSendRecording = agentChoice, Speech = new() }
+            })
+        };
+        reads.Agents = [agent];
+        using var context = Context(service, out var effects);
+        var voice = DispatchProxy.Create<IAgentVoiceService, EffectsProxy>();
+        ((EffectsProxy)voice).Microphone.Settings.AutoSendRecording = workspace;
+        ((EffectsProxy)voice).Transcription.SetResult(new("spoken", "fixture"));
+        context.Services.AddSingleton(voice);
+        context.JSInterop.Setup<BrowserVoiceRecording>("CanDoItAll.agentFramework.voice.stopRecordingForOwner", _ => true)
+            .SetResult(new() { Base64 = "AA==" });
+        var completion = new TaskCompletionSource<AgentChatRunResult>();
+        effects.Sends.Enqueue(completion);
+        var cut = Render(context, agent, first);
+        await cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        Assert.Contains(send ? "Stop to send" : "Stop to add to draft", Workspace(cut).VoiceStatusText);
+        Assert.Empty(effects.Requests);
+        await cut.InvokeAsync(() => Workspace(cut).VoiceRecordingToggled.InvokeAsync());
+        Assert.Equal(send ? 1 : 0, effects.SendCalls);
+        if (send) {
+            Assert.Equal("spoken", Assert.Single(effects.Requests).Prompt);
+            Assert.Empty(Workspace(cut).DraftPrompt);
+            completion.SetResult(CreateRunResult(agent.Id, first.Id));
+            cut.WaitForAssertion(() => Assert.False(Workspace(cut).IsBusy));
+        } else {
+            Assert.Equal("spoken", Workspace(cut).DraftPrompt);
+        }
+    }
+
+    [Theory]
     [InlineData("Typed", "spoken", "Typed spoken", false)]
+    [InlineData("", " ", "", false)]
     [InlineData("Typed", "", "Typed", false)]
     [InlineData("", "spoken", "spoken", true)]
     public async Task Voice_preserves_existing_text_and_attachments_for_review(string text, string speech, string expected, bool attach) {
@@ -441,6 +481,7 @@ public sealed class AgentChatEffectOwnershipTests {
         reads.Agents = [agent];
         using var context = Context(service, out var effects);
         var voice = DispatchProxy.Create<IAgentVoiceService, EffectsProxy>();
+        ((EffectsProxy)voice).Microphone.Settings.AutoSendRecording = true;
         ((EffectsProxy)voice).Transcription.SetResult(new(speech, "fixture"));
         context.Services.AddSingleton(voice);
         var staging = DispatchProxy.Create<IAgentChatAttachmentStagingService, EffectsProxy>();
@@ -501,6 +542,7 @@ public sealed class AgentChatEffectOwnershipTests {
         using var context = Context(service, out var effects);
         context.Services.AddSingleton(DispatchProxy.Create<IAgentVoiceService, EffectsProxy>());
         var voice = (EffectsProxy)context.Services.GetRequiredService<IAgentVoiceService>();
+        voice.Microphone.Settings.AutoSendRecording = true;
         context.JSInterop.Setup<BrowserVoiceRecording>("CanDoItAll.agentFramework.voice.stopRecordingForOwner", _ => true)
             .SetResult(new() { Base64 = Convert.ToBase64String([1, 2, 3]) });
         var cut = Render(context, agent, first);
@@ -630,7 +672,7 @@ public sealed class AgentChatEffectOwnershipTests {
     }
 
     public class EffectsProxy : DispatchProxy {
-        private readonly BrowserMicrophoneFixture microphone = new();
+        internal BrowserMicrophoneFixture Microphone { get; } = new();
         private readonly AgentExecutionActivityStreamId activityPartition = CreateActivityStreamId();
         public Queue<TaskCompletionSource<AgentChatRunResult>> Sends { get; } = [];
         public TaskCompletionSource<AgentChatRunResult> Approval { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -657,9 +699,9 @@ public sealed class AgentChatEffectOwnershipTests {
                     Requests.Add((AgentChatSendRequest)args![0]!);
                     return new AgentChatOperationHandle(CreateOperationStream(), Sends.Dequeue().Task);
                 case nameof(IAgentVoiceService.GetSettingsAsync):
-                    return Task.FromResult(microphone.Settings);
+                    return Task.FromResult(Microphone.Settings);
                 case nameof(IAgentVoiceService.PrepareMicrophoneAsync):
-                    return microphone.PrepareAsync((AgentVoiceAccessSettings?)args![0], (CancellationToken)args[2]!);
+                    return Microphone.PrepareAsync((AgentVoiceAccessSettings?)args![0], (CancellationToken)args[2]!);
                 case nameof(IAgentVoiceService.TranscribeAsync):
                     CheckAccess = ((AgentVoiceTranscriptionRequest)args![0]!).RevalidateAsync;
                     return ReadTranscription?.Invoke(args!.OfType<CancellationToken>().Single()) ?? Transcription.Task;

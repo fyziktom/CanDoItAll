@@ -1,6 +1,7 @@
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Conversations;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Operations;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.SharedKernel;
@@ -79,7 +80,8 @@ public sealed record LlmChatConversationDetails(
     LlmConversationProviderSnapshot ProviderModel,
     LlmChatConversationEngineState Transcript,
     IReadOnlyList<LlmChatTranscriptEntry>? Messages = null,
-    LlmChatTranscriptCursor? NextMessageCursor = null)
+    LlmChatTranscriptCursor? NextMessageCursor = null,
+    LlmChatVoiceSettings? Voice = null)
 {
     public LlmChatOperationId? ActiveOperationId => Transcript.ActiveOperationId;
 

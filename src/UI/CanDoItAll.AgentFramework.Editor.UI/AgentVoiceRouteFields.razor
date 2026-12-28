@@ -23,6 +23,19 @@
                                     Label="@(Slot == VoiceSlot.Microphone ? "Spoken language" : "Recording language")"
                                     Disabled="@Disabled" TestId="@($"{TestId}-language")" />
     }
+    @if (Slot == VoiceSlot.Microphone) {
+        <FormField Text="After recording">
+            <SelectInput TValue="bool?" @bind-Value="AutoSendRecording" Disabled="@Disabled" data-testid="agents-catalog-voice-auto-send">
+                <option value="">Workspace · @(State.VoiceDefaults?.AutoSendRecording switch {
+                    true => "Send automatically",
+                    false => "Review before sending",
+                    null => "Settings unavailable"
+                })</option>
+                <option value="false">Review before sending</option>
+                <option value="true">Send automatically</option>
+            </SelectInput>
+        </FormField>
+    }
     @if (Slot == VoiceSlot.Speech && Current is not { IsEnabled: false }) {
         <ConversationVoicePicker Choices="@choices" @bind-Value="Speaker" Inherit="@(Current is null)"
                                  Disabled="@(Disabled || position < 0)" TestId="agents-catalog-voice-override" />
@@ -46,6 +59,14 @@
     private AgentVoiceServiceOption[] options = [];
     private AgentVoiceAccessSettings Access => State.Draft.VoiceAccess;
     private bool Disabled => !Access.CanUseVoiceMode || State.IsMutationBlocked;
+    private bool? AutoSendRecording {
+        get => Access.Routing?.AutoSendRecording;
+        set {
+            if (!Disabled) {
+                Access.Routing = (Access.Routing ?? new AgentVoiceRouting()) with { AutoSendRecording = value };
+            }
+        }
+    }
     private string? Inherited => Slot switch {
         VoiceSlot.Microphone => State.VoiceDefaults?.Microphone,
         VoiceSlot.Files => State.VoiceDefaults?.Files,

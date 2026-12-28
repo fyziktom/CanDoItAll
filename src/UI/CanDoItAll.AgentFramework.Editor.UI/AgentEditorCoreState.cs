@@ -13,7 +13,7 @@ public sealed record AgentDecisionToolOption(DecisionTarget Target, string Provi
 public sealed record AgentVoiceServiceOption(AgentVoiceRoute Route, AgentProviderOperationKind Operation,
     string Provider, bool IsPrivate, string Model, IReadOnlyList<string> Voices);
 
-public sealed record AgentVoiceDefaultLabels(string Microphone, string Files, string Speech);
+public sealed record AgentVoiceDefaultLabels(string Microphone, string Files, string Speech, bool AutoSendRecording = false);
 
 public sealed record AgentModelAdvisory(AgentEditorOrigin Origin, Guid Provider, string Model, bool Inherited,
     string? Notice, string? Candidate);

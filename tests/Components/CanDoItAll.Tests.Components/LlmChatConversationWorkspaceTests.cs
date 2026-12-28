@@ -1175,6 +1175,10 @@ public sealed class LlmChatConversationWorkspaceTests
 
     internal sealed class StubConversationGateway : ILlmChatConversationUiGateway
     {
+        public LlmChatVoiceSettings Voice { get; set; } = new(false);
+        public Task<LlmChatUiResult<LlmChatVoiceSettings>> GetVoiceAsync(Guid conversationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(LlmChatUiResult<LlmChatVoiceSettings>.Success(Voice));
+
         public Queue<LlmChatPage<LlmChatConversationListItem, LlmChatConversationCursor>> ListPages { get; } = [];
 
         public Queue<LlmChatConversationView> TranscriptPages { get; } = [];

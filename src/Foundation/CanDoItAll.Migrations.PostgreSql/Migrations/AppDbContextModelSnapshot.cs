@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261225040624_UnifiedProviderServices";
+        public override string LastMigrationId => "20261228015458_AddSimpleChatVoiceSettings";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -255,6 +255,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Voice")
+                        .HasColumnType("jsonb");
 
                     b.HasKey("Id");
 

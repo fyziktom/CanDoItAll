@@ -73,6 +73,7 @@ public sealed record AgentVoiceTranscriptionResult(
     string Text,
     string Model) {
     [JsonIgnore] public bool RequiresReview { get; init; }
+    [JsonIgnore] public bool AutoSendRecording { get; init; }
 }
 
 public sealed record AgentVoiceSynthesisRequest(

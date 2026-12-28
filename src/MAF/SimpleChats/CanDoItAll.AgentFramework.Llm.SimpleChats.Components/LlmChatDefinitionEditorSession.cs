@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using CanDoItAll.AgentFramework.Components;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.UI;
 using CanDoItAll.RemoteInstances;
@@ -8,7 +9,8 @@ namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Components;
 
 public sealed class LlmChatDefinitionEditorSession(ILlmChatDefinitionUiGateway definitions,
     ILlmChatProviderUiGateway providers, ILlmChatUiAuthorizationFacade authorization,
-    ILogger<LlmChatDefinitionEditorSession> logger, ILlmChatDefinitionEditorAccess editorAccess, Func<Action, Task> dispatch) : IDisposable, IAsyncDisposable {
+    ILogger<LlmChatDefinitionEditorSession> logger, ILlmChatDefinitionEditorAccess editorAccess, Func<Action, Task> dispatch,
+    ChatDictationServices? dictation = null) : IDisposable, IAsyncDisposable {
     private CancellationTokenSource? read;
     private CancellationTokenSource? mutation;
     private LlmChatDefinitionEditor? accepted;
@@ -244,6 +246,24 @@ public sealed class LlmChatDefinitionEditorSession(ILlmChatDefinitionUiGateway d
                     Providers = result.IsSuccess ? result.Value!.Select(ToProvider).ToImmutableArray() : [],
                     ProvidersUnavailable = result.IsFailure
                 };
+                if (dictation is { Available: true }) {
+                    try {
+                        var options = await dictation.GetOptionsAsync(request.Token);
+                        await acquired.AuthorizeAsync(false, request.Token);
+                        if (OwnsRead(owner, request)) {
+                            Presentation = Presentation with {
+                                Microphones = [.. options.Choices.Select(item => new DefinitionMicrophoneOption(item.Key, item.Label,
+                                    LlmChatDefinitionEditorForm.ToPresentation(item.Route), item.Route.Language))],
+                                WorkspaceAutoSend = options.AutoSendRecording
+                            };
+                        }
+                    } catch (Exception error) when (error is not (UnauthorizedAccessException or OperationCanceledException)) {
+                        if (OwnsRead(owner, request)) {
+                            LogFailure(error, owner, "microphones");
+                            Presentation = Presentation with { MicrophonesUnavailable = true };
+                        }
+                    }
+                }
             } catch (UnauthorizedAccessException) {
                 if (IsCurrent(owner) && !completed) {
                     Retire();

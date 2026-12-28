@@ -17,6 +17,7 @@ public sealed class DefinitionEditorComparison {
         Avatar = new(original.AvatarImageUrl, local.AvatarImageUrl, current.AvatarImageUrl, StringComparer.Ordinal);
         Prompt = TextMerge.Compare(original.SystemPrompt, local.SystemPrompt, current.SystemPrompt).Field;
         Runtime = new(RuntimeOf(original), RuntimeOf(local), RuntimeOf(current));
+        Voice = new(original.Voice, local.Voice, current.Voice);
         Temperature = new(original.TemperatureText, local.TemperatureText, current.TemperatureText, StringComparer.Ordinal);
         Timeout = new(original.TimeoutText, local.TimeoutText, current.TimeoutText, StringComparer.Ordinal);
         Output = new(OutputOf(original), OutputOf(local), OutputOf(current));
@@ -32,20 +33,21 @@ public sealed class DefinitionEditorComparison {
     public MergeField<string> Avatar { get; }
     public MergeField<string> Prompt { get; }
     public MergeField<DefinitionRuntimeChoice> Runtime { get; }
+    public MergeField<DefinitionVoiceChoice> Voice { get; }
     public MergeField<string> Temperature { get; }
     public MergeField<string> Timeout { get; }
     public MergeField<DefinitionOutputChoice> Output { get; }
     public MergeField<ImmutableArray<string>> Tags { get; }
     public MergeField<string> PendingTag { get; }
     public bool IsResolved => Name.IsResolved && Summary.IsResolved && Avatar.IsResolved && Prompt.IsResolved && Runtime.IsResolved
-        && Temperature.IsResolved && Timeout.IsResolved && Output.IsResolved && Tags.IsResolved && PendingTag.IsResolved;
+        && Voice.IsResolved && Temperature.IsResolved && Timeout.IsResolved && Output.IsResolved && Tags.IsResolved && PendingTag.IsResolved;
 
     public DefinitionEditorValues Apply() {
         if (!IsResolved) {
             throw new InvalidOperationException("Choose a result for every changed field before applying the comparison.");
         }
         return local with {
-            Name = Name.Result, Summary = Summary.Result, AvatarImageUrl = Avatar.Result, SystemPrompt = Prompt.Result,
+            Name = Name.Result, Summary = Summary.Result, AvatarImageUrl = Avatar.Result, SystemPrompt = Prompt.Result, Voice = Voice.Result,
             Mode = Runtime.Result.Mode, Protocol = Runtime.Result.Protocol, Threshold = Runtime.Result.Threshold,
             ProviderProfileId = Runtime.Result.ProviderId, Model = Runtime.Result.Model, ThinkingEffort = Runtime.Result.Effort,
             ModelParameterConfigurationJson = Runtime.Result.Parameters, TemperatureInput = Temperature.Result, TimeoutInput = Timeout.Result,
@@ -61,6 +63,7 @@ public sealed class DefinitionEditorComparison {
         KeepLater(fields.Avatar);
         KeepLater(fields.Prompt);
         KeepLater(fields.Runtime);
+        KeepLater(fields.Voice);
         KeepLater(fields.Temperature);
         KeepLater(fields.Timeout);
         KeepLater(fields.Output);
@@ -71,7 +74,7 @@ public sealed class DefinitionEditorComparison {
 
     public static bool Same(DefinitionEditorValues first, DefinitionEditorValues second)
         => first.Name == second.Name && first.Summary == second.Summary && first.AvatarImageUrl == second.AvatarImageUrl
-            && first.SystemPrompt == second.SystemPrompt && RuntimeOf(first) == RuntimeOf(second)
+            && first.SystemPrompt == second.SystemPrompt && RuntimeOf(first) == RuntimeOf(second) && first.Voice == second.Voice
             && first.TemperatureText == second.TemperatureText && first.TimeoutText == second.TimeoutText
             && OutputOf(first) == OutputOf(second) && TagEquality.Instance.Equals(first.Tags, second.Tags)
             && first.RevisionReason == second.RevisionReason && first.PendingTagInput == second.PendingTagInput;

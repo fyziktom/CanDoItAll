@@ -6,6 +6,7 @@ namespace CanDoItAll.AgentFramework.UI.Settings;
 public sealed record VoiceSettingsValues {
     public DateTimeOffset? UpdatedAtUtc { get; init; }
     public AgentVoiceMicrophoneMode MicrophoneMode { get; init; }
+    public bool AutoSendRecording { get; init; }
     public bool LiveEnabled { get; init; }
     public Guid? LiveProviderId { get; init; }
     public string LiveModel { get; init; } = AgentVoiceDefaults.OpenAiLiveTranscriptionModel;

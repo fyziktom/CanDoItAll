@@ -163,6 +163,10 @@ public sealed class AgentVoiceSettings : IJsonOnDeserializing, IJsonOnDeserializ
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public AgentVoiceMicrophoneMode MicrophoneMode { get; set; }
 
+    [Description("Send a completed microphone transcript automatically in an unchanged, empty chat composer when no review is required. Defaults to review before sending.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public bool AutoSendRecording { get; set; }
+
     [Description("Live microphone profile and model. Disabled until explicitly configured and selected.")]
     public AgentSpeechToTextSettings LiveSpeechToText { get; set; } = AgentVoiceDefaults.CreateLiveSpeechToTextSettings();
 
@@ -337,6 +341,7 @@ public static class AgentVoiceSettingsNormalizer
         {
             UpdatedAtUtc = settings.UpdatedAtUtc,
             MicrophoneMode = settings.MicrophoneMode,
+            AutoSendRecording = settings.AutoSendRecording,
             LiveSpeechToText = NormalizeSpeechToText(settings.LiveSpeechToText),
             SpeechToText = NormalizeSpeechToText(settings.SpeechToText),
             TextToSpeech = NormalizeTextToSpeech(settings.TextToSpeech),

@@ -275,6 +275,7 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
     }
     internal static VoiceSettingsValues ToValues(AgentVoiceSettings settings) => new() {
         UpdatedAtUtc = settings.UpdatedAtUtc,
+        AutoSendRecording = settings.AutoSendRecording,
         MicrophoneMode = settings.MicrophoneMode, LiveEnabled = settings.LiveSpeechToText.IsEnabled,
         LiveProviderId = settings.LiveSpeechToText.ProviderProfileId, LiveModel = settings.LiveSpeechToText.Model,
         LiveLanguage = settings.LiveSpeechToText.Language,
@@ -288,6 +289,7 @@ public sealed class AgentVoiceSettingsSession(IAgentVoiceService voice,
     };
     private static AgentVoiceSettings ToSettings(VoiceSettingsValues values) => new() {
         UpdatedAtUtc = values.UpdatedAtUtc,
+        AutoSendRecording = values.AutoSendRecording,
         MicrophoneMode = values.MicrophoneMode,
         LiveSpeechToText = new() {
             IsEnabled = values.LiveEnabled, DriverKind = AgentVoiceDriverKind.OpenAiRealtime,

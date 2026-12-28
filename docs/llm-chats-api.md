@@ -9,8 +9,8 @@ Simple Chat into agent execution.
 ## Product Model
 
 An LLM Chat definition is reusable lifecycle-managed configuration. Editing its content appends an immutable
-definition revision. A conversation pins the current revision when it is created, so later definition
-edits do not change existing conversations. Definitions can be activated, suspended, reactivated, and
+definition revision. A conversation pins its original prompt and model settings. Voice preferences
+follow the current definition across all conversations. Definitions can be activated, suspended, reactivated, and
 archived; conversations can be renamed and archived.
 
 The canonical transcript is PostgreSQL state. Turn admission atomically creates the durable operation,
@@ -50,6 +50,20 @@ does not disable this browser capability. Existing authenticated users retain th
 actual scopes; API requests and authorized-file HTTP routes still require authentication.
 See [local container browser access](operations/containers.md#local-browser-access-with-api-authorization-enabled)
 for the explicit, loopback-published Docker ingress configuration.
+
+## Voice input
+
+Select **Voice** in the definition editor to enable dictation, choose a transcription
+service and set a spoken language. The available OpenAI default Realtime service is
+preselected when there is no saved choice. Voice input starts disabled. **After recording**
+inherits the workspace preference unless you explicitly choose review or automatic sending.
+See [dictation and delivery](agent-voice-api.md#simple-chats-and-floating-windows).
+
+The manage-scoped editor read returns the saved `voice` object. Omitting `voice` or supplying
+null on PUT preserves it. Use `{"isEnabled":false}` to turn off input. For an enabled route,
+include `isEnabled: true`, the `microphone` with its enabled flag, provider profile ID, driver
+and exact model, and optionally `autoSendRecording`. Suspending or archiving a definition
+stops dictation. Imported templates do not copy the publisher's microphone configuration.
 
 ## Decision presets
 

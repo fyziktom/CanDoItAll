@@ -33,7 +33,8 @@ internal static class LlmChatApiMapper
             responseFormat,
             request.RevisionReason,
             request.Tags,
-            request.Decision);
+            request.Decision,
+            request.Voice);
         return true;
     }
 
@@ -65,7 +66,8 @@ internal static class LlmChatApiMapper
             request.RevisionReason,
             expectedConcurrencyToken,
             request.Tags,
-            request.Decision);
+            request.Decision,
+            request.Voice);
         return true;
     }
 
@@ -104,7 +106,7 @@ internal static class LlmChatApiMapper
             details.Revision.Reason,
             details.Definition.ConcurrencyToken,
             details.Definition.CreatedAtUtc,
-            details.Definition.UpdatedAtUtc) { Decision = details.Revision.Decision };
+            details.Definition.UpdatedAtUtc) { Decision = details.Revision.Decision, Voice = details.Definition.Voice };
 
     public static LlmChatConversationApiResponse ToResponse(LlmChatConversationDetails details)
     {

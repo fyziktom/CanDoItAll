@@ -31,7 +31,7 @@
             <Cluster Wrap="FlexWrap.Wrap" Gap="LayoutGap.Medium" JustifyContent="JustifyContent.SpaceBetween">
                 <Stack GapScale="LayoutGap.XSmall">
                     <TextBlock TextStyle="TextStyle.Subtitle1">Workspace voice defaults</TextBlock>
-                    <TextBlock TextStyle="TextStyle.Muted">Agents can override these choices. Manage available services and voices in Providers.</TextBlock>
+                    <TextBlock TextStyle="TextStyle.Muted">Agents and Simple Chats can override the workspace defaults. Manage available services and voices in Providers.</TextBlock>
                 </Stack>
                 <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                     <Button Text="Save voice settings"
@@ -60,11 +60,16 @@
                         <TextBlock TextStyle="TextStyle.Subtitle1">Microphone &amp; recordings</TextBlock>
                         <FormField Text="Microphone mode">
                             <SelectInput @bind-Value:get="draft.MicrophoneMode" @bind-Value:set="ChangeMicrophoneMode" data-testid="agents-voice-mic-mode">
-                                <option value="@AgentVoiceMicrophoneMode.AfterStop">Send recording after Stop</option>
+                                <option value="@AgentVoiceMicrophoneMode.AfterStop">Transcribe after stopping</option>
                                 <option value="@AgentVoiceMicrophoneMode.Live">Stream live while speaking</option>
                             </SelectInput>
                         </FormField>
                         <TextBlock TextStyle="TextStyle.Caption">Live mode streams audio as you speak. Uploads always use the recording service.</TextBlock>
+                        <CheckboxOption TValue="bool" data-testid="agents-voice-auto-send"
+                                        @bind-Value:get="draft.AutoSendRecording" @bind-Value:set="(bool value) => draft = draft with { AutoSendRecording = value }">
+                            Send transcripts automatically when recording stops
+                        </CheckboxOption>
+                        <TextBlock TextStyle="TextStyle.Caption">Leave unchecked to review before sending. Existing drafts and attachments always require review.</TextBlock>
                         <label class="ui-checkbox-option">
                             <InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" data-testid="agents-voice-stt-enabled" @bind-Value:get="draft.SpeechEnabled" @bind-Value:set="(bool value) => draft = draft with { SpeechEnabled = value }" />
                             <span>Enable recording and file transcription</span>

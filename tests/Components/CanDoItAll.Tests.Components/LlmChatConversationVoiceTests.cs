@@ -24,11 +24,15 @@ public sealed class LlmChatConversationVoiceTests : IDisposable {
     private readonly LlmChatConversationListItem first = CreateConversation();
     private readonly LlmChatConversationListItem second = CreateConversation(Guid.NewGuid(), "Another conversation");
     private readonly StubOperationGateway operations = new();
+    private readonly StubConversationGateway conversations = new();
     private readonly Microphone microphone = new();
     private readonly BunitContext context;
 
     public LlmChatConversationVoiceTests() {
-        var conversations = new StubConversationGateway();
+        conversations.Voice = new(true, new() {
+            IsEnabled = true, ProviderProfileId = microphone.WorkspaceProfile,
+            DriverKind = AgentVoiceDriverKind.OpenAiRealtime, Model = AgentVoiceDefaults.OpenAiLiveTranscriptionModel
+        });
         conversations.ListPages.Enqueue(new([first, second], null));
         conversations.TranscriptPages.Enqueue(CreateView(first, []));
         conversations.TranscriptPages.Enqueue(CreateView(second, []));
@@ -48,9 +52,9 @@ public sealed class LlmChatConversationVoiceTests : IDisposable {
         var cut = Render(focused);
         var picker = cut.WaitForElement(Picker);
         Assert.DoesNotContain("Disabled microphone", picker.TextContent, StringComparison.Ordinal);
-        Assert.Single(picker.QuerySelectorAll("option[value='']"));
+        Assert.Empty(picker.QuerySelectorAll("option[value='']"));
         var option = Assert.Single(picker.QuerySelectorAll("option"),
-            item => Guid.TryParse(item.GetAttribute("value"), out _));
+            item => item.TextContent.Contains(microphone.Profile.Name, StringComparison.Ordinal));
         Assert.Contains(microphone.Profile.Name, option.TextContent, StringComparison.Ordinal);
         await picker.ChangeAsync(option.GetAttribute("value")!);
         await cut.Find("[data-testid='llm-chat-language-toggle']").ClickAsync();
@@ -130,8 +134,18 @@ public sealed class LlmChatConversationVoiceTests : IDisposable {
     }
 
     [Fact]
-    public async Task Without_an_enabled_workspace_route_a_live_service_is_never_selected_implicitly() {
-        microphone.WorkspaceEnabled = false;
+    public async Task Voice_requires_explicit_definition_opt_in_even_with_an_enabled_workspace_route() {
+        conversations.Voice = new(false);
+        var cut = Render(true);
+        await cut.WaitForAssertionAsync(() => Assert.NotNull(cut.Find(Prompt)));
+        Assert.Empty(cut.FindAll(Picker));
+        Assert.Empty(cut.FindAll(Record));
+        Assert.Empty(context.JSInterop.Invocations["confirm"]);
+    }
+
+    [Fact]
+    public async Task Unavailable_saved_service_requires_an_explicit_choice() {
+        conversations.Voice = conversations.Voice with { Microphone = conversations.Voice.Microphone! with { ProviderProfileId = Guid.NewGuid() } };
         var cut = Render(true);
         Assert.True(cut.WaitForElement(Record).HasAttribute("disabled"));
         var picker = cut.Find(Picker);
@@ -140,6 +154,69 @@ public sealed class LlmChatConversationVoiceTests : IDisposable {
         Assert.False(cut.Find(Record).HasAttribute("disabled"));
         Assert.Empty(context.JSInterop.Invocations["confirm"]);
         Assert.Empty(context.JSInterop.Invocations[Start]);
+    }
+
+    [Theory]
+    [InlineData(false, null, true, false, "", true)]
+    [InlineData(true, true, false, false, "", true)]
+    [InlineData(false, false, true, false, "", false)]
+    [InlineData(true, true, true, false, "Before", false)]
+    [InlineData(false, true, false, true, "", false)]
+    public async Task Stop_respects_delivery_override_and_mandatory_review(bool focused, bool? preference, bool workspace,
+        bool review, string draft, bool send) {
+        conversations.Voice = conversations.Voice with { AutoSendRecording = preference };
+        microphone.AutoSend = workspace;
+        microphone.Review = review;
+        operations.SendResults.Enqueue(LlmChatUiResult<LlmChatOperationView>.Success(CreateOperationView()));
+        var cut = Render(focused);
+        if (draft.Length != 0) {
+            await cut.WaitForElement(Prompt).InputAsync(draft);
+        }
+        await StartRecordingAsync(cut);
+        Assert.Empty(operations.Sends);
+        Assert.Contains(send ? "Stop to send" : "Stop to add to draft", cut.Markup, StringComparison.Ordinal);
+        await cut.Find(Record).ClickAsync();
+        if (send) {
+            var sent = Assert.Single(operations.Sends);
+            Assert.Equal(first.ConversationId, sent.ConversationId);
+            Assert.Equal("final words", sent.Message);
+            Assert.Empty(Draft(cut));
+        } else {
+            Assert.Empty(operations.Sends);
+            Assert.Equal($"{draft} final words".TrimStart(), Draft(cut));
+        }
+    }
+
+    [Fact]
+    public async Task Disabling_the_definition_during_recording_prevents_submission() {
+        microphone.AutoSend = true;
+        var cut = Render(true);
+        await StartRecordingAsync(cut);
+        conversations.Voice = new(false);
+        await cut.Find(Record).ClickAsync();
+        AssertReleased(cut);
+        Assert.Empty(Draft(cut));
+    }
+
+    [Fact]
+    public async Task An_edit_after_starting_forces_review_even_when_the_draft_is_cleared_again() {
+        microphone.AutoSend = true;
+        var cut = Render(false);
+        await StartRecordingAsync(cut);
+        await cut.Find(Prompt).InputAsync("Wait");
+        await cut.Find(Prompt).InputAsync("");
+        await cut.Find(Record).ClickAsync();
+        Assert.Empty(operations.Sends);
+        Assert.Equal("final words", Draft(cut));
+    }
+
+    [Fact]
+    public async Task OpenAi_default_realtime_is_first_even_with_another_workspace_route() {
+        var services = context.Services.GetRequiredService<ChatDictationServices>();
+        var choices = await services.GetOptionsAsync(CancellationToken.None);
+        var firstChoice = choices.Choices.First();
+        Assert.Equal(microphone.Profile.Id, firstChoice.Route.ProviderProfileId);
+        Assert.Equal(AgentVoiceDriverKind.OpenAiRealtime, firstChoice.Route.DriverKind);
     }
 
     private IRenderedComponent<LlmChatConversationWorkspace> Render(bool focused) =>
@@ -171,12 +248,13 @@ public sealed class LlmChatConversationVoiceTests : IDisposable {
 
     private sealed class Microphone : IProviderRuntimeProfileSource, IAgentVoiceService, IAgentLiveTranscriptionService {
         private const string Model = AgentVoiceDefaults.OpenAiLiveTranscriptionModel;
-        public ProviderProfile Profile { get; } = new(Guid.NewGuid(), "Test live microphone", ProviderKind.OpenAi, "https://api.openai.com/v1",
+        public ProviderProfile Profile { get; } = new(Guid.NewGuid(), ManagedSeedProviderFallbacks.OpenAiDefaultProviderName, ProviderKind.OpenAi, "https://api.openai.com/v1",
             string.Empty, "test-chat", ProviderTransportKind.Responses, true, true, false, false, false,
             InferenceServices.Write("{}", new(InferenceServices.Version, [new(AgentProviderOperationKind.TranscribeRealtimeSpeech, [Model], Model)])),
             string.Empty, string.Empty, null, []);
-        private readonly Guid workspaceProfile = Guid.NewGuid();
-        public bool WorkspaceEnabled { get; set; } = true;
+        public Guid WorkspaceProfile { get; } = Guid.NewGuid();
+        public bool AutoSend { get; set; }
+        public bool Review { get; set; }
         public Guid? ChatProvider { get; private set; }
         public AgentVoiceRoute? Selected { get; private set; }
         public Action<string>? Partial { get; private set; }
@@ -184,7 +262,7 @@ public sealed class LlmChatConversationVoiceTests : IDisposable {
 
         public Task<IReadOnlyList<ProviderProfile>> ListProvidersAsync(CancellationToken token) =>
             Task.FromResult<IReadOnlyList<ProviderProfile>>([Profile,
-                Profile with { Id = workspaceProfile, Name = "Workspace live microphone" },
+                Profile with { Id = WorkspaceProfile, Name = "Alternate live microphone" },
                 Profile with { Id = Guid.NewGuid(), Name = "Disabled microphone", IsEnabled = false }]);
 
         public Task<ProviderProfile?> GetProviderAsync(Guid id, CancellationToken token) =>
@@ -193,16 +271,17 @@ public sealed class LlmChatConversationVoiceTests : IDisposable {
         public Task<AgentVoiceSettings> GetSettingsAsync(CancellationToken token) {
             var settings = AgentVoiceSettings.Default;
             settings.MicrophoneMode = AgentVoiceMicrophoneMode.Live;
-            settings.LiveSpeechToText.ProviderProfileId = workspaceProfile;
+            settings.AutoSendRecording = AutoSend;
+            settings.LiveSpeechToText.ProviderProfileId = WorkspaceProfile;
             settings.LiveSpeechToText.Model = Model;
-            settings.LiveSpeechToText.IsEnabled = WorkspaceEnabled;
+            settings.LiveSpeechToText.IsEnabled = true;
             return Task.FromResult(settings);
         }
 
         public async Task<AgentMicrophoneTarget> PrepareMicrophoneAsync(AgentVoiceAccessSettings? access, Guid? chatProviderId, CancellationToken token) {
             Selected = access?.Routing?.Microphone;
             ChatProvider = chatProviderId;
-            return new(await GetSettingsAsync(token), ProviderRuntimeDescriptor.FromProfile(Profile).Key, Profile.Name);
+            return new(await GetSettingsAsync(token), ProviderRuntimeDescriptor.FromProfile(Profile).Key, Profile.Name, Review);
         }
 
         public async Task<AgentVoiceTranscriptionResult> TranscribeAsync(IAsyncEnumerable<byte[]> frames,

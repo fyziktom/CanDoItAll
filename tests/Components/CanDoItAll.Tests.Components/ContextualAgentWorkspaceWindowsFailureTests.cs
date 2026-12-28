@@ -100,13 +100,18 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         Assert.Null(harness.Workspace.LastRequest);
     }
 
-    [Fact]
-    public async Task Microphone_keeps_the_transcript_for_review_if_chat_trust_changes_while_waiting() {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Contextual_microphone_honors_agent_auto_send_unless_chat_trust_changes_while_waiting(bool autoSend, bool requiresReview) {
         var harness = CreateHarness();
         var agent = harness.Agent with { ConfigurationJson = AgentVoiceAccessMetadata.Write(harness.Agent.ConfigurationJson,
-            new AgentVoiceAccessSettings { CanUseVoiceMode = true }) };
+            new AgentVoiceAccessSettings { CanUseVoiceMode = true, Routing = new() { AutoSendRecording = autoSend, Speech = new() } }) };
         harness.ReferenceData.Agents.Clear();
         harness.ReferenceData.Agents.Add(agent);
+        harness.Workspace.DeferredExecution = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Workspace.DeferredExecution.SetResult(CreateCompletedExecutionResult(agent.Id, harness.Workspace.Session.Id));
         using var context = harness.Context;
         var service = DispatchProxy.Create<IAgentVoiceService, DelayedVoiceProxy>();
         var voice = (DelayedVoiceProxy)(object)service;
@@ -119,9 +124,15 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         await cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
         var pending = cut.InvokeAsync(() => Chat().VoiceRecordingToggled.InvokeAsync());
         cut.WaitForAssertion(() => Assert.True(voice.Started));
-        voice.Microphone.RequiresReview = true;
+        voice.Microphone.RequiresReview = requiresReview;
         voice.Pending.SetResult(new("private recording", "fixture"));
         await pending;
+        if (autoSend && !requiresReview) {
+            Assert.Equal(agent.Id, harness.Workspace.LastRequest?.AgentId);
+            Assert.Contains("private recording", harness.Workspace.LastRequest!.Prompt);
+            Assert.Empty(Chat().DraftPrompt);
+            return;
+        }
         Assert.Equal("private recording", Chat().DraftPrompt);
         Assert.Null(harness.Workspace.LastRequest);
     }
@@ -183,6 +194,7 @@ public sealed class ContextualAgentWorkspaceWindowsFailureTests
         var service = DispatchProxy.Create<IAgentVoiceService, DelayedVoiceProxy>();
         var voice = (DelayedVoiceProxy)(object)service;
         voice.Microphone.Settings.MicrophoneMode = AgentVoiceMicrophoneMode.Live;
+        voice.Microphone.Settings.AutoSendRecording = true;
         voice.Microphone.Settings.LiveSpeechToText.IsEnabled = true;
         var live = new PausedLiveTranscription();
         context.Services.AddSingleton(service);

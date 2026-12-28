@@ -11,6 +11,34 @@ namespace CanDoItAll.Tests.Components.AgentFramework;
 
 public sealed class AgentSettingsSurfaceTests {
     [Fact]
+    public void Workspace_auto_send_is_opt_in_and_agents_can_override_or_inherit_it_without_replacing_their_microphone() {
+        using var context = Context();
+        var presentation = new VoiceSettingsPresentation(1, new(), [], VoiceSettingsStatus.Ready);
+        var settings = context.Render<VoiceSettingsSurface>(p => p.Add(x => x.Presentation, presentation));
+        Assert.False(presentation.Editor.Draft.AutoSendRecording);
+        settings.Find("[data-testid='agents-voice-auto-send']").Change(true);
+        Assert.True(presentation.Editor.Draft.AutoSendRecording);
+        var model = new AgentEditorModel();
+        model.VoiceAccess.CanUseVoiceMode = true;
+        var route = new AgentVoiceRoute { IsEnabled = true, ProviderProfileId = Guid.NewGuid() };
+        model.VoiceAccess.Routing = new() { Microphone = route };
+        var state = new AgentEditorCoreState(new(Guid.NewGuid()), new EditContext(model)) {
+            VoiceServices = [new(route, AgentProviderOperationKind.TranscribeSpeech, "Remote", false, "file", [])],
+            VoiceDefaults = new("Remote", "Off", "Off", presentation.Editor.Draft.AutoSendRecording)
+        };
+        var agent = context.Render<AgentVoiceRouteFields>(p => p.Add(x => x.State, state)
+            .Add(x => x.Slot, AgentVoiceRouteFields.VoiceSlot.Microphone));
+        const string selector = "[data-testid='agents-catalog-voice-auto-send']";
+        Assert.Contains("Workspace · Send automatically", agent.Find(selector).TextContent);
+        foreach (bool? choice in new bool?[] { false, true, null }) {
+            agent.Find(selector).Change(choice?.ToString().ToLowerInvariant() ?? string.Empty);
+            var saved = AgentVoiceAccessMetadata.Read(AgentVoiceAccessMetadata.Write("{}", model.VoiceAccess));
+            Assert.Equal(choice, saved.Routing!.AutoSendRecording);
+            Assert.Equal(route, saved.Routing.Microphone);
+        }
+    }
+
+    [Fact]
     public void Agent_microphone_language_can_be_selected_by_name_or_kept_as_a_driver_specific_code() {
         using var context = Context();
         var model = new AgentEditorModel();

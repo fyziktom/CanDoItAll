@@ -74,8 +74,8 @@ commit. An authority change hides the protected view and retires its observers.
 
 Message admission keeps its existing durable operation identity and transcript
 precondition. The workspace clears only the submitted composer revision; later typing
-stays local. Selecting the current thread is a no-op. Switching threads or navigating
-with unfinished input requires explicit discard. Stream and transcript refresh do not
+stays local. Selecting the current thread is a no-op. Switching threads or leaving a
+route-owned editor with unfinished input requires explicit discard. Stream and transcript refresh do not
 replace the composer or a separately open metadata draft. The bounded conversation
 catalog uses explicit refresh after a hint and acknowledges only the changes its read
 covered. It preserves the selected conversation and search input.
@@ -93,11 +93,12 @@ Native rename during an active turn remains a known rejection; the metadata tran
 rolls back and the title draft stays available after the response completes.
 Its refusal belongs to the metadata dialog and remains visible through transcript refresh.
 
-Floating Simple Chats opt into mounted content while hidden or unfocused. Reopening or
-focusing another conversation preserves the same editor and unsent composer. Hidden dirty
-editors reveal their own window when they block navigation. Access retirement removes the
-protected windows and catalogs. The shared shell owns visibility and geometry only; it
-never stores or reconstructs a feature's draft.
+Floating Simple Chats stay mounted in the shell across internal page changes. A closed or
+minimized window keeps its unsent text without blocking navigation or taking focus from
+another conversation. Reopening it restores the same editor. Leaving or reloading the
+document still requests browser confirmation for unfinished input or a pending command.
+Access retirement removes the protected windows and catalogs. The shared shell owns
+visibility and geometry only. The editor keeps its own draft.
 The conversation-window wrapper hides its root without disposing its body. A fresh focus
 request restores a minimized window while retaining its geometry and editor.
 

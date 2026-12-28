@@ -8,6 +8,7 @@
     <MergeFieldView Label="Avatar" Field="Comparison.Avatar" Format="Avatar" Changed="Changed" ShowUnchanged="false" />
     <MergeFieldView Label="System prompt or decision question" Field="Comparison.Prompt" Format="Text" Changed="Changed" ShowUnchanged="false" />
     <MergeFieldView Label="Mode, provider, model and parameters" Field="Comparison.Runtime" Format="Runtime" Changed="Changed" ShowUnchanged="false" />
+    <MergeFieldView Label="Voice" Field="Comparison.Voice" Format="Voice" Changed="Changed" ShowUnchanged="false" />
     <MergeFieldView Label="Temperature" Field="Comparison.Temperature" Format="Text" Changed="Changed" ShowUnchanged="false" TestId="llm-chat-definition-review-temperature" />
     <MergeFieldView Label="Timeout (seconds)" Field="Comparison.Timeout" Format="Text" Changed="Changed" ShowUnchanged="false" />
     <MergeFieldView Label="Output contract" Field="Comparison.Output" Format="Output" Changed="Changed" ShowUnchanged="false" />
@@ -27,6 +28,7 @@
     [Parameter] public EventCallback<bool> Apply { get; set; }
     [Parameter] public bool RequiresAcknowledgement { get; set; }
     [Parameter] public ImmutableArray<DefinitionEditorProvider> Providers { get; set; } = [];
+    [Parameter] public ImmutableArray<DefinitionMicrophoneOption> Microphones { get; set; } = [];
     private DefinitionEditorComparison? observed;
     private bool acknowledged;
     protected override void OnParametersSet() {
@@ -37,6 +39,12 @@
     }
     private void Acknowledge(bool value) => acknowledged = value;
     private static string Text(string value) => value;
+    private string Voice(DefinitionVoiceChoice value) {
+        var service = Microphones.FirstOrDefault(option => option.Service == value.Service)?.Label
+            ?? (value.Service is { } route ? $"{route.Model} · {route.ProviderId}" : "No service");
+        var send = value.AutoSendRecording switch { true => "Send automatically", false => "Review before sending", null => "Use workspace" };
+        return $"{(value.Enabled ? "Enabled" : "Disabled")} · {service} · {(value.Language.Length == 0 ? "Automatic language" : value.Language)} · {send}";
+    }
     private static string Avatar(string value) => string.IsNullOrEmpty(value) ? "Default avatar" : value.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? "Custom avatar" : value;
     private string Runtime(DefinitionRuntimeChoice value) {
         var provider = Providers.FirstOrDefault(item => item.Option.Key.Value == value.ProviderId?.ToString("D"))?.Option;

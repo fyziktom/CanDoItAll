@@ -1960,7 +1960,7 @@ Use these workspace artifacts as input:
                 var live = await microphone.StartAsync(JsRuntime, operation.OwnerId, VoiceService, LiveTranscription.SingleOrDefault(),
                     token => VerifyVoiceAsync(operation, token), voiceOperationCancellation.Token,
                     partial: text => ShowLiveTranscript(operation, text),
-                    access: SelectedAgentVoiceAccess, chatProviderId: selectedAgent?.ProviderProfileId);
+                    access: SelectedAgentVoiceAccess, chatProviderId: selectedAgent?.ProviderProfileId, draftOnly: !voiceDraft.WasEmpty);
                 if (!IsVoiceOperationCurrent(operation)) {
                     return;
                 }
@@ -2040,7 +2040,7 @@ Use these workspace artifacts as input:
             composerGeneration++;
             composerKey++;
             ProtectUnsentDraft();
-            if (!merged.Send || result.RequiresReview) {
+            if (!merged.Send || !result.AutoSendRecording) {
                 SetVoiceStatus(result.RequiresReview ? "Review before sending" : "Added to draft", "info",
                     result.RequiresReview ? "Private transcription. Review the chat destination before sending." : null);
                 return;

@@ -18,6 +18,7 @@ internal static class LlmChatPersistenceMapper
             Summary = definition.Summary,
             AvatarImageUrl = definition.AvatarImageUrl,
             Status = definition.Status,
+            Voice = definition.Voice,
             CurrentRevision = definition.CurrentRevision.Value,
             CreatedAtUtc = definition.CreatedAtUtc,
             UpdatedAtUtc = definition.UpdatedAtUtc,
@@ -34,7 +35,8 @@ internal static class LlmChatPersistenceMapper
             new LlmChatDefinitionRevisionNumber(row.CurrentRevision),
             row.CreatedAtUtc,
             row.UpdatedAtUtc,
-            row.ConcurrencyToken);
+            row.ConcurrencyToken,
+            row.Voice);
 
     public static LlmChatDefinitionRevisionRow ToRow(LlmChatDefinitionRevision revision)
         => new()

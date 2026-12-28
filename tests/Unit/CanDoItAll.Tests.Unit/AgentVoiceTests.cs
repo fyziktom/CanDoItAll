@@ -48,12 +48,17 @@ public sealed partial class AgentVoiceTests
             new AgentVoiceSpeechTextPreprocessor(), new SpeechFirewall());
         var draft = await service.GetSettingsAsync();
         draft.SampleText = "First voice sample";
+        Assert.False(draft.AutoSendRecording);
+        draft.AutoSendRecording = true;
         var accepted = await service.SaveSettingsAsync(draft);
         Assert.True(accepted.UpdatedAtUtc > original.UpdatedAtUtc);
+        Assert.True((await service.GetSettingsAsync()).AutoSendRecording);
         Assert.Equal(accepted.UpdatedAtUtc, (await service.GetSettingsAsync()).UpdatedAtUtc);
         accepted.SampleText = "Second voice sample";
+        accepted.AutoSendRecording = false;
         var next = await service.SaveSettingsAsync(accepted);
         Assert.True(next.UpdatedAtUtc > accepted.UpdatedAtUtc);
+        Assert.False((await service.GetSettingsAsync()).AutoSendRecording);
         Assert.Equal("Second voice sample", (await service.GetSettingsAsync()).SampleText);
         Assert.Equal(512, (await catalog.GetSettingsAsync()).ArtifactPolicy.MaxInlinePayloadCharacters);
     }

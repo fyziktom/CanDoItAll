@@ -71,6 +71,16 @@ public sealed class CanonicalLlmChatProviderResolver(
             : Result<LlmChatResolvedProvider>.Failure(result.Errors);
     }
 
+    public async Task<bool> SupportsMicrophoneAsync(AgentVoiceRoute microphone, CancellationToken cancellationToken = default) {
+        if (microphone is not { IsEnabled: true, ProviderProfileId: { } id } || id == Guid.Empty) {
+            return false;
+        }
+        var profile = await providerSource.GetProviderAsync(id, cancellationToken).ConfigureAwait(false);
+        return profile is { IsEnabled: true } && profile.Id == id &&
+            (microphone.DriverKind == AgentVoiceDriverKind.VoiceHttp) == (profile.Kind == ProviderKind.VoiceHttp) &&
+            InferenceServices.Models(profile, microphone.Operation(false)).Contains(microphone.Model, StringComparer.Ordinal);
+    }
+
     public async Task<Result<IReadOnlyList<LlmChatProviderOption>>> ListOptionsAsync(
         CancellationToken cancellationToken = default)
     {

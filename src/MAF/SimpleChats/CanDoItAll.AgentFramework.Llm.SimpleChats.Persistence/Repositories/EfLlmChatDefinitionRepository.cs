@@ -187,6 +187,7 @@ public sealed class EfLlmChatDefinitionRepository(SimpleChatsDbContext dbContext
                 .SetProperty(row => row.Summary, definition.Summary)
                 .SetProperty(row => row.AvatarImageUrl, definition.AvatarImageUrl)
                 .SetProperty(row => row.Status, definition.Status)
+                .SetProperty(row => row.Voice, definition.Voice)
                 .SetProperty(row => row.CurrentRevision, definition.CurrentRevision.Value)
                 .SetProperty(row => row.UpdatedAtUtc, definition.UpdatedAtUtc)
                 .SetProperty(row => row.ConcurrencyToken, definition.ConcurrencyToken),

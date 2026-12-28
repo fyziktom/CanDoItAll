@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-26T21:25:19.097359+00:00",
+  "generated_utc": "2026-12-28T02:17:38.977255+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16668,
+  "allowance_count": 16678,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -15050,6 +15050,54 @@
       "count": 1
     },
     {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261228015458_AddSimpleChatVoiceSettings.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "1a3c48173878dc7f70823783c9706beeedf9895266ceb4e41a001a9760dafea1",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261228015458_AddSimpleChatVoiceSettings.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "549e6ef0eaf590474dfb47687e94da0e6f3fe040824d390094d1c21cfe7cf14c",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261228015458_AddSimpleChatVoiceSettings.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "df0d4d3faee4567701004222edd2d27b017a11315c296106db8cea2727c8fd1f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261228015458_AddSimpleChatVoiceSettings.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "e7a4bd140f7357dd3e557c890a7139c8c46b0b99b0535e4e2703fa2a2565f9e0",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261228015458_AddSimpleChatVoiceSettings.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "51b44672fbfb8832adad217b6fedf72f361d9c0430eb5bfbde684d4bfdcc303a",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261228015458_AddSimpleChatVoiceSettings.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "59bb41293140327ef3defa13caed4d263fbc6e87642cc261a46f010dab2aa80e",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261228015458_AddSimpleChatVoiceSettings.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "87d070e738d23d499f3b931190a7d7951ec3786d9e5a618cfbd4158a7d5a78cd",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261228015458_AddSimpleChatVoiceSettings.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "e6b23021d082f80820043f233218676d8ef3cfafa9113aef83f0c5c9bcb40620",
+      "count": 1
+    },
+    {
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/AppDbContextModelSnapshot.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "1d5feafa2928571bff08a24af049991a2b7bf3d2728ce05c200e4543eeae8bae",
@@ -21076,7 +21124,13 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ChatDictationServices.cs",
       "category": "case-policy",
-      "source_fingerprint": "b5b9677f37130e5ea1caf9d9c929892cc5465a243bd8e74d172f3b54b25c2746",
+      "source_fingerprint": "2f0a909d8904b30555d11010057e227054b24cd82c76d7c13164c8d934f32501",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ChatDictationServices.cs",
+      "category": "case-policy",
+      "source_fingerprint": "4fc92e345862d9f154d6c656532176998250d5af55fdb162df2afcb95f06abfa",
       "count": 1
     },
     {
@@ -49648,7 +49702,7 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
       "category": "case-policy",
-      "source_fingerprint": "6b43c4f70efb4ba3b4b41d6aa409342f4e9ea12df85bcbc8f48bbccfa51dbd79",
+      "source_fingerprint": "72cc7420742952845330575df35ab4f74f3db2b5d8deffc747c6438ef812b252",
       "count": 1
     },
     {
@@ -49661,6 +49715,12 @@
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
       "category": "case-policy",
       "source_fingerprint": "e4a6a117eb51bd20d71afe7a2337c8e7d84ce144aa7ba316b010f6f042dfd1ed",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentDetailsDialog.razor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "fa34cc87853b6735ba8761748ddcea18161cc6e19b4a1774cea72b009276b23f",
       "count": 1
     },
     {

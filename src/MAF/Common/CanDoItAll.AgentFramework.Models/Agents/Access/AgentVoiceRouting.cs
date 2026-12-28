@@ -12,6 +12,10 @@ public sealed record AgentVoiceRouting {
     [Description("Microphone route. HTTP accepts a completed recording, Realtime streams while recording.")]
     public AgentVoiceRoute? Microphone { get; init; }
 
+    [Description("Send completed microphone transcripts automatically when safe. False keeps a draft for review. Omit or use null to inherit the workspace setting.")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? AutoSendRecording { get; init; }
+
     [Description("Uploaded recordings. This must use an HTTP transcription service.")]
     public AgentVoiceRoute? Files { get; init; }
 

@@ -47,6 +47,9 @@ public interface ILlmChatProviderResolver
         => Task.FromResult(Result<LlmChatResolvedProvider>.Failure(Error.Validation(
             "Decision models are unavailable on this host.", Common.LlmChatErrorCodes.ModelNotSupported)));
 
+    Task<bool> SupportsMicrophoneAsync(AgentVoiceRoute microphone, CancellationToken cancellationToken = default)
+        => Task.FromResult(false);
+
     Task<Result<IReadOnlyList<LlmChatProviderOption>>> ListOptionsAsync(
         CancellationToken cancellationToken = default);
 }

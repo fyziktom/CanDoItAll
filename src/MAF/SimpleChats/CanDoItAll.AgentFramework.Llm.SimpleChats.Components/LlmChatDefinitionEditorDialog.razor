@@ -5,6 +5,7 @@
 @using Microsoft.AspNetCore.Components.Routing
 @inject ILlmChatDefinitionUiGateway Definitions
 @inject ILlmChatProviderUiGateway Providers
+@inject IEnumerable<CanDoItAll.AgentFramework.Components.ChatDictationServices> DictationServices
 @inject ILlmChatUiAuthorizationFacade Authorization
 @inject ILogger<LlmChatDefinitionEditorSession> Logger
 @inject ILlmChatDefinitionEditorAccess EditorAccess
@@ -52,7 +53,7 @@
         session?.AcceptSharing(opening, api, shared) == true ? SharingChanged.InvokeAsync() : Task.CompletedTask;
 
     protected override void OnInitialized() {
-        session = new(Definitions, Providers, Authorization, Logger, EditorAccess, work => InvokeAsync(work));
+        session = new(Definitions, Providers, Authorization, Logger, EditorAccess, work => InvokeAsync(work), DictationServices.SingleOrDefault());
         session.Changed += OnChanged;
     }
     protected override Task OnParametersSetAsync() => session!.SetTargetAsync(DefinitionId);

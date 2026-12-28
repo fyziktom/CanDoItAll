@@ -166,7 +166,9 @@ public sealed class EfLlmChatConversationReadStore(SimpleChatsDbContext dbContex
                    revision.ProviderName,
                    revision.ProviderKind,
                    revision.Model),
-               transcript);
+               transcript,
+               definition.Status,
+               definition.Voice);
 
     private static LlmChatConversationReadModel Map(ConversationRow row)
         => new(
@@ -180,7 +182,8 @@ public sealed class EfLlmChatConversationReadStore(SimpleChatsDbContext dbContex
                     ? new LlmChatOperationId(activeTurnId)
                     : null,
                 row.Conversation.CreatedAtUtc,
-                row.Conversation.UpdatedAtUtc));
+                row.Conversation.UpdatedAtUtc),
+            row.DefinitionStatus == LlmChatDefinitionStatus.Active ? row.Voice : null);
 
     private static LlmChatTranscriptEntry MapMessage(LlmChatMessageRow row)
         => new(
@@ -213,5 +216,7 @@ public sealed class EfLlmChatConversationReadStore(SimpleChatsDbContext dbContex
         LlmChatConversationRow Conversation,
         string DefinitionName,
         LlmConversationProviderSnapshot ProviderModel,
-        LlmChatTranscriptRow Transcript);
+        LlmChatTranscriptRow Transcript,
+        LlmChatDefinitionStatus DefinitionStatus,
+        LlmChatVoiceSettings? Voice);
 }

@@ -79,7 +79,7 @@
                                     IsVoiceRecording="@managerChatVoiceRecording"
                                     IsVoiceTranscribing="@managerChatVoiceTranscribing"
                                     IsVoiceSpeaking="@managerChatVoiceSpeaking"
-                                    VoiceStatusText="@managerChatVoiceStatusText"
+                                    VoiceStatusText="@CurrentManagerVoiceStatus"
                                     VoiceStatusTone="@managerChatVoiceStatusTone"
                                     SendRequested="SendManagerChatMessageAsync"
                                     ApprovalDecisionsRequested="HandleManagerChatApprovalDecisionsAsync"
@@ -1916,6 +1916,10 @@
     }
 
     private readonly BrowserVoiceCapture managerMicrophone = new();
+    private string CurrentManagerVoiceStatus => managerChatVoiceRecording
+        ? managerMicrophone.RecordingStatus(managerVoiceDraft.CanSend(managerChatDraftPrompt, managerChatDraftAttachmentPaths.Count, managerDraftRevision))
+        : managerChatVoiceStatusText;
+
     private async Task ToggleManagerChatVoiceRecordingAsync() {
         if (managerChatVoiceStarting || managerChatVoiceTranscribing || !ManagerChatReady) {
             return;
@@ -1935,16 +1939,16 @@
             SetManagerChatVoiceStatus("Requesting microphone", "info");
             try {
                 managerVoiceDraft = VoiceDraft.Capture(managerChatDraftPrompt, managerChatDraftAttachmentPaths.Count, managerDraftRevision);
-                var live = await managerMicrophone.StartAsync(JsRuntime, operationContext.VoiceOwnerId.ToString("N"),
+                await managerMicrophone.StartAsync(JsRuntime, operationContext.VoiceOwnerId.ToString("N"),
                     voiceService, Services.GetService<IAgentLiveTranscriptionService>(),
                     token => VerifyManagerVoiceAsync(operationContext, token), managerVoiceLifetime.Token,
-                    access: ManagerChatVoiceAccess, chatProviderId: managerChatAgent?.ProviderProfileId);
+                    access: ManagerChatVoiceAccess, chatProviderId: managerChatAgent?.ProviderProfileId, draftOnly: !managerVoiceDraft.WasEmpty);
                 if (!IsCurrentManagerChatContext(operationContext)) {
                     return;
                 }
                 managerChatVoiceModeEnabled = ManagerChatVoiceAccess.Routing?.Speech?.IsEnabled != false;
                 managerChatVoiceRecording = true;
-                SetManagerChatVoiceStatus(live ? "Streaming to OpenAI" : "Recording", "danger");
+                SetManagerChatVoiceStatus(string.Empty, "danger");
             } catch (OperationCanceledException) {
                 if (IsCurrentManagerChatContext(operationContext)) {
                     SetManagerChatVoiceStatus("Recording cancelled", "neutral");
@@ -1989,11 +1993,15 @@
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(transcription.Text)) {
+                SetManagerChatVoiceStatus("Mic off · No speech detected", "warning");
+                return;
+            }
             var merged = managerVoiceDraft.Append(managerChatDraftPrompt, managerChatDraftAttachmentPaths.Count, managerDraftRevision, transcription.Text);
             managerChatDraftPrompt = merged.Text;
             managerDraftRevision++;
             managerChatComposerKey++;
-            if (!merged.Send || transcription.RequiresReview) {
+            if (!merged.Send || !transcription.AutoSendRecording) {
                 SetManagerChatVoiceStatus("Review draft", "info", transcription.RequiresReview ? "Private transcription. Review the chat destination before sending." : null);
                 return;
             }

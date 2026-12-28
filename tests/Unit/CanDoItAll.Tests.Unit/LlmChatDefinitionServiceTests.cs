@@ -29,6 +29,30 @@ public sealed class LlmChatDefinitionServiceTests
     }
 
     [Fact]
+    public void Voice_selection_is_validated_and_distinguishes_create_receipts() {
+        var microphone = new AgentVoiceRoute {
+            IsEnabled = true, ProviderProfileId = Guid.NewGuid(), DriverKind = AgentVoiceDriverKind.OpenAiRealtime,
+            Model = AgentVoiceDefaults.OpenAiLiveTranscriptionModel, Language = "cs"
+        };
+        var create = new CreateLlmChatDefinitionCommand("Support", "", "", "Instructions", Guid.NewGuid(), "model",
+            new LlmModelSettings(), null, null, "Initial");
+        LlmChatDefinitionCreateFingerprint Prepare(LlmChatVoiceSettings? voice) =>
+            LlmChatDefinitionCreatePreparation.Prepare(create with { Voice = voice }).Fingerprint;
+
+        var inherit = new LlmChatVoiceSettings(true, microphone);
+        Assert.NotEqual(Prepare(null), Prepare(inherit));
+        Assert.NotEqual(Prepare(inherit), Prepare(inherit with { IsEnabled = false }));
+        Assert.NotEqual(Prepare(inherit), Prepare(inherit with { AutoSendRecording = false }));
+        Assert.NotEqual(Prepare(inherit), Prepare(inherit with { AutoSendRecording = true }));
+        Assert.NotEqual(Prepare(inherit), Prepare(inherit with { Microphone = microphone with { Language = "en" } }));
+        Assert.Throws<ArgumentException>(() => Prepare(new(true)));
+        Assert.Throws<ArgumentException>(() => Prepare(new(false, microphone with { IsEnabled = false })));
+        Assert.Throws<ArgumentException>(() => Prepare(new(false, microphone with { Model = "" })));
+        Assert.Throws<ArgumentException>(() => Prepare(new(true, microphone with { ProviderProfileId = Guid.Empty })));
+        Assert.Throws<ArgumentException>(() => Prepare(new(true, microphone with { Language = "cs!" })));
+    }
+
+    [Fact]
     public void Requested_sharing_names_do_not_use_the_custom_tag_capacity_in_a_create_receipt() {
         var custom = Enumerable.Range(1, LlmChatDefinitionValidation.MaximumTags).Select(index => $"tag-{index:D2}").ToArray();
         var request = new CreateLlmChatDefinitionCommand("Support", "", "", "Instructions", Guid.NewGuid(), "model", new LlmModelSettings(),

@@ -1,4 +1,7 @@
+using System.ComponentModel;
+using System.Text.Json.Serialization;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
+using CanDoItAll.AgentFramework.Models;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 
@@ -16,6 +19,27 @@ public enum LlmChatDefinitionStatus
     Archived
 }
 
+[Description("Microphone preferences for the definition, shared by new and existing conversations independently of their pinned model revision.")]
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record LlmChatVoiceSettings(
+    [property: JsonRequired, Description("Enable microphone dictation for this Simple Chat. Disabled by default.")] bool IsEnabled,
+    [property: Description("An enabled transcription service with an explicit model and provider profile. Omission is valid only when dictation is disabled.")] AgentVoiceRoute? Microphone = null,
+    [property: Description("True sends a completed recording immediately. False keeps the text for review. Null or omission inherits the workspace preference.")] bool? AutoSendRecording = null) {
+    public void Validate() {
+        if (Microphone is null && !IsEnabled) {
+            return;
+        }
+        if (Microphone is not { IsEnabled: true, Model.Length: > 0 }) {
+            throw new ArgumentException("Choose a microphone provider and transcription model.");
+        }
+        try {
+            new AgentVoiceRouting { Microphone = Microphone }.Validate();
+        } catch (InvalidOperationException error) {
+            throw new ArgumentException(error.Message, nameof(Microphone), error);
+        }
+    }
+}
+
 public sealed record LlmChatDefinition
 {
     public LlmChatDefinition(
@@ -27,7 +51,8 @@ public sealed record LlmChatDefinition
         LlmChatDefinitionRevisionNumber currentRevision,
         DateTimeOffset createdAtUtc,
         DateTimeOffset updatedAtUtc,
-        long concurrencyToken)
+        long concurrencyToken,
+        LlmChatVoiceSettings? voice = null)
     {
         if (id.Value == Guid.Empty)
         {
@@ -50,6 +75,8 @@ public sealed record LlmChatDefinition
             throw new ArgumentException("Updated time cannot precede created time.", nameof(updatedAtUtc));
         }
 
+        voice?.Validate();
+        Voice = voice;
         Id = id;
         Name = LlmChatDefinitionValidation.NormalizeRequired(
             name,
@@ -84,4 +111,6 @@ public sealed record LlmChatDefinition
     public DateTimeOffset UpdatedAtUtc { get; }
 
     public long ConcurrencyToken { get; }
+
+    public LlmChatVoiceSettings? Voice { get; }
 }

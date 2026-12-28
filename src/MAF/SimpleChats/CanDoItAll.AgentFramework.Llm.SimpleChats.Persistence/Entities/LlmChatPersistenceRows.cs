@@ -18,6 +18,8 @@ internal sealed class LlmChatDefinitionRow
 
     public LlmChatDefinitionStatus Status { get; set; }
 
+    public LlmChatVoiceSettings? Voice { get; set; }
+
     public int CurrentRevision { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; }

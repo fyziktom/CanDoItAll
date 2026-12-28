@@ -5,6 +5,7 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Components;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Conversations;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Operations;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Voice;
@@ -30,6 +31,9 @@ internal static class AgentCompletionBrowserServices {
 }
 
 internal sealed class ConversationBrowserFixture : ILlmChatConversationUiGateway, ILlmChatOperationUiGateway, ILlmChatUiEventSessionGateway {
+    public Task<LlmChatUiResult<LlmChatVoiceSettings>> GetVoiceAsync(Guid conversationId, CancellationToken cancellationToken = default)
+        => Task.FromResult(LlmChatUiResult<LlmChatVoiceSettings>.Success(new(false)));
+
     private static readonly Guid DefinitionId = Guid.Parse("31000000-0000-0000-0000-000000000001");
     private static readonly Guid ProviderId = Guid.Parse("31000000-0000-0000-0000-000000000099");
     private readonly List<LlmChatConversationListItem> conversations = Enumerable.Range(1, 26).Select(index => Conversation(

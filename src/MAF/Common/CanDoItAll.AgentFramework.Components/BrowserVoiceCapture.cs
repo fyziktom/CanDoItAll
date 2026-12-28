@@ -14,12 +14,14 @@ public sealed class BrowserVoiceCapture : IDisposable {
     private Capture? active;
     public bool IsActive => active is not null;
     public bool RequiresReview => active?.Target?.RequiresReview == true;
+    public bool AutoSendRecording => active is { IsPreview: false, DraftOnly: false, Target: { RequiresReview: false } target } capture &&
+        (capture.Access?.Routing?.AutoSendRecording ?? target.Settings.AutoSendRecording);
     public Task? LiveCompletion => active?.Transcription;
     public string? LiveMonitorId => active?.Transcription is not null ? $"live-mic-{active.Owner}" : null;
 
     public string RecordingStatus(bool send) {
         var mode = LiveCompletion is null ? "Recording" : "Listening live";
-        return $"{mode} · Speak now · {(send && !RequiresReview ? "Stop to send" : "Stop to add to draft")}";
+        return $"{mode} · Speak now · {(send && AutoSendRecording ? "Stop to send" : "Stop to add to draft")}";
     }
 
     public async Task ObserveLiveFailureAsync(Func<Exception, Task> onFailure) {
@@ -76,7 +78,7 @@ public sealed class BrowserVoiceCapture : IDisposable {
         if (active is not null) {
             throw new InvalidOperationException("The microphone is already active.");
         }
-        var capture = new Capture(owner, lifetime, access, chatProviderId);
+        var capture = new Capture(owner, lifetime, access, chatProviderId) { DraftOnly = draftOnly };
         active = capture;
         try {
             var token = capture.Token;
@@ -97,8 +99,8 @@ public sealed class BrowserVoiceCapture : IDisposable {
             if (live is null || !settings.LiveSpeechToText.IsEnabled) {
                 throw new AgentVoiceException(AgentVoiceFailureKind.CapabilityUnavailable, "Live transcription is unavailable.");
             }
-            var outcome = draftOnly ? "Stop adds text to your draft. Choose Send to submit it." :
-                "Stop finishes the recording and may send the transcript to the agent.";
+            var outcome = !AutoSendRecording ? "Stop adds text to your draft. Choose Send to submit it." :
+                "Stop sends the transcript automatically unless review is required.";
             if (preview is null && !await js.InvokeAsync<bool>("confirm", token,
                 $"Stream microphone audio to OpenAI (api.openai.com) via {target.ProviderName} · {settings.LiveSpeechToText.Model}? Wait for Listening before speaking. {outcome} Provider charges may apply.")) {
                 throw new OperationCanceledException("Live microphone declined.");
@@ -135,6 +137,7 @@ public sealed class BrowserVoiceCapture : IDisposable {
         if (active is not { } capture || owner != capture.Owner) {
             throw new InvalidOperationException("The recording owner changed.");
         }
+        var autoSend = AutoSendRecording;
         active = null;
         try {
             using (capture) {
@@ -153,7 +156,7 @@ public sealed class BrowserVoiceCapture : IDisposable {
                         review |= current.RequiresReview;
                     }
                     await verify(token);
-                    return result with { RequiresReview = review };
+                    return result with { RequiresReview = review, AutoSendRecording = autoSend && !review };
                 }
                 if (capture.Transcription is { } live) {
                     try {
@@ -214,6 +217,7 @@ public sealed class BrowserVoiceCapture : IDisposable {
         public DateTimeOffset? Revision { get; set; }
         public AgentMicrophoneTarget? Target { get; set; }
         public bool IsPreview { get; set; }
+        public bool DraftOnly { get; init; }
         public CancellationToken Token => cancellation.Token;
         public DotNetObjectReference<LiveAudioSource>? Source { get; set; }
         public Task<AgentVoiceTranscriptionResult>? Transcription { get; set; }

@@ -73,7 +73,8 @@ public sealed class LlmChatConversationApplicationService(
                     conversation,
                     definition.Name,
                     ToProviderModel(revision),
-                    transcript));
+                    transcript,
+                    Voice: definition.Voice));
             }, cancellationToken).ConfigureAwait(false);
         }
         catch (ArgumentException exception)
@@ -257,7 +258,8 @@ public sealed class LlmChatConversationApplicationService(
             transcript.Conversation.ProviderModel,
             transcript.Conversation.Transcript,
             transcript.Entries,
-            transcript.NextCursor));
+            transcript.NextCursor,
+            transcript.Conversation.Voice));
     }
 
     public async Task<Result<IReadOnlyList<LlmChatConversationDetails>>> ListAsync(
@@ -286,7 +288,7 @@ public sealed class LlmChatConversationApplicationService(
     }
 
     private static LlmChatConversationDetails Map(LlmChatConversationReadModel model)
-        => new(model.Conversation, model.DefinitionName, model.ProviderModel, model.Transcript);
+        => new(model.Conversation, model.DefinitionName, model.ProviderModel, model.Transcript, Voice: model.Voice);
 
     private async Task<Result<LlmChatConversationDetails>> BuildDetailsAsync(
         LlmChatConversation conversation,
@@ -305,7 +307,8 @@ public sealed class LlmChatConversationApplicationService(
                 conversation,
                 definition.Name,
                 ToProviderModel(revision),
-                transcript));
+                transcript,
+                Voice: definition.Voice));
     }
 
     private static LlmConversationProviderSnapshot ToProviderModel(LlmChatDefinitionRevision revision)

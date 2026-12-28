@@ -57,31 +57,50 @@ For Realtime, confirm the destination first. The level meter shows microphone
 input and the timer counts captured audio. If the provider supplies interim words,
 they appear as a preview. Pausing speech does not finish the turn.
 
-Choose **Stop** to finish. With an empty, unchanged draft the final transcript
-is sent to the agent unless the route requires review. With draft text,
-attachments or a change during recording, review the transcript in the composer
-and choose **Send**. **Cancel recording** discards the turn without sending a
-chat message. Audio already streamed to the provider can still incur charges.
+Choose **Stop** to finish. By default the final transcript stays in the composer
+for editing. Choose **Send** when it is ready. To send on Stop, enable **Send
+transcripts automatically when recording stops** in **Agents → Voice defaults**.
+In an agent or Simple Chat, **Voice → After recording** can inherit the workspace
+choice, require review or send automatically.
+
+Automatic sending requires an empty, unchanged composer and a route that allows
+it. Existing text, attachments, edits during recording and mandatory privacy
+review keep the final text in the draft. Interim words never send a message.
+**Cancel recording** discards the turn. Audio already streamed to a provider can
+still incur charges.
 
 The microphone is off during transcription and playback. Use **Record** to reply.
 Reading replies aloud and capturing microphone input are separate controls.
 If live capture is interrupted, check the input device or connection and start
 a new recording. An incomplete stream never becomes a chat message.
 
-### Dictating in floating chats
+### Simple Chats and floating windows
 
-A floating agent chat follows the same microphone route and **Stop** behavior as
-the full agent chat. In a Simple Chat, choose an enabled transcription service
-next to **Record**. **Live** shows interim words as you speak. **After stop**
-transcribes the completed recording. The workspace microphone is selected when
-available. Choose the spoken language beside the microphone selector if automatic
-detection is unreliable. These selections apply only to this conversation window.
+Open **Agents → Simple Chats → Definitions**, edit a definition and select
+**Voice → Enable voice input**. Voice starts off for new and existing Simple
+Chats. When available, the OpenAI default profile's Realtime service appears
+first. Choosing a service does not enable recording. Save the definition to
+apply the microphone, spoken language and delivery choice to both new and
+existing conversations. Reload an already open conversation after changing its
+settings. The conversation keeps its pinned chat model.
 
-In Simple Chats, **Stop** appends the final text to the draft. Review it and
-choose **Send** to submit. **Cancel recording**, hiding or minimizing the
-window, and switching conversations discard the pending recording. Account
-users need access to the conversation, execution rights and permission to invoke
-providers. The language model for the chat and the microphone service can differ.
+The microphone selector beside **Record** changes the transcription service
+for the current window. **Realtime** shows interim words while you speak.
+**After stop** transcribes a completed recording. The chat model and microphone
+service may use different providers. Account users need conversation access,
+execution rights and permission to invoke providers.
+
+Regular and floating chats share the same delivery rules. Hiding or minimizing
+a Simple Chat, cancelling or switching conversations stops a pending recording.
+Hiding a floating chat keeps its draft in the current session. You can navigate
+to another page and reopen the window from **Chats → Active** to finish editing.
+
+The definition editor API stores these preferences in `voice`. Omitting it or
+sending null on update preserves the saved value. Send `{"isEnabled":false}`
+to disable input. Enabling requires a microphone route with an enabled provider
+and model. The nullable `autoSendRecording` property inherits the workspace
+setting when omitted or null. For agents the override is in
+`voiceAccess.routing.autoSendRecording`.
 
 ### Voice providers
 

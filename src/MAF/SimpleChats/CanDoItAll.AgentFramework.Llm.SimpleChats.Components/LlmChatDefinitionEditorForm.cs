@@ -17,6 +17,8 @@ internal static class LlmChatDefinitionEditorForm {
             Summary = editor.Definition.Summary,
             AvatarImageUrl = editor.Definition.AvatarImageUrl,
             SystemPrompt = editor.SystemPrompt,
+            Voice = editor.Voice is { } voice ? new(voice.IsEnabled, voice.Microphone is { } mic ? ToPresentation(mic) : null,
+                voice.Microphone?.Language ?? "", voice.AutoSendRecording) : new(),
             Mode = editor.Definition.Decision is null ? DefinitionEditorMode.Chat : DefinitionEditorMode.Decision,
             Protocol = editor.Definition.Decision is { } preset ? ToPresentation(preset.Protocol) : null,
             Threshold = (editor.Definition.Decision?.Threshold ?? 0.5).ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -91,6 +93,22 @@ internal static class LlmChatDefinitionEditorForm {
             return Invalid("JSON schema output requires a schema name and valid JSON schema.", out mutation, out validationMessage);
         }
 
+        var voice = values.Voice;
+        if (voice.Enabled && voice.Service is null) {
+            return Invalid("Choose a transcription service in Voice.", out mutation, out validationMessage);
+        }
+        if (voice.Language.Length > 32 || voice.Language.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')) {
+            return Invalid("Check the language code in Voice.", out mutation, out validationMessage);
+        }
+        var microphone = voice.Service is not { } service ? null : new AgentVoiceRoute {
+            IsEnabled = true, ProviderProfileId = service.ProviderId, Model = service.Model, Language = voice.Language,
+            DriverKind = service.Kind switch {
+                DefinitionMicrophoneKind.OpenAi => AgentVoiceDriverKind.OpenAi,
+                DefinitionMicrophoneKind.VoiceHttp => AgentVoiceDriverKind.VoiceHttp,
+                DefinitionMicrophoneKind.OpenAiRealtime => AgentVoiceDriverKind.OpenAiRealtime,
+                _ => throw new ArgumentOutOfRangeException(nameof(values))
+            }
+        };
         var tags = TagTextValueNormalizer.NormalizeTags(DefinitionSharingTags.Custom(values.Tags),
             Definitions.LlmChatDefinitionValidation.MaximumTags);
         mutation = new(
@@ -109,10 +127,19 @@ internal static class LlmChatDefinitionEditorForm {
             values.SchemaName,
             values.SchemaDescription,
             values.RevisionReason,
-            tags.ToImmutableArray(), decision);
+            tags.ToImmutableArray(), decision, new(voice.Enabled, microphone, voice.AutoSendRecording));
         validationMessage = string.Empty;
         return true;
     }
+
+    public static DefinitionMicrophone ToPresentation(AgentVoiceRoute route) => new(
+        route.ProviderProfileId ?? throw new ArgumentException("A microphone requires a provider.", nameof(route)),
+        route.DriverKind switch {
+            AgentVoiceDriverKind.OpenAi => DefinitionMicrophoneKind.OpenAi,
+            AgentVoiceDriverKind.VoiceHttp => DefinitionMicrophoneKind.VoiceHttp,
+            AgentVoiceDriverKind.OpenAiRealtime => DefinitionMicrophoneKind.OpenAiRealtime,
+            _ => throw new ArgumentOutOfRangeException(nameof(route))
+        }, route.Model);
 
     public static DefinitionDecisionProtocol ToPresentation(DecisionProtocol protocol) => protocol switch {
         DecisionProtocol.Ollama => DefinitionDecisionProtocol.Ollama,

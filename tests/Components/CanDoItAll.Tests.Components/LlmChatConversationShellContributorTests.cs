@@ -381,6 +381,9 @@ public sealed class LlmChatConversationShellContributorTests
     private sealed class StubConversationGateway(LlmChatConversationListItem? createdConversation)
         : ILlmChatConversationUiGateway
     {
+        public Task<LlmChatUiResult<LlmChatVoiceSettings>> GetVoiceAsync(Guid conversationId, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Guid? CreatedDefinitionId { get; private set; }
         public LlmChatConversationListItem? CreateResult { get; set; } = createdConversation;
 

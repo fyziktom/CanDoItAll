@@ -16,7 +16,8 @@
 @inject ILogger<LlmChatOperationFollower> FollowerLogger
 @implements IAsyncDisposable
 
-<NavigationLock ConfirmExternalNavigation="@(HasUnfinishedDraft || controller?.IsMutating == true)" OnBeforeInternalNavigation="GuardNavigation" />
+<NavigationLock ConfirmExternalNavigation="@(HasUnfinishedDraft || controller?.IsMutating == true)"
+                OnBeforeInternalNavigation="@InternalNavigationGuard" />
 
 @if (!Focused && controller?.Authorization.CanRead == true) {
     <InferenceCatalogFilterBar Changed="RefreshAvailabilityAsync" Loading="@controller.IsLoading" />
@@ -41,6 +42,7 @@
     [Parameter] public Guid? InitialConversationId { get; set; }
     [Parameter] public EventCallback<Guid?> SelectedConversationIdChanged { get; set; }
     [Parameter] public bool Focused { get; set; }
+    [Parameter] public bool RetainedByShell { get; set; }
     [Parameter] public Func<string, Guid?, bool>? RetainsNavigation { get; set; }
     [Parameter] public EventCallback NavigationBlocked { get; set; }
     private LlmChatConversationWorkspaceController? controller;
@@ -369,12 +371,7 @@
                 }
                 break;
             case ConversationWorkspaceAction.Send when recording is null:
-                if (await WithOperationAccessAsync(() => controller.SendAsync(submittedMessage, CancellationToken.None)) && controller.IsCurrentSelection(intent.Generation)) {
-                    if (submittedRevision == draftRevision) {
-                        ClearComposer();
-                    }
-                    RestartFollower();
-                }
+                await SendDraftAsync(intent.Generation, submittedMessage, submittedRevision);
                 break;
             case ConversationWorkspaceAction.CancelResponse when intent.OperationId is { } cancelId:
                 await WithOperationAccessAsync(() => controller.CancelActiveOperationAsync(cancelId, CancellationToken.None));
@@ -385,6 +382,21 @@
             case ConversationWorkspaceAction.Abandon when intent.OperationId is { } abandonId:
                 await WithOperationAccessAsync(() => controller.AbandonActiveOperationAsync(abandonId, CancellationToken.None));
                 break;
+        }
+    }
+
+    private async Task SendDraftAsync(long generation, string message, long revision, DictationSession? session = null) {
+        async Task<bool> SubmitAsync() {
+            if (!controller!.IsCurrentSelection(generation) || session is not null && (!Owns(session) || draftRevision != revision)) {
+                return false;
+            }
+            return await controller.SendAsync(message, CancellationToken.None);
+        }
+        if (await WithOperationAccessAsync(SubmitAsync) && controller!.IsCurrentSelection(generation)) {
+            if (revision == draftRevision) {
+                ClearComposer();
+            }
+            RestartFollower();
         }
     }
 
@@ -572,6 +584,10 @@
         draftRevision++;
         composerKey++;
     }
+
+    private EventCallback<LocationChangingContext> InternalNavigationGuard => RetainedByShell
+        ? default
+        : EventCallback.Factory.Create<LocationChangingContext>(this, GuardNavigation);
 
     private async Task GuardNavigation(LocationChangingContext context) {
         if (HasUnfinishedDraft || controller?.IsMutating == true) {

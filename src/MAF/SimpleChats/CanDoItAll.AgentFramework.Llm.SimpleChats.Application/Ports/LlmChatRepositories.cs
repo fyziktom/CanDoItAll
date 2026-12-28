@@ -96,7 +96,8 @@ public sealed record LlmChatConversationReadModel(
     LlmChatConversation Conversation,
     string DefinitionName,
     LlmConversationProviderSnapshot ProviderModel,
-    LlmChatConversationEngineState Transcript);
+    LlmChatConversationEngineState Transcript,
+    LlmChatVoiceSettings? Voice = null);
 
 public sealed record LlmChatTranscriptReadModel(
     LlmChatConversationReadModel Conversation,

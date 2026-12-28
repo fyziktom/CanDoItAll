@@ -33,7 +33,8 @@ public sealed record LlmChatDefinitionMutation(
     string SchemaDescription,
     string RevisionReason,
     IReadOnlyList<string> Tags,
-    LlmChatDecisionPreset? Decision = null);
+    LlmChatDecisionPreset? Decision = null,
+    LlmChatVoiceSettings? Voice = null);
 
 public sealed record LlmChatDefinitionListItem(
     Guid DefinitionId,
@@ -61,7 +62,8 @@ public sealed record LlmChatDefinitionEditor(
     string SchemaJson,
     string SchemaName,
     string SchemaDescription,
-    string RevisionReason);
+    string RevisionReason,
+    LlmChatVoiceSettings? Voice = null);
 
 public interface ILlmChatDefinitionUiGateway
 {
@@ -187,7 +189,7 @@ public sealed class LlmChatDefinitionUiGateway(
             mutation.Timeout,
             ToResponseFormat(mutation),
             mutation.RevisionReason,
-            mutation.Tags, mutation.Decision), cancellationToken), ToEditor, static editor => editor.Definition).ConfigureAwait(false);
+            mutation.Tags, mutation.Decision, mutation.Voice), cancellationToken), ToEditor, static editor => editor.Definition).ConfigureAwait(false);
     }
 
     public async Task<LlmChatUiResult<LlmChatDefinitionEditor>> UpdateAsync(
@@ -220,7 +222,7 @@ public sealed class LlmChatDefinitionUiGateway(
             ToResponseFormat(mutation),
             mutation.RevisionReason,
             expectedConcurrencyToken,
-            mutation.Tags, mutation.Decision), cancellationToken), ToEditor, static editor => editor.Definition).ConfigureAwait(false);
+            mutation.Tags, mutation.Decision, mutation.Voice), cancellationToken), ToEditor, static editor => editor.Definition).ConfigureAwait(false);
     }
 
     public async Task<LlmChatUiResult<LlmChatDefinitionListItem>> ChangeStatusAsync(
@@ -317,7 +319,8 @@ public sealed class LlmChatDefinitionUiGateway(
             schemaJson,
             schemaName,
             schemaDescription,
-            revision.Reason);
+            revision.Reason,
+            details.Definition.Voice);
     }
 
     private static LlmModelSettings ToSettings(LlmChatDefinitionMutation mutation)

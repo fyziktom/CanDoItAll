@@ -79,6 +79,9 @@ internal sealed record LlmChatDefinitionMutationApiRequest(
     long? ExpectedConcurrencyToken = null) {
     [System.ComponentModel.Description("Optional predicate preset. Supply the question in systemPrompt and omit chat generation settings.")]
     public LlmChatDecisionPreset? Decision { get; init; }
+
+    [System.ComponentModel.Description("Dictation settings for all conversations of this definition. Null or omission disables voice on create and preserves it on update. Set isEnabled to false to disable it explicitly.")]
+    public LlmChatVoiceSettings? Voice { get; init; }
 }
 
 /// <summary>
@@ -330,6 +333,10 @@ internal sealed record LlmChatDefinitionEditorApiResponse(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [System.ComponentModel.Description("Decision mode and threshold. Omitted for ordinary chats.")]
     public LlmChatDecisionPreset? Decision { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [System.ComponentModel.Description("Microphone and send preferences of this definition, including existing conversations. Absent when voice has never been configured.")]
+    public LlmChatVoiceSettings? Voice { get; init; }
 }
 
 /// <summary>Model settings stored with an LLM Chat definition revision.</summary>

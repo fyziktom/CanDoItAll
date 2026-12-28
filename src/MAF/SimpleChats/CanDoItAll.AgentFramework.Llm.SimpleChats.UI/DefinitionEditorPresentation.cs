@@ -4,7 +4,12 @@ using Microsoft.AspNetCore.Components;
 
 namespace CanDoItAll.AgentFramework.Llm.SimpleChats.UI;
 
-public enum DefinitionEditorSection { Identity, Runtime, Output, Sharing }
+public enum DefinitionEditorSection { Identity, Runtime, Output, Voice, Sharing }
+public enum DefinitionMicrophoneKind { OpenAi, VoiceHttp, OpenAiRealtime }
+public sealed record DefinitionMicrophone(Guid ProviderId, DefinitionMicrophoneKind Kind, string Model);
+public sealed record DefinitionMicrophoneOption(Guid Key, string Label, DefinitionMicrophone Service, string Language);
+public sealed record DefinitionVoiceChoice(bool Enabled = false, DefinitionMicrophone? Service = null,
+    string Language = "", bool? AutoSendRecording = null);
 public enum DefinitionEditorMode { Chat, Decision }
 public enum DefinitionDecisionProtocol { Ollama, OpenAI, StructuredChat }
 public sealed record DefinitionDecisionRoute(string Model, DefinitionDecisionProtocol Protocol);
@@ -21,6 +26,7 @@ public sealed record DefinitionEditorValues {
     public string Summary { get; init; } = "";
     public string AvatarImageUrl { get; init; } = "";
     public string SystemPrompt { get; init; } = "";
+    public DefinitionVoiceChoice Voice { get; init; } = new();
     public DefinitionEditorMode Mode { get; init; }
     public DefinitionDecisionProtocol? Protocol { get; init; }
     public string Threshold { get; init; } = "0.5";
@@ -62,6 +68,9 @@ public sealed record DefinitionEditorPresentation(long Generation, Guid? Target,
     string ValidationMessage = "", DefinitionEditorComparison? Comparison = null, bool Unconfirmed = false,
     bool ConfirmDiscard = false, bool IsComparing = false, string Notice = "", bool NeedsReview = false, bool Saved = false, bool CanUndoComparison = false) {
     public static DefinitionEditorPresentation Initial { get; } = new(0, null, DefinitionEditorPhase.Loading);
+    public ImmutableArray<DefinitionMicrophoneOption> Microphones { get; init; } = [];
+    public bool MicrophonesUnavailable { get; init; }
+    public bool WorkspaceAutoSend { get; init; }
     public string Title => Target.HasValue ? "Edit definition" : "New definition";
     public string Error => Failure switch {
         DefinitionEditorFailure.Authorization => "Manage Simple Chats permission is required to edit reusable definitions.",

@@ -2025,6 +2025,13 @@ public sealed class LlmChatsDatabaseTransferIntegrationTests
         await using var sourceContext = source.CreateDbContext();
         await using var targetContext = target.CreateDbContext();
         var attributedProjectId = Guid.NewGuid();
+        var voice = new LlmChatVoiceSettings(true, new AgentVoiceRoute {
+            IsEnabled = true, ProviderProfileId = Guid.NewGuid(), DriverKind = AgentVoiceDriverKind.OpenAiRealtime,
+            Model = AgentVoiceDefaults.OpenAiLiveTranscriptionModel
+        }, false);
+        await sourceContext.Set<LlmChatDefinitionRow>()
+            .Where(row => row.Id == seeded.DefinitionId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Voice, voice));
         await sourceContext.Set<LlmChatOperationRow>()
             .Where(row => row.Id == seeded.OperationId)
             .ExecuteUpdateAsync(setters => setters
@@ -2040,7 +2047,7 @@ public sealed class LlmChatsDatabaseTransferIntegrationTests
 
         Assert.True(result.Success, result.Message);
         Assert.True(result.RecordsCopied >= 9);
-        Assert.True(await targetContext.Set<LlmChatDefinitionRow>().AnyAsync(row => row.Id == seeded.DefinitionId));
+        Assert.Equal(voice, (await targetContext.Set<LlmChatDefinitionRow>().SingleAsync(row => row.Id == seeded.DefinitionId)).Voice);
         Assert.Equal(2, await targetContext.Set<LlmChatDefinitionRevisionRow>().CountAsync(row => row.DefinitionId == seeded.DefinitionId));
         Assert.True(await targetContext.Set<LlmChatDefinitionTagRow>().AnyAsync(row => row.DefinitionId == seeded.DefinitionId));
         Assert.True(await targetContext.Set<LlmChatConversationRow>().AnyAsync(row => row.Id == seeded.ConversationId));

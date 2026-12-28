@@ -1023,6 +1023,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         if (live) {
             var voice = scope.ServiceProvider.GetRequiredService<IAgentVoiceService>();
             var audio = await voice.GetSettingsAsync();
+            audio.AutoSendRecording = true;
             audio.SpeechToText = new() { IsEnabled = true, ProviderProfileId = provider, Model = "whisper-1", Language = "en" };
             audio.TextToSpeech = new() { IsEnabled = true, ProviderProfileId = provider, Model = "tts-1", VoiceId = "alloy" };
             await voice.SaveSettingsAsync(audio);

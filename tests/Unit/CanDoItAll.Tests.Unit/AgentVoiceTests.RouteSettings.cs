@@ -13,8 +13,10 @@ public sealed partial class AgentVoiceTests {
         Assert.Equal(AgentVoiceDriverKind.OpenAi, legacy.SpeechToText.DriverKind);
         Assert.Equal(AgentVoiceMicrophoneMode.AfterStop, legacy.MicrophoneMode);
         Assert.False(legacy.LiveSpeechToText.IsEnabled);
+        Assert.False(legacy.AutoSendRecording);
         var next = AgentVoiceSettingsNormalizer.Normalize(legacy);
         next.MicrophoneMode = AgentVoiceMicrophoneMode.Live;
+        next.AutoSendRecording = true;
         next.LiveSpeechToText.ProviderProfileId = Guid.NewGuid();
         next.LiveSpeechToText.IsEnabled = true;
         next.LiveSpeechToText.Language = "cs";
@@ -22,6 +24,7 @@ public sealed partial class AgentVoiceTests {
         var actual = JsonSerializer.Deserialize<AgentVoiceSettings>(json, JsonSerializerOptions.Web)!;
         Assert.Equal(AgentVoiceSettings.CurrentSchemaVersion, actual.SchemaVersion);
         Assert.Equal(AgentVoiceMicrophoneMode.Live, actual.MicrophoneMode);
+        Assert.True(actual.AutoSendRecording);
         Assert.Equal(next.LiveSpeechToText.ProviderProfileId, actual.LiveSpeechToText.ProviderProfileId);
         Assert.Equal("cs", actual.LiveSpeechToText.Language);
         Assert.Equal("old-file-model", actual.SpeechToText.Model);

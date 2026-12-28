@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Persistence.Entities;
@@ -11,12 +12,22 @@ internal sealed class LlmChatDefinitionConfiguration : IEntityTypeConfiguration<
     public void Configure(EntityTypeBuilder<LlmChatDefinitionRow> builder)
     {
         builder.ToTable("LlmChats_Definitions");
+        builder.Property(row => row.Voice).HasColumnType("jsonb").HasConversion(
+            voice => JsonSerializer.Serialize(voice, JsonSerializerOptions.Web),
+            json => ReadVoice(json));
         builder.HasKey(row => row.Id);
         builder.Property(row => row.Name).HasMaxLength(LlmChatDefinitionValidation.MaximumNameLength).IsRequired();
         builder.Property(row => row.Summary).HasMaxLength(LlmChatDefinitionValidation.MaximumSummaryLength).IsRequired();
         builder.Property(row => row.AvatarImageUrl).IsRequired();
         builder.Property(row => row.ConcurrencyToken).IsConcurrencyToken();
         builder.HasIndex(row => new { row.Status, row.Name });
+    }
+
+    private static LlmChatVoiceSettings ReadVoice(string json) {
+        var voice = JsonSerializer.Deserialize<LlmChatVoiceSettings>(json, JsonSerializerOptions.Web)
+            ?? throw new InvalidDataException("Stored Simple Chat voice settings are empty.");
+        voice.Validate();
+        return voice;
     }
 }
 

@@ -3,6 +3,7 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Conversations;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using CanDoItAll.SharedKernel;
 using Microsoft.Extensions.Logging;
 
@@ -39,6 +40,8 @@ public sealed record LlmChatConversationView(
 
 public interface ILlmChatConversationUiGateway
 {
+    Task<LlmChatUiResult<LlmChatVoiceSettings>> GetVoiceAsync(Guid conversationId, CancellationToken cancellationToken = default);
+
     Task<LlmChatUiResult<LlmChatPage<LlmChatConversationListItem, LlmChatConversationCursor>>> ListPageAsync(
         LlmChatConversationQuery query,
         CancellationToken cancellationToken = default);
@@ -73,6 +76,21 @@ public sealed class LlmChatConversationUiGateway(
     ILlmChatUiConversationScope? scope = null,
     ILlmChatUsage? usage = null, Models.IInferenceCatalog? availability = null) : ILlmChatConversationUiGateway
 {
+    public async Task<LlmChatUiResult<LlmChatVoiceSettings>> GetVoiceAsync(Guid conversationId, CancellationToken cancellationToken = default) {
+        if (!await authorization.IsAllowedAsync(LlmChatUiPermission.Execute, cancellationToken)) {
+            return LlmChatUiResultMapper.Forbidden<LlmChatVoiceSettings>(LlmChatUiPermission.Execute);
+        }
+        if (!TryCreateId(conversationId, out var id) ||
+            scope is not null && !await scope.CanAccessAsync(conversationId, null, cancellationToken)) {
+            return LlmChatUiResultMapper.Invalid<LlmChatVoiceSettings>("Select a valid Simple Chat conversation.");
+        }
+        var result = await conversations.GetAsync(id, cancellationToken).ConfigureAwait(false);
+        if (result.IsSuccess && result.Value!.Conversation.Status != LlmChatConversationStatus.Active) {
+            return LlmChatUiResultMapper.Invalid<LlmChatVoiceSettings>("The conversation is read-only.");
+        }
+        return LlmChatUiResultMapper.Map(result, details => details.Voice ?? new LlmChatVoiceSettings(false));
+    }
+
     public async Task<LlmChatUiResult<LlmChatPage<LlmChatConversationListItem, LlmChatConversationCursor>>> ListPageAsync(
         LlmChatConversationQuery query,
         CancellationToken cancellationToken = default)

@@ -16,6 +16,7 @@ public sealed record MicrophoneChoice(Guid? Key, string Label);
 public sealed record DictationPresentation(ImmutableArray<MicrophoneChoice> Choices, Guid? Selected, DictationPhase Phase,
     string Status, string? MonitorId, string Transcript) {
     public bool ShowLanguage { get; init; }
+    public bool AutoSendRecording { get; init; }
     public string Language { get; init; } = string.Empty;
     public bool Recording => Phase == DictationPhase.Recording;
     public bool Busy => Phase is DictationPhase.Starting or DictationPhase.Finishing;

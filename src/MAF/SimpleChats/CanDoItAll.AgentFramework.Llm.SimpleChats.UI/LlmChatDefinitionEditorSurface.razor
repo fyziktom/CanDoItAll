@@ -62,7 +62,8 @@
                                 Disabled="@(isBusy || Presentation.IsComparing)" data-testid="llm-chat-definition-review-undo" />
                     }
                     @if (Presentation.Comparison is { } comparison) {
-                        <DefinitionComparisonSurface Comparison="comparison" Providers="Presentation.Providers" Changed="ComparisonChanged" RequiresAcknowledgement="Presentation.Unconfirmed" Apply="ApplyComparisonAsync" />
+                        <DefinitionComparisonSurface Comparison="comparison" Providers="Presentation.Providers" Microphones="Presentation.Microphones"
+                                                     Changed="ComparisonChanged" RequiresAcknowledgement="Presentation.Unconfirmed" Apply="ApplyComparisonAsync" />
                     }
                     @if (Presentation.ConfirmDiscard) {
                         <Alert AlertStyle="AlertStyle.Warning" data-testid="llm-chat-definition-discard-confirmation">
@@ -307,6 +308,48 @@
                                     </Stack>
                                 </FormSection>
                             </TabsItem>
+                            <TabsItem Text="Voice" Icon="mic" data-testid="llm-chat-definition-tab-voice">
+                                <FormSection Title="Voice" Description="Dictate messages in this Simple Chat, including its floating windows.">
+                                    <Stack GapScale="LayoutGap.Medium">
+                                        <FormField Text="Enable voice input">
+                                            <CheckBox TValue="bool" Value="@form.Voice.Enabled" ValueChanged="EnableVoiceAsync"
+                                                      Disabled="@(fieldsBlocked || !form.Voice.Enabled && SelectedMicrophone is null)"
+                                                      data-testid="llm-chat-definition-voice-enabled" />
+                                        </FormField>
+                                        @if (Presentation.MicrophonesUnavailable || Presentation.ProvidersUnavailable) {
+                                            <Alert AlertStyle="AlertStyle.Warning">Could not load transcription services. Reopen this editor to try again.</Alert>
+                                        } else if (!isLoadingProviders && Presentation.Microphones.IsEmpty) {
+                                            <Alert AlertStyle="AlertStyle.Info">Enable a transcription service in Providers to use voice input.</Alert>
+                                        } else if (!isLoadingProviders && SelectedMicrophone is null) {
+                                            <Alert AlertStyle="AlertStyle.Warning">The saved service is unavailable. Choose another service or disable voice input.</Alert>
+                                        }
+                                        <FormField Text="Transcription service">
+                                            <SelectInput TValue="Guid?" Value="@SelectedMicrophone?.Key" ValueChanged="SelectMicrophoneAsync"
+                                                         Disabled="@(fieldsBlocked || Presentation.Microphones.IsEmpty)"
+                                                         data-testid="llm-chat-definition-voice-service">
+                                                @if (SelectedMicrophone is null) {
+                                                    <option value="" disabled>@(form.Voice.Service?.Model ?? "No transcription service")</option>
+                                                }
+                                                @foreach (var microphone in Presentation.Microphones) {
+                                                    <option value="@microphone.Key">@microphone.Label</option>
+                                                }
+                                            </SelectInput>
+                                        </FormField>
+                                        <ConversationLanguagePicker Label="Spoken language" TestId="llm-chat-definition-voice-language"
+                                                                    Value="@VoiceLanguage" ValueChanged="ChangeVoiceLanguageAsync"
+                                                                    Disabled="@(fieldsBlocked || SelectedMicrophone is null)" />
+                                        <FormField Text="After recording">
+                                            <SelectInput TValue="bool?" Value="@form.Voice.AutoSendRecording" ValueChanged="ChangeAutoSendAsync"
+                                                         Disabled="@fieldsBlocked" data-testid="llm-chat-definition-voice-auto-send">
+                                                <option value="">Workspace · @(Presentation.WorkspaceAutoSend ? "Send automatically" : "Review before sending")</option>
+                                                <option value="false">Review before sending</option>
+                                                <option value="true">Send automatically</option>
+                                            </SelectInput>
+                                        </FormField>
+                                        <TextBlock Value="Existing drafts and transcripts that require review always wait for you to press Send." />
+                                    </Stack>
+                                </FormSection>
+                            </TabsItem>
                             @if (Sharing is not null) {
                                 <TabsItem Text="Sharing" Icon="share" data-testid="llm-chat-definition-tab-sharing">
                                     @if (visitedSharing) {
@@ -382,6 +425,10 @@
     private string providerErrorMessage => Presentation.ProviderError;
     private string DialogTitle => Presentation.Title;
     private int selectedTabIndex => (int)section;
+    private DefinitionMicrophoneOption? SelectedMicrophone => form?.Voice.Service is { } saved
+        ? Presentation.Microphones.FirstOrDefault(option => option.Service == saved)
+        : Presentation.Microphones.FirstOrDefault();
+    private string VoiceLanguage => form?.Voice.Service is null ? SelectedMicrophone?.Language ?? "" : form.Voice.Language;
     private bool IsDecision => form?.Mode == DefinitionEditorMode.Decision;
     private IReadOnlyList<ConversationProviderOption> providerOptions => Presentation.Providers.IsDefault
         ? [] : Presentation.Providers.Where(provider => IsDecision ? !provider.Decisions.IsEmpty : !provider.Models.IsEmpty)
@@ -487,12 +534,23 @@
             0 => DefinitionEditorSection.Identity,
             1 => DefinitionEditorSection.Runtime,
             2 => DefinitionEditorSection.Output,
-            3 when Sharing is not null => DefinitionEditorSection.Sharing,
+            3 => DefinitionEditorSection.Voice,
+            4 when Sharing is not null => DefinitionEditorSection.Sharing,
             _ => throw new ArgumentOutOfRangeException(nameof(value))
         };
         visitedSharing |= section == DefinitionEditorSection.Sharing;
         return Task.CompletedTask;
     }
+    private Task ChangeVoiceAsync(DefinitionVoiceChoice voice) => ChangeDraftAsync(form! with { Voice = voice });
+    private Task EnableVoiceAsync(bool value) => ChangeVoiceAsync(form!.Voice with {
+        Enabled = value, Service = form.Voice.Service ?? SelectedMicrophone?.Service, Language = VoiceLanguage
+    });
+    private Task SelectMicrophoneAsync(Guid? key) => Presentation.Microphones.FirstOrDefault(option => option.Key == key) is { } choice
+        ? ChangeVoiceAsync(form!.Voice with { Service = choice.Service, Language = VoiceLanguage }) : Task.CompletedTask;
+    private Task ChangeVoiceLanguageAsync(string code) =>
+        ChangeVoiceAsync(form!.Voice with { Service = SelectedMicrophone?.Service, Language = code });
+    private Task ChangeAutoSendAsync(bool? value) => ChangeVoiceAsync(form!.Voice with { AutoSendRecording = value });
+
     private Task HandleNameChanged(string? value) => ChangeDraftAsync(form! with { Name = value ?? string.Empty });
 
     private Task HandleSummaryChanged(string? value) => ChangeDraftAsync(form! with { Summary = value ?? string.Empty });

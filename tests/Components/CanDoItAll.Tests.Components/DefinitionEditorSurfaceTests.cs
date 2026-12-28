@@ -7,6 +7,37 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CanDoItAll.Tests.Components.LlmChats;
 
 public sealed class DefinitionEditorSurfaceTests {
+    [Fact]
+    public async Task Voice_requires_opt_in_and_preserves_the_explicit_service_and_delivery_mode() {
+        using var context = CreateContext();
+        var realtime = new DefinitionMicrophoneOption(Guid.NewGuid(), "Realtime", new(Guid.NewGuid(), DefinitionMicrophoneKind.OpenAiRealtime, "live"), "");
+        var local = new DefinitionMicrophoneOption(Guid.NewGuid(), "Local", new(Guid.NewGuid(), DefinitionMicrophoneKind.VoiceHttp, "other"), "");
+        var presentation = DefinitionEditorSandboxFixture.Create(DefinitionEditorScenario.Existing) with {
+            Microphones = [realtime, local], WorkspaceAutoSend = true
+        };
+        var intents = new List<DefinitionEditorIntent>();
+        var cut = context.Render<LlmChatDefinitionEditorSurface>(p => p.Add(x => x.Presentation, presentation)
+            .Add(x => x.Intent, value => intents.Add(value)));
+        await cut.Find("[data-testid='llm-chat-definition-tab-voice']").ClickAsync();
+        var enable = cut.Find("[data-testid='llm-chat-definition-voice-enabled']");
+        Assert.False(enable.HasAttribute("checked"));
+        Assert.Empty(intents);
+        await enable.ChangeAsync(true);
+        Assert.Equal(realtime.Service, intents.Last().Submission!.Voice.Service);
+        await cut.Find("[data-testid='llm-chat-definition-voice-service']").ChangeAsync(local.Key.ToString());
+        await cut.Find("[data-testid='llm-chat-definition-voice-language']").ChangeAsync("cs");
+        await cut.Find("[data-testid='llm-chat-definition-voice-auto-send']").ChangeAsync("false");
+        await cut.Find("[data-testid='llm-chat-definition-editor-save']").ClickAsync();
+        var saved = Assert.Single(intents, item => item.Action == DefinitionEditorAction.Save).Submission!;
+        Assert.Equal(new DefinitionVoiceChoice(true, local.Service, "cs", false), saved.Voice);
+        var original = presentation.Source!;
+        Assert.False(DefinitionEditorComparison.Same(original, saved));
+        var comparison = new DefinitionEditorComparison(original, saved, original with { Voice = new(true, realtime.Service) });
+        Assert.False(comparison.IsResolved);
+        comparison.Voice.UseLocal();
+        Assert.Equal(saved.Voice, comparison.Apply().Voice);
+    }
+
     [Theory]
     [InlineData(DefinitionEditorScenario.Loading)]
     [InlineData(DefinitionEditorScenario.Denied)]

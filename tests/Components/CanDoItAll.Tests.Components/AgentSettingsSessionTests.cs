@@ -118,14 +118,16 @@ public sealed class AgentSettingsSessionTests {
         await session.LoadAsync();
         Assert.Equal(original.SpeechToText.ProviderProfileId, session.Presentation.Source!.SpeechProviderId);
         var editor = session.Presentation.Editor;
-        editor.Input(editor.Draft with { SampleText = "Submitted sample" });
+        editor.Input(editor.Draft with { SampleText = "Submitted sample", AutoSendRecording = true });
         var save = session.ExecuteAsync(new(session.Presentation.Generation, VoiceSettingsAction.Save, editor.Draft));
         editor.Input(editor.Draft with { SampleText = "Later local sample" });
         var accepted = service.Saved!;
+        Assert.True(accepted.AutoSendRecording);
         accepted.UpdatedAtUtc = DateTimeOffset.UtcNow;
         pending.SetResult(accepted);
         await save;
         Assert.Equal("Later local sample", editor.Draft.SampleText);
+        Assert.True(editor.Original!.AutoSendRecording);
         Assert.Equal(accepted.UpdatedAtUtc, editor.Original!.UpdatedAtUtc);
         Assert.Equal(VoiceSettingsStatus.Saved, session.Presentation.Status);
     }

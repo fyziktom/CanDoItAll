@@ -7,6 +7,7 @@ public static class VoiceSettingsFields {
 
     private static IReadOnlyList<SettingsMergeField<VoiceSettingsValues>> Fields(VoiceSettingsValues b, VoiceSettingsValues l, VoiceSettingsValues r) => [
         new SettingsMergeField<VoiceSettingsValues, AgentVoiceMicrophoneMode>("Microphone mode", b, l, r, value => value.MicrophoneMode, (value, field) => value with { MicrophoneMode = field }),
+        new SettingsMergeField<VoiceSettingsValues, bool>("Send transcripts automatically", b, l, r, value => value.AutoSendRecording, (value, field) => value with { AutoSendRecording = field }),
         new SettingsMergeField<VoiceSettingsValues, bool>("Live transcription enabled", b, l, r, value => value.LiveEnabled, (value, field) => value with { LiveEnabled = field }),
         new SettingsMergeField<VoiceSettingsValues, Guid?>("Live provider", b, l, r, value => value.LiveProviderId, (value, field) => value with { LiveProviderId = field }),
         new SettingsMergeField<VoiceSettingsValues, string>("Live model", b, l, r, value => value.LiveModel, (value, field) => value with { LiveModel = field }),

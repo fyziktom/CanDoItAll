@@ -1,8 +1,10 @@
 using CanDoItAll.AgentFramework.Components;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Conversations;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.UI;
 using CanDoItAll.AgentFramework.ProviderHistory;
+using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Conversations.Components;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -17,6 +19,7 @@ public partial class LlmChatConversationWorkspace {
 
     private ChatDictationServices? dictation;
     private LlmChatEditorOpening? microphoneOpening;
+    private LlmChatVoiceSettings? voiceSettings;
     private IReadOnlyList<ChatMicrophoneOption> microphones = [];
     private Guid? selectedMicrophone;
     private bool showLanguage;
@@ -25,7 +28,8 @@ public partial class LlmChatConversationWorkspace {
     private DictationSession? recording;
     private string microphoneError = string.Empty;
 
-    private sealed class DictationSession(long generation, LlmChatEditorOpening opening, Guid providerId) : IDisposable {
+    private sealed class DictationSession(long generation, LlmChatEditorOpening opening, Guid providerId, VoiceDraft draft) : IDisposable {
+        public VoiceDraft Draft => draft;
         public long Generation => generation;
         public LlmChatEditorOpening Opening => opening;
         public Guid ConversationId { get; } = opening.Target!.Value;
@@ -52,11 +56,12 @@ public partial class LlmChatConversationWorkspace {
         new([.. microphones.Select(item => new MicrophoneChoice(item.Key, item.Label))], selectedMicrophone,
             recording?.Phase ?? DictationPhase.Idle, recording?.Phase switch {
                 DictationPhase.Starting => "Connecting · Wait for the microphone",
-                DictationPhase.Recording => recording.Capture.RecordingStatus(send: false),
+                DictationPhase.Recording => recording.Capture.RecordingStatus(recording.Draft.CanSend(draftPrompt, 0, draftRevision)),
                 DictationPhase.Finishing => "Mic off · Finishing transcript…",
                 _ => microphoneError
             }, recording?.Capture.LiveMonitorId, recording?.Transcript ?? string.Empty) {
-                Language = SelectedLanguage, ShowLanguage = showLanguage
+                Language = SelectedLanguage, ShowLanguage = showLanguage,
+                AutoSendRecording = recording?.Capture.AutoSendRecording == true && recording.Draft.CanSend(draftPrompt, 0, draftRevision)
             };
 
     private async Task RefreshAvailabilityAsync() {
@@ -71,11 +76,16 @@ public partial class LlmChatConversationWorkspace {
             return;
         }
         var previous = microphones.FirstOrDefault(item => item.Key == selectedMicrophone);
+        var previousSettings = voiceSettings;
         await RetireMicrophoneAsync();
         if (!controller.IsCurrentSelection(generation)) {
             return;
         }
         try {
+            var result = await Conversations.GetVoiceAsync(selected.ConversationId);
+            if (!controller.IsCurrentSelection(generation) || result.Value is not { IsEnabled: true, Microphone: { } route } settings) {
+                return;
+            }
             var opening = await accessSession.OpenMicrophoneAsync(selected.ConversationId, CancellationToken.None);
             if (!controller.IsCurrentSelection(generation)) {
                 accessSession.Retire(opening);
@@ -85,8 +95,14 @@ public partial class LlmChatConversationWorkspace {
             var options = await dictation.GetOptionsAsync(opening.Lifetime);
             await accessSession.AuthorizeMicrophoneAsync(opening, selected.ConversationId, opening.Lifetime);
             if (opening == microphoneOpening && controller.IsCurrentSelection(generation)) {
-                microphones = options;
-                selectedMicrophone = options.FirstOrDefault(item => item.Route == previous?.Route)?.Key;
+                voiceSettings = settings;
+                microphones = options.Choices;
+                var preferred = settings == previousSettings && previous is not null ? previous.Route : route;
+                selectedMicrophone = microphones.FirstOrDefault(item => item.Matches(preferred))?.Key;
+                microphoneLanguage = route.Language;
+                if (selectedMicrophone is null) {
+                    microphoneError = "The selected microphone is unavailable. Choose another service or check Voice in this chat’s settings.";
+                }
             }
         } catch (Exception exception) when (exception is UnauthorizedAccessException or OperationCanceledException) {
             Logger.LogDebug("Simple Chat microphones unavailable for selection {Generation} with {FailureType}", generation, exception.GetType().Name);
@@ -107,7 +123,8 @@ public partial class LlmChatConversationWorkspace {
             throw new UnauthorizedAccessException("The microphone target changed.");
         }
         await accessSession.AuthorizeMicrophoneAsync(session.Opening, session.ConversationId, token);
-        if (!Owns(session)) {
+        var current = await Conversations.GetVoiceAsync(session.ConversationId, token);
+        if (!Owns(session) || current.IsFailure || current.Value != voiceSettings) {
             throw new UnauthorizedAccessException("The microphone target changed.");
         }
     }
@@ -152,27 +169,38 @@ public partial class LlmChatConversationWorkspace {
             return;
         }
         showLanguage = false;
-        var session = recording ??= new(intent.Generation, microphoneOpening!, controller.SelectedConversation!.ProviderModel.ProviderId);
+        var session = recording ??= new(intent.Generation, microphoneOpening!, controller.SelectedConversation!.ProviderModel.ProviderId,
+            VoiceDraft.Capture(draftPrompt, 0, draftRevision));
         var token = session.Lifetime.Token;
         ValueTask Verify(CancellationToken ct) => VerifyMicrophoneAsync(session, ct);
         try {
             if (session.Phase == DictationPhase.Recording) {
                 session.Phase = DictationPhase.Finishing;
                 session.Transcript = string.Empty;
-                var text = await dictation!.StopAsync(session.Capture, session.Owner, Verify, session.Caller, token);
-                if (Owns(session)) {
-                    if (!string.IsNullOrWhiteSpace(text)) {
-                        draftPrompt = string.IsNullOrWhiteSpace(draftPrompt) ? text.Trim() : $"{draftPrompt.TrimEnd()} {text.Trim()}";
-                        draftRevision++;
-                        composerKey++;
-                    }
-                    await EndDictationAsync(string.IsNullOrWhiteSpace(text) ? "No speech detected · Try again" : string.Empty);
+                var result = await dictation!.StopAsync(session.Capture, session.Owner, Verify, session.Caller, token);
+                if (!Owns(session)) {
+                    return;
+                }
+                if (string.IsNullOrWhiteSpace(result.Text)) {
+                    await EndDictationAsync("No speech detected · Try again");
+                    return;
+                }
+                var merged = session.Draft.Append(draftPrompt, 0, draftRevision, result.Text);
+                draftPrompt = merged.Text;
+                draftRevision++;
+                composerKey++;
+                if (result.AutoSendRecording && merged.Send) {
+                    await SendDraftAsync(session.Generation, draftPrompt, draftRevision, session);
+                }
+                if (recording == session) {
+                    await EndDictationAsync();
                 }
                 return;
             }
             microphoneError = string.Empty;
             session.Caller = await accessSession.ResolveMicrophoneCallerAsync(session.ConversationId, token);
-            await dictation!.StartAsync(session.Capture, session.Owner, Verify, session.ProviderId, option, SelectedLanguage, session.Caller,
+            await dictation!.StartAsync(session.Capture, session.Owner, Verify, session.ProviderId, option, SelectedLanguage,
+                voiceSettings!.AutoSendRecording, !session.Draft.WasEmpty, session.Caller,
                 text => _ = InvokeAsync(() => {
                     if (Owns(session) && session.Phase == DictationPhase.Recording) {
                         session.Transcript = text;
@@ -211,6 +239,7 @@ public partial class LlmChatConversationWorkspace {
     }
 
     private Task RetireMicrophoneAsync() {
+        voiceSettings = null;
         microphones = [];
         selectedMicrophone = null;
         microphoneLanguage = null;

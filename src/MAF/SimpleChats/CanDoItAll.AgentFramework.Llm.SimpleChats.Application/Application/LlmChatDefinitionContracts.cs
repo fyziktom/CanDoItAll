@@ -18,7 +18,8 @@ public sealed record CreateLlmChatDefinitionCommand(
     LlmResponseFormat? ResponseFormat,
     string RevisionReason,
     IReadOnlyList<string>? Tags = null,
-    LlmChatDecisionPreset? Decision = null);
+    LlmChatDecisionPreset? Decision = null,
+    LlmChatVoiceSettings? Voice = null);
 
 public sealed record UpdateLlmChatDefinitionCommand(
     LlmChatDefinitionId DefinitionId,
@@ -34,7 +35,8 @@ public sealed record UpdateLlmChatDefinitionCommand(
     string RevisionReason,
     long ExpectedConcurrencyToken,
     IReadOnlyList<string>? Tags = null,
-    LlmChatDecisionPreset? Decision = null);
+    LlmChatDecisionPreset? Decision = null,
+    LlmChatVoiceSettings? Voice = null);
 
 public sealed record ChangeLlmChatDefinitionStatusCommand(
     LlmChatDefinitionId DefinitionId,

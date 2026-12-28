@@ -1,6 +1,7 @@
 using AngleSharp.Dom;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Definitions;
 using Bunit;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
@@ -367,6 +368,9 @@ public sealed class AgentsHomePageTests
     }
 
     private sealed class ObservedConversationGateway(LlmChatConversationUiGateway inner) : ILlmChatConversationUiGateway {
+        public Task<LlmChatUiResult<LlmChatVoiceSettings>> GetVoiceAsync(Guid conversationId, CancellationToken cancellationToken = default)
+            => inner.GetVoiceAsync(conversationId, cancellationToken);
+
         public TaskCompletionSource<LlmChatUiResult<LlmChatPage<LlmChatConversationListItem, LlmChatConversationCursor>>> Listed { get; }
             = new(TaskCreationOptions.RunContinuationsAsynchronously);
 

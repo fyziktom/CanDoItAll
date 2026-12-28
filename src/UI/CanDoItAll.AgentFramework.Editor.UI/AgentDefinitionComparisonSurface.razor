@@ -46,7 +46,13 @@
     private string VoiceLabel(AgentVoiceAccessSettings value) {
         var routes = value.Routing;
         return string.Join(Environment.NewLine, value.CanUseVoiceMode ? "Enabled" : "Disabled",
-            $"Microphone · {Route(routes?.Microphone)}", $"Files · {Route(routes?.Files)}",
+            $"Microphone · {Route(routes?.Microphone)}",
+            routes?.AutoSendRecording switch {
+                true => "After recording · Send automatically",
+                false => "After recording · Review before sending",
+                null => "After recording · Workspace"
+            },
+            $"Files · {Route(routes?.Files)}",
             $"Speech · {Route(routes?.Speech)} {value.PreferredVoiceId}");
 
         string Route(AgentVoiceRoute? route) => route switch {

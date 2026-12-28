@@ -83,7 +83,8 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
         var input = settings.MicrophoneMode == AgentVoiceMicrophoneMode.Live ? settings.LiveSpeechToText : settings.SpeechToText;
         var speech = settings.TextToSpeech;
         return new(DescribeInput(input), DescribeInput(settings.SpeechToText),
-            Describe(speech.ProviderProfileId, speech.IsEnabled, speech.DriverKind, speech.Model, speech.VoiceId, true));
+            Describe(speech.ProviderProfileId, speech.IsEnabled, speech.DriverKind, speech.Model, speech.VoiceId, true),
+            settings.AutoSendRecording);
 
         string DescribeInput(AgentSpeechToTextSettings value) =>
             Describe(value.ProviderProfileId, value.IsEnabled, value.DriverKind, value.Model, value.Language, false);
@@ -129,7 +130,12 @@ public partial class AgentDetailsDialog : IAsyncDisposable {
     }
 
     private void SetProviderOptions(IReadOnlyList<ProviderProfile> options) {
-        voiceServices = options.SelectMany(VoiceOptions).OrderBy(item => item.Provider, StringComparer.OrdinalIgnoreCase).ToArray();
+        voiceServices = options
+            .OrderByDescending(profile => ProviderLifecycleRules.IsPublicOpenAi(profile) &&
+                string.Equals(profile.Name, ManagedSeedProviderFallbacks.OpenAiDefaultProviderName, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(profile => VoiceOptions(profile).OrderByDescending(item => item.Route.DriverKind == AgentVoiceDriverKind.OpenAiRealtime))
+            .ToArray();
         providers = options.Where(provider => provider.Purpose != ProviderProfilePurpose.Voice).ToArray();
         decisionTargets = providers.SelectMany(provider => DecisionModelPolicy.Effective(provider)
                 .Select(binding => new AgentDecisionToolOption(new(provider.Id, binding.Model, binding.Protocol),

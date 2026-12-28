@@ -188,7 +188,7 @@ public partial class SharedAgentWindowContent {
                                 StateHasChanged();
                             }
                         }),
-                        access: selectedVoice, chatProviderId: voiceChatProviderId);
+                        access: selectedVoice, chatProviderId: voiceChatProviderId, draftOnly: !voiceDraft.WasEmpty);
                     if (!VoiceCurrent(owner)) {
                         return;
                     }
@@ -222,7 +222,7 @@ public partial class SharedAgentWindowContent {
                 draft = merged.Text;
                 draftRevision++;
                 composerKey++;
-                send = merged.Send && !result.RequiresReview;
+                send = merged.Send && result.AutoSendRecording;
                 if (!send) {
                     voiceNotice = result.RequiresReview ? "Private transcription · Review the chat destination before sending" : "Added to draft";
                 }

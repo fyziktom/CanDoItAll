@@ -232,7 +232,7 @@
                                          Class="llm-chat-microphone" Disabled="@(mic.Phase != DictationPhase.Idle || rendered.IsMutating)"
                                          title="@(mic.Current?.Label ?? "Choose a transcription service")" aria-label="Transcription service"
                                          data-testid="llm-chat-microphone-service">
-                                @if (!mic.Choices.Any(choice => choice.Key is null)) {
+                                @if (mic.Current is null) {
                                     <option value="" disabled>Choose microphone</option>
                                 }
                                 @foreach (var choice in mic.Choices) {
@@ -245,7 +245,7 @@
                                     Disabled="@(mic.Busy || !mic.Recording && (mic.Current is null || rendered.IsMutating))"
                                     Click="@(() => Emit(rendered, ConversationWorkspaceAction.ToggleRecording))"
                                     aria-label="@(mic.Recording ? "Stop voice recording" : "Start voice recording")"
-                                    title="@(mic.Recording ? "Stop and add to draft" : "Record a draft")"
+                                    title="@(mic.Recording ? mic.AutoSendRecording ? "Stop and send" : "Stop and add to draft" : "Record a message")"
                                     data-testid="llm-chat-voice-record" />
                         }
                     </TrailingActions>

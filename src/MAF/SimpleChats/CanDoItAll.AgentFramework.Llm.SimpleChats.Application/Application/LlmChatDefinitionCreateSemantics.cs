@@ -18,6 +18,7 @@ internal static class LlmChatDefinitionCreateSemantics {
 
         LlmChatDefinitionValidation.ValidateSettings(command.Settings, command.Timeout);
         command.Decision?.Validate(command.SystemPrompt, command.Settings, command.ResponseFormat);
+        command.Voice?.Validate();
         return command with {
             Name = LlmChatDefinitionValidation.NormalizeRequired(command.Name,
                 LlmChatDefinitionValidation.MaximumNameLength, nameof(command.Name)),
@@ -62,6 +63,10 @@ internal static class LlmChatDefinitionCreateSemantics {
             }
 
             writer.WriteEndArray();
+            if (command.Voice is { } voice) {
+                writer.WritePropertyName("voice");
+                JsonSerializer.Serialize(writer, voice, JsonSerializerOptions.Web);
+            }
             writer.WriteEndObject();
         }
 
