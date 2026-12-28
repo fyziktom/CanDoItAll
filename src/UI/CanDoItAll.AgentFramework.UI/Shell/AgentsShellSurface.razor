@@ -97,7 +97,7 @@
                  Wrap="FlexWrap.NoWrap"
                  Class="w-full"
                  data-testid="agents-shell-tabs">
-            <SecondaryTabs Items="rendered.Tabs"
+            <SecondaryTabs Items="rendered.Tabs" Dense="true"
                            SelectedKey="@rendered.Origin.Tab"
                            SelectedKeyChanged="@(key => Intent.InvokeAsync(new AgentsShellIntent.SelectTab(rendered.Origin, key)))" />
             @if (rendered.Allows(AgentsShellCommand.FeedDefaults)) {

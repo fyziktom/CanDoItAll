@@ -30,9 +30,16 @@ public sealed class ProviderProfileService : IProviderProfileService
 
     public ProviderProfileEditorModel CreateEditor(ProviderProfile? provider = null)
     {
-        return provider is null
-            ? new ProviderProfileEditorModel()
-            : ProviderProfileEditorModel.FromDefinition(NormalizeImportedProfile(provider));
+        if (provider is null) {
+            return new();
+        }
+        try {
+            NormalizeEditorConfigurationJson(provider.ConfigurationJson);
+        } catch (ProviderProfileValidationException) {
+            // Preserve the original text for repair before any metadata reader materializes it as a dictionary.
+            return ProviderProfileEditorModel.FromDefinition(provider);
+        }
+        return ProviderProfileEditorModel.FromDefinition(NormalizeImportedProfile(provider));
     }
 
     public ProviderProfile CreateProfile(ProviderProfileEditorModel model, ProviderProfile? current = null)
@@ -48,6 +55,7 @@ public sealed class ProviderProfileService : IProviderProfileService
             ProviderModelThinkingConfiguration.ValidateForProvider(normalizedConfigurationJson, model.Kind, model.Transport, model.Purpose);
             DecisionModelPolicy.Read(normalizedConfigurationJson);
             InferenceDeployment.Validate(normalizedConfigurationJson);
+            ProviderCatalogGrouping.Read(normalizedConfigurationJson);
             if (current is not null && InferenceServices.Read(current.ConfigurationJson) is not null &&
                 InferenceServices.Read(normalizedConfigurationJson) is null && current.Kind == model.Kind) {
                 throw new InvalidOperationException("The existing service permissions are missing. Reload this provider before saving.");
@@ -660,7 +668,7 @@ public sealed class ProviderProfileService : IProviderProfileService
         var normalized = NormalizeConfigurationJson(value);
         try
         {
-            using var document = JsonDocument.Parse(normalized);
+            using var document = JsonDocument.Parse(normalized, new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
                 throw new ProviderProfileValidationException(
@@ -672,7 +680,7 @@ public sealed class ProviderProfileService : IProviderProfileService
         catch (JsonException exception)
         {
             throw new ProviderProfileValidationException(
-                "Provider configuration must be a valid JSON object.",
+                "Provider configuration must be a valid JSON object with unique properties.",
                 exception);
         }
     }

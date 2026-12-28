@@ -7,7 +7,7 @@
 <PageTitle>Agents</PageTitle>
 
 <AgentsShellSurface State="ShellPresentation" Intent="HandleShellIntentAsync"
-                    FillHeight="@(route.Tab == AgentWorkspaceSection.SimpleChats)">
+                    FillHeight="@(route.Tab is AgentWorkspaceSection.SimpleChats or AgentWorkspaceSection.Providers)">
         @if (route.Tab == AgentWorkspaceSection.Providers)
         {
             <AgentProviderProfilesPanel ProviderId="@route.ProviderId"
@@ -17,7 +17,7 @@
                                         HistoryLocation="@historyLocation"
                                         ProviderRequested="HandleProviderRequestedAsync"
                                         ProviderPublished="HandleProviderPublishedAsync"
-                                        NewDraftRequested="HandleNewProviderDraftRequestedAsync"
+                                        ClearProviderRequested="HandleClearProviderRequestedAsync"
                                         SectionRequested="HandleProviderSectionRequestedAsync"
                                         ConnectionsRequested="HandleConnectionsRequestedAsync"
                                         HistoryLocationChanged="HandleHistoryLocationChangedAsync" />

@@ -40,7 +40,7 @@ public sealed class AgentFrameworkStatusDisplayAdapterTests
         var status = ProviderProfileDisplayAdapter.BuildStatusText(provider);
 
         Assert.Equal(new AgentFrameworkStatusBadge("Disabled", "warning"), badge);
-        Assert.Contains("OpenAi / Responses / Not checked", status, StringComparison.Ordinal);
+        Assert.Contains("OpenAI / Responses / Not checked", status, StringComparison.Ordinal);
         Assert.Contains("Health has not been checked", status, StringComparison.Ordinal);
     }
 }

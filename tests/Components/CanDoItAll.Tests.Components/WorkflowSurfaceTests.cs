@@ -28,6 +28,27 @@ public sealed class WorkflowSurfaceTests {
     }
 
     [Fact]
+    public void Availability_filter_shares_the_catalog_search_row_and_dashboard_heading() {
+        using var context = AgentChatSurfaceTests.Context();
+        var fixture = new WorkflowSandboxFixture();
+        const string filter = "Filter by availability";
+        var shell = context.Render<WorkflowShellSurface>(parameters => parameters
+            .Add(component => component.Presentation, fixture.Shell)
+            .Add(component => component.Catalog, fixture.Catalog)
+            .Add(component => component.CatalogFilter, builder => builder.AddContent(0, filter)));
+        var search = shell.Find("[data-testid='workflows-catalog'] [role='search']");
+        Assert.NotNull(search.QuerySelector("[data-testid='workflows-catalog-search']"));
+        Assert.Contains(filter, search.TextContent, StringComparison.Ordinal);
+
+        var dashboard = context.Render<WorkflowOverviewSurface>(parameters => parameters
+            .Add(component => component.Presentation, fixture.Overview)
+            .Add(component => component.CatalogFilter, builder => builder.AddContent(0, filter)));
+        var heading = dashboard.Find("[data-testid='workflow-overview-heading']");
+        Assert.NotNull(heading.QuerySelector("[data-testid='workflow-overview-refresh']"));
+        Assert.Contains(filter, heading.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Catalog_cards_open_the_same_definition_as_the_tree_and_filters_update_both_panes() {
         using var context = AgentChatSurfaceTests.Context();
         var cut = context.Render<CanDoItAll.AgentFramework.UiSandbox.Components.WorkflowSpecimen>();

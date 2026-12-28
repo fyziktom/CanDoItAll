@@ -5,6 +5,7 @@
                       SearchSubmitTestId="workflows-catalog-search-submit"
                       Disabled="@Presentation.IsBusy">
         <Filters>
+            @CatalogFilter
             @if (Presentation.Status.Options.Length > 0) {
             <PrefixedField Class="min-w-0">
                 <SelectInput TValue="int?" Value="@Presentation.Status.Selected" ValueExpression="@(() => Presentation.Status.Selected)"
@@ -164,6 +165,7 @@
 
 @code {
     [Parameter] public bool ShowTemplates { get; set; } = true;
+    [Parameter] public RenderFragment? CatalogFilter { get; set; }
     [Parameter, EditorRequired] public WorkflowCatalogPresentation Presentation { get; set; } = new();
     [Parameter] public EventCallback<WorkflowIntent> Intent { get; set; }
     private CatalogFilterBar? filterBar;

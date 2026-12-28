@@ -7,6 +7,7 @@
     </Stack>
 } else if (Presentation.State == WorkflowQueryState.Loading) {
     <Stack data-testid="workflow-overview-loading">
+        @CatalogFilter
         <LoadingState Eyebrow="Workflow dashboard"
                       Title="Loading workflow signals"
                       Description="Reading grouped run counts and bounded workflow activity windows." />
@@ -18,6 +19,7 @@
                     Title="Workflow signals could not be loaded"
                     Description="@Presentation.Error" />
         <Cluster JustifyContent="JustifyContent.End">
+            @CatalogFilter
             <Button Text="Retry"
                     Icon="refresh"
                     Variant="Variant.Outlined"
@@ -42,6 +44,7 @@
                 <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                     <StatusBadge Tone="info" Text="Grouped aggregates" />
                     <StatusBadge Tone="neutral" Text="@($"As of {Presentation.AsOf}")" />
+                    @CatalogFilter
                     <Button Text="Refresh dashboard"
                             Icon="refresh"
                             Variant="Variant.Outlined"
@@ -258,6 +261,7 @@
 
     [Parameter, EditorRequired] public WorkflowOverviewPresentation Presentation { get; set; } = new();
     [Parameter] public EventCallback<WorkflowQueryIntent> Intent { get; set; }
+    [Parameter] public RenderFragment? CatalogFilter { get; set; }
     private Task RefreshAsync() => Intent.InvokeAsync(new(Presentation.Revision, WorkflowQueryAction.Refresh));
     private IReadOnlyList<CdaChartSeries> RunStateSeries => Series(Presentation.RunStates, CdaChartType.Bar, "Workflow runs");
     private IReadOnlyList<CdaChartSeries> BackendSeries => Series(Presentation.Backends, CdaChartType.Donut, "Runtime backends");

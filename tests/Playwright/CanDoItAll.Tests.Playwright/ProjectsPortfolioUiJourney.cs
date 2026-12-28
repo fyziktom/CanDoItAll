@@ -90,6 +90,7 @@ internal static class ProjectsPortfolioUiJourney {
         await page.GetByTestId("projects-detail-modal").GetByRole(AriaRole.Button, new() { Name = "Edit project", Exact = true }).ClickAsync();
         await Assertions.Expect(editor.GetByTestId("project-name-input")).ToHaveValueAsync(name);
         await editor.GetByTestId("project-name-input").FillAsync(name + " edited without blur");
+        await Assertions.Expect(editor.GetByTestId("project-save-button")).ToBeEnabledAsync();
         await editor.GetByTestId("project-name-input").PressAsync("Enter");
         await Assertions.Expect(editor).ToContainTextAsync("Project saved.", new() { Timeout = 60_000 });
         var repeated = await host.SeedAsync(services => services.GetRequiredService<ProjectsService>().GetAsync(saved.Id.Value));

@@ -21,8 +21,7 @@
             <div class="border-b border-chrome-200 pb-4">
                 <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
                     <div>
-                        <Cluster Gap="LayoutGap.Small"
-                                 Wrap="FlexWrap.NoWrap">
+                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                             <TextBlock TextStyle="TextStyle.Subtitle2" Value="Agent threads" />
                             <HelpPopover RootClass="pf-help-popover inline-flex items-center"
                                          ToggleClass="pf-help-popover__toggle pf-help-popover__toggle--compact"
@@ -31,6 +30,7 @@
                                          Title="Show agent thread help"
                                          Heading="Agent threads"
                                          Body="@AgentThreadsHelpText" />
+                            @CatalogFilter
                         </Cluster>
                         @if (Navigation.Agent is not null) {
                             <div class="agents-chat-agent-context mt-2"
@@ -105,6 +105,7 @@
     [Parameter] public EventCallback<AgentChatNavigationIntent> NavigationIntent { get; set; }
     [Parameter] public RenderFragment? HeaderActions { get; set; }
     [Parameter] public RenderFragment? HeaderContext { get; set; }
+    [Parameter] public RenderFragment? CatalogFilter { get; set; }
     [Parameter] public RenderFragment? HeaderDetails { get; set; }
     [Parameter] public RenderFragment? ComposerActions { get; set; }
     [Parameter] public RenderFragment? ActivityContent { get; set; }

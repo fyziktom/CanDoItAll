@@ -41,7 +41,7 @@
                                     SearchTestId="llm-chat-thread-search"
                                     Selected="key => SelectConversationAsync(rendered, key)">
                 <HeaderActions>
-                    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                         <Button Text="@(Presentation.UpdatesAvailable ? "Updates available — refresh list" : "Refresh list")" Icon="refresh"
                                 Variant="Variant.Outlined" Disabled="@(Presentation.IsLoading || Presentation.IsMutating)"
                                 Click="@(() => Emit(rendered, ConversationWorkspaceAction.RefreshConversations))" data-testid="llm-chat-list-refresh" />
@@ -63,7 +63,8 @@
                                     IsBusy="@Presentation.IsLoading"
                                     data-testid="llm-chat-thread-load-more" />
                         }
-                    </Stack>
+                        @CatalogFilter
+                    </Cluster>
                 </HeaderActions>
                 <ThreadActions Context="thread">
                     @if (Presentation.CanManage &&
@@ -261,6 +262,7 @@
     [Parameter, EditorRequired] public ConversationWorkspacePresentation Presentation { get; set; } = new();
     [Parameter] public EventCallback<ConversationWorkspaceIntent> Intent { get; set; }
     [Parameter] public RenderFragment? ComposerActions { get; set; }
+    [Parameter] public RenderFragment? CatalogFilter { get; set; }
     private string? ThreadErrorText => Presentation.Selected is null ? Presentation.ErrorMessage : null;
     private static readonly ConversationThreadRailText ThreadRailText = new(
         Eyebrow: "Conversations",

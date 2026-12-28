@@ -173,8 +173,8 @@ public sealed class WorkspaceSettingsBrowserTests(PlaywrightAppFixture fixture) 
             await ShellReady(page);
             await Assertions.Expect(page.GetByTestId("file-application-extension")).ToBeVisibleAsync();
             await Tab(page, "Providers");
-            // The providers panel publishes the provider it selects by default with Replace.
-            await Assertions.Expect(page).ToHaveURLAsync(new Regex("/agents\\?tab=providers(?:&providerId=[0-9a-fA-F-]{36})?$"));
+            await SharedProviderMetadataUiChecks.WaitForCatalogAsync(page);
+            await Assertions.Expect(page).ToHaveURLAsync(fixture.BaseUrl + "/agents?tab=providers");
             Assert.Empty(errors);
         } finally {
             File.Delete(executable);

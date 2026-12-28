@@ -184,13 +184,16 @@ public sealed class AgentChatSurfaceTests {
         var fixture = new AgentChatSandboxFixture();
         var intents = new List<AgentChatNavigationIntent>();
         var cut = context.Render<AgentChatSurface>(p => p.Add(x => x.Presentation, fixture.Presentation)
+            .Add(x => x.CatalogFilter, builder => builder.AddContent(0, "Catalog filter"))
             .Add(x => x.Navigation, fixture.Navigation).Add(x => x.NavigationIntent, value => intents.Add(value)));
+        Assert.Contains("Catalog filter", cut.Find(".agents-chat-left-rail").TextContent);
         cut.Find("[data-testid='agent-switch-button']").Click();
         Assert.Equal(AgentChatNavigationAction.SwitchAgent, Assert.Single(intents).Action);
         Assert.Single(cut.FindComponents<ChatWorkspaceSurface>());
         cut.Render(p => p.Add(x => x.Navigation, fixture.Navigation with { Focused = true }));
         Assert.Single(cut.FindComponents<ChatWorkspaceSurface>());
         Assert.Empty(cut.FindAll(".agents-chat-left-rail"));
+        Assert.DoesNotContain("Catalog filter", cut.Markup);
     }
 
     internal static BunitContext Context() {

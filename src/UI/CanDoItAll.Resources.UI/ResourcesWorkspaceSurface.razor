@@ -38,32 +38,35 @@
                           data-testid="resources-tab-registry">
         <ListDetailShell ListPaneWidth="25rem">
             <ListHeader>
-                <ListPanelHeader Title="Resource registry"
-                                 Description="Select a resource to continue editing it, or start a new typed entry."
+                <ListPanelHeader Title="Resource registry" Dense="true"
+                                 HelpText="Select a resource to continue editing it, or start a new typed entry."
                                  Count="@($"{FilteredResources.Count} item(s)")">
+                    <Actions>
+                        <Button Text="Reset" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="ResetFilters" data-testid="resource-filter-reset" />
+                    </Actions>
                     <Filters>
-                        <FilterBar ResultText="@($"{FilteredResources.Count} matching resource(s)")">
-                            <input @bind="resourceSearch" @bind:event="oninput" class="form-input ui-input ui-input--outlined min-w-[14rem] flex-1" placeholder="Search resources" />
-                            <SelectInput @bind-Value="projectFilter">
+                        <Grid Columns="2" Gap="LayoutGap.Small" role="search" aria-label="Resource filters" data-testid="resource-filters">
+                            <TextInput Value="@Registry.Search" ValueChanged="@(value => Registry.Search = value ?? string.Empty)"
+                                       Immediate="true" Placeholder="Search resources" aria-label="Search resources" />
+                            <SelectInput @bind-Value="projectFilter" aria-label="Filter resources by project">
                                 <option value="">All projects</option>
                                 @foreach (var project in projects.OrderBy(item => item.Name)) {
                                     <option value="@project.Id.ToString()">@project.Name</option>
                                 }
                             </SelectInput>
-                            <SelectInput @bind-Value="connectorFilter">
+                            <SelectInput @bind-Value="connectorFilter" aria-label="Filter resources by connector">
                                 <option value="">All connectors</option>
                                 @foreach (var manifest in resourceManifests) {
                                     <option value="@manifest.PluginKey">@manifest.DisplayName</option>
                                 }
                             </SelectInput>
-                            <SelectInput @bind-Value="validationFilter">
+                            <SelectInput @bind-Value="validationFilter" aria-label="Filter resources by validation state">
                                 <option value="">All validation states</option>
                                 @foreach (var status in Enum.GetValues<ResourceValidationStatus>()) {
                                     <option value="@status.ToString()">@status</option>
                                 }
                             </SelectInput>
-                            <Button Text="Reset" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="ResetFilters" />
-                        </FilterBar>
+                        </Grid>
                     </Filters>
                 </ListPanelHeader>
             </ListHeader>
@@ -398,7 +401,6 @@
     private string PreviewLocation => Registry.PreviewLocation;
     private string EditorTitle => editor.Id.HasValue ? editor.Name : "New resource";
     private bool IsGovernedStorageObject => Registry.IsGoverned;
-    private string resourceSearch { get => Registry.Search; set => Registry.Search = value; }
     private Guid? projectFilter { get => Registry.ProjectFilter; set => Registry.ProjectFilter = value; }
     private string? connectorFilter { get => Registry.ConnectorFilter; set => Registry.ConnectorFilter = value; }
     private ResourceValidationStatus? validationFilter { get => Registry.ValidationFilter; set => Registry.ValidationFilter = value; }

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-28T02:17:38.977255+00:00",
+  "generated_utc": "2026-12-28T03:43:43.862271+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16678,
+  "allowance_count": 16672,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -36863,6 +36863,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/OpenAiThinkingEffortModelRegistry.cs",
       "category": "case-policy",
       "source_fingerprint": "49fc55e83290fa2ecc4800f94aaae3a6727b7fbebb4bf757dd34ae8a7f78b0c7",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Providers/ProviderCatalogGrouping.cs",
+      "category": "case-policy",
+      "source_fingerprint": "2ed58f8547460347ee9fa370318ba6b5c1c462976e9a69d3066e15c5f01c5b04",
       "count": 1
     },
     {
@@ -80204,36 +80210,6 @@
       "count": 1
     },
     {
-      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfileTreeNodeBuilder.cs",
-      "category": "case-policy",
-      "source_fingerprint": "1384e21cdf9ff24daf609d21aa163a153da5e6e72b9ba08c553bd2af72f19f19",
-      "count": 2
-    },
-    {
-      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfileTreeNodeBuilder.cs",
-      "category": "case-policy",
-      "source_fingerprint": "4f83ca1d25f1b01f86472833d0403074b6b2cbacb55c621c01a095b76fa7831b",
-      "count": 2
-    },
-    {
-      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfileTreeNodeBuilder.cs",
-      "category": "case-policy",
-      "source_fingerprint": "e9c268ea27be4ad08e5b8186a24ee6b91c7157a9a5d3d61844a7841114c77817",
-      "count": 1
-    },
-    {
-      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfileTreeNodeBuilder.cs",
-      "category": "case-policy",
-      "source_fingerprint": "eeea9f4cadf1a9a716b7af2ad46ee8a4886529355be3849f1d7fc6eeb66bee43",
-      "count": 1
-    },
-    {
-      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfileTreeNodeBuilder.cs",
-      "category": "case-policy",
-      "source_fingerprint": "f033d469bf2911b33d960ae6c9d6f55ed08eac1ed3bff481499ff2ae57a64b53",
-      "count": 1
-    },
-    {
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor",
       "category": "permissions",
       "source_fingerprint": "0172dd16e1e569b4ece26fff017aead58b71596005ff60ea2e018ce1a4910ecf",
@@ -80314,13 +80290,7 @@
     {
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.cs",
       "category": "case-policy",
-      "source_fingerprint": "3e978c144a2c103b8985849c3e156fbda050984fd3a58d07edd1ed180d44f43b",
-      "count": 1
-    },
-    {
-      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.cs",
-      "category": "case-policy",
-      "source_fingerprint": "60d07dab90903ac6db7aa94ced450f674f7072caeff776aa05465abce26bc0d7",
+      "source_fingerprint": "3f9772e056253b8b55493e79a6596412266cc996f4f53be97584063142379663",
       "count": 1
     },
     {
@@ -80333,6 +80303,12 @@
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.cs",
       "category": "case-policy",
       "source_fingerprint": "83fe9bcd3981062767b2ecab0dc6a20c422e47a35ec6e3f93b828bbecdb62427",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "996168a8fa685f526ef3d4d5d820909159008180aabdea2318e1f3c1bc7376f3",
       "count": 1
     },
     {

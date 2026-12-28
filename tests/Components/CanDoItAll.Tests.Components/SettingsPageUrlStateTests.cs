@@ -178,6 +178,11 @@ public sealed class SettingsPageUrlStateTests {
 
         var cut = harness.Context.Render<SettingsPage>();
         cut.WaitForAssertion(() => Assert.Contains("Search “component”", cut.Find("[data-testid=api-users-page]").TextContent, StringComparison.Ordinal));
+        var filters = cut.Find("[data-testid=api-users-filters]");
+        var fields = filters.QuerySelectorAll("input, select");
+        Assert.Equal(3, fields.Length);
+        Assert.All(fields, field => Assert.Contains("flex:", field.GetAttribute("style"), StringComparison.Ordinal));
+        Assert.Equal(3, filters.QuerySelectorAll("button").Length);
         Assert.Equal("component", cut.Find("[data-testid=api-users-search]").GetAttribute("value"));
         var entries = navigation.History.Count;
 

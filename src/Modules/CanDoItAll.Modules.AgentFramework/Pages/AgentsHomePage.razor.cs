@@ -399,7 +399,7 @@ public partial class AgentsHomePage : IDisposable {
         return Task.CompletedTask;
     }
 
-    private Task HandleNewProviderDraftRequestedAsync() {
+    private Task HandleClearProviderRequestedAsync() {
         if (route.ProviderId is not null) {
             Go(route with { ProviderId = null, ProviderSection = ProviderEditorSection.Connection, Dialog = null, History = null },
                 UrlHistoryMode.Push);

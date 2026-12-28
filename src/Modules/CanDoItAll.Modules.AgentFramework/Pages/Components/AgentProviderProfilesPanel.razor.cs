@@ -27,7 +27,7 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     [Parameter] public ProviderHistoryLocation? HistoryLocation { get; set; }
     [Parameter] public EventCallback<ProviderRouteSelection> ProviderRequested { get; set; }
     [Parameter] public EventCallback<ProviderRouteSelection> ProviderPublished { get; set; }
-    [Parameter] public EventCallback NewDraftRequested { get; set; }
+    [Parameter] public EventCallback ClearProviderRequested { get; set; }
     [Parameter] public EventCallback<ProviderEditorSection> SectionRequested { get; set; }
     [Parameter] public EventCallback<bool> ConnectionsRequested { get; set; }
     [Parameter] public EventCallback<ProviderHistoryLocationChange> HistoryLocationChanged { get; set; }
@@ -55,6 +55,7 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     private bool IsRouteControlled => ProviderRequested.HasDelegate;
 
     public ProviderProfilesState State => session.State;
+    public bool CatalogOpen { get; private set; }
     public ProviderEditorDraft Editor => session.Editor;
     public long Activation => session.SelectionVersion;
     public IReadOnlyList<ProviderProfile> Providers => admitted ? session.Catalog.Providers : [];
@@ -172,19 +173,11 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
         }
         routeApplied = true;
         appliedProviderId = ProviderId;
+        CatalogOpen = ProviderId is null;
         if (initial && !await session.RefreshCatalogAsync()) {
             return;
         }
-        if (ProviderId is { } providerId) {
-            await session.SelectAsync(providerId);
-            return;
-        }
-        var fallback = session.Catalog.Providers.FirstOrDefault()?.Id;
-        await session.SelectAsync(fallback);
-        if (fallback is { } selected && appliedProviderId is null) {
-            appliedProviderId = selected;
-            await ProviderPublished.InvokeAsync(new(selected, State.Section));
-        }
+        await session.SelectAsync(ProviderId);
     }
 
     public void SelectSection(ProviderEditorSection section) {
@@ -203,7 +196,11 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
 
     public async Task RefreshAsync() {
         var sequence = changeSequence;
-        await session.RefreshAsync();
+        if (CatalogOpen) {
+            await session.RefreshCatalogAsync();
+        } else {
+            await session.RefreshAsync();
+        }
         if (session.CatalogLoadState == ProviderProfilesLoadState.Ready && session.MetadataWarning is null) {
             refreshedSequence = sequence;
         }
@@ -211,6 +208,7 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
     }
 
     public async Task SelectAsync(Guid providerId) {
+        CatalogOpen = false;
         if (IsRouteControlled) {
             routeApplied = true;
             appliedProviderId = providerId;
@@ -220,13 +218,17 @@ public partial class AgentProviderProfilesPanel : IProviderProfilesView, IAsyncD
         await RenderCurrentAsync();
     }
 
-    // A draft has no identity to put in the URL, so New leaves the provider's location: Back returns to that provider,
-    // and a reload or a shared link opens the catalog's default selection rather than an unsaved draft.
-    public async Task NewAsync() {
+    public Task BrowseAsync() => OpenWithoutProviderAsync(catalog: true);
+
+    public Task NewAsync() => OpenWithoutProviderAsync(catalog: false);
+
+    // A new draft has no durable identity. Reloading its URL returns to the cards.
+    private async Task OpenWithoutProviderAsync(bool catalog) {
+        CatalogOpen = catalog;
         if (IsRouteControlled) {
             routeApplied = true;
             appliedProviderId = null;
-            await NewDraftRequested.InvokeAsync();
+            await ClearProviderRequested.InvokeAsync();
         }
         await session.NewAsync();
         await RenderCurrentAsync();

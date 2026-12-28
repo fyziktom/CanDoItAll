@@ -54,7 +54,8 @@ public sealed class ProviderScenarioSession : IProviderProfilesView {
                         LongContextOutputPerMillionTokensUsd = 7m }]
                 });
             }
-            Acquire(saved.Keys.First());
+            Acquire(scenario == ProviderScenario.Large ? null : saved.Keys.First());
+            CatalogOpen = scenario == ProviderScenario.Large;
         }
         if (scenario == ProviderScenario.Loading) {
             CatalogLoadState = ProviderProfilesLoadState.Loading;
@@ -77,6 +78,14 @@ public sealed class ProviderScenarioSession : IProviderProfilesView {
         Changed?.Invoke();
         return Task.CompletedTask;
     }
+    public bool CatalogOpen { get; private set; }
+
+    public Task BrowseAsync() {
+        Acquire(null);
+        CatalogOpen = true;
+        return Task.CompletedTask;
+    }
+
     public Task SelectAsync(Guid providerId) {
         if (State.ProviderId != providerId || !CanEdit) {
             Acquire(providerId);
@@ -170,6 +179,7 @@ public sealed class ProviderScenarioSession : IProviderProfilesView {
 
     private bool Current(ProviderEditorTarget target) => target.Activation == Activation && ReferenceEquals(target.Context, Editor.Context);
     private void Acquire(Guid? id) {
+        CatalogOpen = false;
         Activation++;
         State = State with { ProviderId = id };
         Editor = ProviderEditorDraft.For(new EditContext(id is { } value ? ReadSaved(value) : new ProviderProfileEditorModel()));

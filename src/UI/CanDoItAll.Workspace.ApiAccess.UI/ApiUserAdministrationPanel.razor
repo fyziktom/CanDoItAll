@@ -2,9 +2,11 @@
 
 <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch" data-testid="api-users-panel">
     <Alert AlertStyle="AlertStyle.Info">Configured administrator: @Controller.Configuration.AdministratorName. Its credentials are deployment-owned. Change Api:BootstrapAdmin:PasswordHash and restart to reset it.</Alert>
-    <Cluster Gap="LayoutGap.Small">
-        <TextInput @bind-Value="Controller.Page.DesiredSearch" Immediate="true" Placeholder="Search API users" aria-label="Search API users" @onkeydown="SearchKeyAsync" data-testid="api-users-search" />
-        <SelectInput TValue="ApiAccountFilter" @bind-Value="Controller.Page.DesiredFilter" aria-label="Filter account permissions" data-testid="api-users-filter">
+    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" data-testid="api-users-filters">
+        <TextInput @bind-Value="Controller.Page.DesiredSearch" Immediate="true" Placeholder="Search API users" aria-label="Search API users"
+                   Style="flex:1 1 13rem" @onkeydown="SearchKeyAsync" data-testid="api-users-search" />
+        <SelectInput TValue="ApiAccountFilter" @bind-Value="Controller.Page.DesiredFilter" aria-label="Filter account permissions"
+                     Style="flex:1 1 16rem" data-testid="api-users-filter">
             <option value="@ApiAccountFilter.All">All permissions</option>
             <option value="@ApiAccountFilter.WorkflowEditors">Workflows · read and write</option>
             <option value="@ApiAccountFilter.ProcessEditors">Processes · read and write</option>
@@ -12,10 +14,13 @@
             <option value="@ApiAccountFilter.AgentEditors">Agents · read and write</option>
             <option value="@ApiAccountFilter.PasswordRequests">Password reset requested</option>
         </SelectInput>
-        <TextInput @bind-Value="Controller.Page.DesiredProject" Immediate="true" Placeholder="Project name or ID" aria-label="Filter by project membership" maxlength="200" @onkeydown="SearchKeyAsync" data-testid="api-users-project" />
-        <Button Text="Search" Click="Controller.Page.SearchAsync" Tone="ButtonTone.Default" data-testid="api-users-search-submit" />
-        <Button Text="Create user" Icon="person_add" Click="Controller.Create" data-testid="api-user-create" />
-        <Button Text="Refresh" Icon="refresh" Click="Controller.Page.RefreshAsync" Tone="ButtonTone.Default" data-testid="api-users-refresh" />
+        <TextInput @bind-Value="Controller.Page.DesiredProject" Immediate="true" Placeholder="Project name or ID" aria-label="Filter by project membership"
+                   Style="flex:1 1 13rem" maxlength="200" @onkeydown="SearchKeyAsync" data-testid="api-users-project" />
+        <Cluster Gap="LayoutGap.Small">
+            <Button Text="Search" Click="Controller.Page.SearchAsync" Tone="ButtonTone.Default" data-testid="api-users-search-submit" />
+            <Button Text="Create user" Icon="person_add" Click="Controller.Create" data-testid="api-user-create" />
+            <Button Text="Refresh" Icon="refresh" Click="Controller.Page.RefreshAsync" Tone="ButtonTone.Default" data-testid="api-users-refresh" />
+        </Cluster>
     </Cluster>
     @if (Controller.Outcome is { } outcome) {
         <Alert AlertStyle="@(outcome.IsCommitted ? AlertStyle.Success : AlertStyle.Warning)" data-testid="api-users-message">

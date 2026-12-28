@@ -1,2 +1,6 @@
 @using CanDoItAll.AgentFramework.Workflows.UI
-<WorkflowOverviewSurface Presentation="@Presentation" Intent="HandleIntentAsync" />
+<WorkflowOverviewSurface Presentation="@Presentation" Intent="HandleIntentAsync" CatalogFilter="@CatalogFilter" />
+
+@code {
+    [Parameter] public RenderFragment? CatalogFilter { get; set; }
+}

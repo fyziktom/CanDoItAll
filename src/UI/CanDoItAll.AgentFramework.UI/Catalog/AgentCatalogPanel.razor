@@ -33,6 +33,7 @@
                                 Click="@(() => Intent.InvokeAsync(new AgentCatalogIntent.OpenPolicyRecovery()))" data-testid="agents-policy-recovery" />
                     }
                 }
+                @CatalogFilter
                 <div class="agent-catalog-panel__search" role="search">
                     <TextInput @bind-Value="agentSearch"
                            Immediate="true"

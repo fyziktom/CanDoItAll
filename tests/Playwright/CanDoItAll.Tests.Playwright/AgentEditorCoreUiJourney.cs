@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Memory.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -16,6 +17,23 @@ internal static class AgentEditorCoreUiJourney {
             var workspace = services.GetRequiredService<IAgentFrameworkWorkspaceService>();
             var before = await workspace.GetAgentEditorAsync(agentId);
             var provider = (await workspace.ListProvidersAsync()).Single(item => item.Id == (selectedProviderId ?? before.ProviderProfileId));
+            const string speechModel = "fixture-speech";
+            var speech = await services.GetRequiredService<IProviderProfileRegistry>().SaveProviderAsync(new() {
+                Name = "Editor voice fixture", Kind = ProviderKind.VoiceHttp, Transport = ProviderTransportKind.Audio,
+                Purpose = ProviderProfilePurpose.Voice, BaseUrl = provider.BaseUrl, IsPrivateProvider = true,
+                DefaultModel = speechModel, SuggestedModels = [speechModel],
+                ConfigurationJson = new VoiceHttpConfiguration {
+                    Authentication = VoiceHttpAuthentication.None, SpeechModel = speechModel, Voices = ["marin", "alloy"]
+                }.Write("{}"),
+                SupportsStreaming = false, SupportsTools = false, IsEnabled = true
+            });
+            var voice = services.GetRequiredService<IAgentVoiceService>();
+            var settings = await voice.GetSettingsAsync();
+            settings.TextToSpeech = new() {
+                IsEnabled = true, ProviderProfileId = speech, DriverKind = AgentVoiceDriverKind.VoiceHttp,
+                Model = speechModel, VoiceId = "marin", ResponseFormat = AgentVoiceDefaults.WaveFormat
+            };
+            await voice.SaveSettingsAsync(settings);
             var other = (await workspace.ListAgentsAsync(false)).First(item => item.Id != agentId);
             return (Before: before, Provider: provider, Other: other.Id, OtherJson: JsonSerializer.Serialize(await workspace.GetAgentEditorAsync(other.Id)));
         });

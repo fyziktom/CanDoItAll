@@ -9,6 +9,21 @@ the existing whole provider draft, its original `EditContext`, activation identi
 operation intents. `ProviderEditorDraft` owns presentation text, field revisions and raw
 validation against that context. Pricing and Thinking reuse the existing model policies.
 
+## Browsing and grouping
+
+Opening Providers shows a searchable card catalog. A provider ID in the URL opens its
+editor directly. Select a category to browse that group or All providers to clear the
+category selection. Search, status and all selected tags narrow the results together.
+Reset clears all filters. Each saved profile appears once in the tree, identified by ID.
+
+In Connection, the Catalog category field accepts Automatic, Local, Private or Online.
+Automatic uses the saved execution location and endpoint. Known internet services are
+Online. A host or loopback endpoint is Local. LAN, private addresses and other trusted
+remote providers are Private. Source-managed profiles use the source trust designation.
+A manual choice is stored in `providerCatalogCategory` inside the existing configuration
+and removed on return to Automatic. This presentation choice grants no access to private
+data and provides no evidence of offline readiness. Ordinary tags remain searchable.
+
 Typed render slots keep Sharing, request History, source connections and source refresh
 with their native module owners. The sandbox identifies those integrations as deferred.
 Compatibility types retain their original namespaces and are forwarded by the module.

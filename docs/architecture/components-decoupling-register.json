@@ -9035,7 +9035,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ChatWorkspacePanel.razor",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/ChatWorkspacePanel.razor",
-      "sha256_lf": "a96e044c289a191851385050f39ebeaba0d5c11831a0b08affb79db5bc259805",
+      "sha256_lf": "e9cca845fa804fcac838f60026be18b80e36b7130fd41d8f531d4d8461560e6f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Components.ChatWorkspacePanel",
@@ -9122,7 +9122,7 @@
     {
       "identity": "src/MAF/Common/CanDoItAll.AgentFramework.Components/InferenceCatalogFilterBar.razor",
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Components/InferenceCatalogFilterBar.razor",
-      "sha256_lf": "0a9fe2192a85959c5da968c29873c7f9ef9331cd96c874407e9420596c3a406c",
+      "sha256_lf": "8c6ad627f57e08486e978615fb69ea672d5081de91f16702c974d952e84259dc",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Components.InferenceCatalogFilterBar",
@@ -9819,7 +9819,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatConversationWorkspace.razor",
-      "sha256_lf": "49d24b818367d21eec5770215ddc324eb80386cce2e7cf20982dcbba3ff67b75",
+      "sha256_lf": "f51a8004a2c7216d0e8cc1bd850c50d169fabdccb220d837878d79358e86213c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.LlmChatConversationWorkspace",
@@ -9844,7 +9844,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatDefinitionCatalogPanel.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.Components/LlmChatDefinitionCatalogPanel.razor",
-      "sha256_lf": "2f77c5bb59b7e7cd452bb14350e5a087ce64cf4e6ef8c20d1df3de1bd3f65405",
+      "sha256_lf": "d2abdfb6b697308986999603f8c354ef222ea8dc3ad9cad0ef2bb13e0619d168",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.Components.LlmChatDefinitionCatalogPanel",
@@ -10231,7 +10231,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatConversationSurface.razor",
-      "sha256_lf": "b00692df4f05022cfb35c6d2638c15818ccafd20ada7d5100b610ef692035827",
+      "sha256_lf": "ffecee1e25c3bd1f8c12558c5ac069f15aca9d65a264c9fdff100c4023905d0b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI.LlmChatConversationSurface",
@@ -10281,7 +10281,7 @@
     {
       "identity": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatDefinitionCatalogSurface.razor",
       "path": "src/MAF/SimpleChats/CanDoItAll.AgentFramework.Llm.SimpleChats.UI/LlmChatDefinitionCatalogSurface.razor",
-      "sha256_lf": "55a4b5fd94d4dc370f3c2e4b85cae009cac2f1889196758f6f18880337aadfbf",
+      "sha256_lf": "eaf20e8dc9e37c2ed89a1fb4c0901dad6cd02d5c75d24d4531818f1c12ad0145",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Llm.SimpleChats.UI.LlmChatDefinitionCatalogSurface",
@@ -10934,7 +10934,7 @@
     {
       "identity": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
       "path": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowCatalogSurface.razor",
-      "sha256_lf": "c6268b50483b3b7b0afca2d7b77b2f0f5cfedf7f2145a3b205c532c609d19831",
+      "sha256_lf": "719634a853e08e321709f16dbc98f271e07f88359314615f41026250a84a14cb",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Workflows.UI.WorkflowCatalogSurface",
@@ -10980,7 +10980,7 @@
     {
       "identity": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowOverviewSurface.razor",
       "path": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowOverviewSurface.razor",
-      "sha256_lf": "38c3772d4071ccbca6fe9cc0c5205f5478d07fa1c71413be58290c3da2aef187",
+      "sha256_lf": "5b11f83d18404c574a7b786a9b52ac07515e5d9a8364257081a73835aad374db",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Workflows.UI.WorkflowOverviewSurface",
@@ -11021,7 +11021,7 @@
     {
       "identity": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowShellSurface.razor",
       "path": "src/MAF/Workflows/CanDoItAll.AgentFramework.Workflows.UI/WorkflowShellSurface.razor",
-      "sha256_lf": "8469d65d8e703ffc730dbb70bc71bdd4f276e8b2475122013bbecbc7f334c6a9",
+      "sha256_lf": "d2fafa5b90e8ad63d41d0d26677b5db2ef3ef2959899e36ded14d17aaf0b3e2a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Workflows.UI.WorkflowShellSurface",
@@ -11366,7 +11366,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/AgentsHomePage.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/AgentsHomePage.razor",
-      "sha256_lf": "389ab295cdac0edaa2bdfbafa5d2a73b70445763c13978e4c2eda6aeb727aec9",
+      "sha256_lf": "d0285fe54d4de2c1c3b14d678bff70fc480ba52910f39419427e128a4944854e",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.AgentsHomePage",
@@ -11403,7 +11403,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/AgentsHomePage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/AgentsHomePage.razor.cs",
-      "sha256_lf": "2684fde62b0e1517d1cec27372243fcd18717c6d3601a57acd80ea8a5d49213e",
+      "sha256_lf": "ffb6cbff8eb9045294880f2cd42cf31782784191fd3c4c1bcbe38d8079e04c1a",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.AgentsHomePage",
@@ -11511,7 +11511,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentCatalogHost.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentCatalogHost.razor",
-      "sha256_lf": "62089afe4313f80dbf9c223bac8456d942f9ecd5d942fcc0acd1f2b69cc60524",
+      "sha256_lf": "87135b1e95eca90a1f27780469260960f0b0c9fe64c366982d88981fc33e287b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentCatalogHost",
@@ -11590,7 +11590,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentChatPanel.razor",
-      "sha256_lf": "cb74dcf47982695d82e1d155cae5759fc9f04e83e7f8e1e734d2831d957fbdb5",
+      "sha256_lf": "4eec9069cfe5654aa70b42abde53e2aed1b8fd6749d63bafc045b39ce351d812",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentChatPanel",
@@ -12068,7 +12068,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentProviderProfilesPanel.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/AgentProviderProfilesPanel.razor.cs",
-      "sha256_lf": "e9cc0b3d6b84e3fbd391da7920832dde8e4269173b1e26ae93b827eb0d00ac16",
+      "sha256_lf": "de6a622e8b41d8da2843a5bf55fe85735cbf272669f1a1cfe5d5dd50646bbed0",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.AgentProviderProfilesPanel",
@@ -13217,7 +13217,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowOverviewPanel.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/Components/WorkflowOverviewPanel.razor",
-      "sha256_lf": "82ae26a3f0208f6410cb836271d91150c9586dd47c9a5961bf50a364a1a7a6d0",
+      "sha256_lf": "3c55b0890bf09bf1e880a0cb9ca74d07da86d0fd2293d70e54243f975e86f36a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.Components.WorkflowOverviewPanel",
@@ -13345,7 +13345,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.AgentFramework/Pages/WorkflowsPage.razor",
-      "sha256_lf": "e5e582b90ecb823cc3bc35c53f5373ff2dccdbd647aed6d57757cfae4a17d941",
+      "sha256_lf": "55960db6fc2265fbbab718c6023b416c91280082be0ad6a09ba4bdc394de27b8",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.AgentFramework.Pages.WorkflowsPage",
@@ -27756,7 +27756,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor",
-      "sha256_lf": "2e38660287df7f8d8dbfab482b91ab66dc690c59cf15779bcee6d1bfe3460b80",
+      "sha256_lf": "44f8ccddc978a9b8cec4084822a191442ec755930cec1da984c1c1ae9562bb20",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Providers.UI.ProviderProfilesSurface",
@@ -27811,7 +27811,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.cs",
-      "sha256_lf": "4c02e078d29c0f218c4b75cdd37888a0ca9b6fec2d4a7ca4fae080b073e1934e",
+      "sha256_lf": "d57858668924e0bdae072b1438174d19cbb8a13574edbb9bd3c2fefdabd8c976",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.Providers.UI.ProviderProfilesSurface",
@@ -27893,7 +27893,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.css",
       "path": "src/UI/CanDoItAll.AgentFramework.Providers.UI/ProviderProfilesSurface.razor.css",
-      "sha256_lf": "c1074364d54658651b7b571e08dbf99767406e658660f8a5a5d110831ab6fd57",
+      "sha256_lf": "9d007e5728ae96541629e70416ef448697e4579b2ad51382fc1ffbead4e1ae0c",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -28467,7 +28467,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor",
-      "sha256_lf": "aeb253ce6df91703ac37da56f4a0868387ef6b0faaadec67554dfe9a84736ebc",
+      "sha256_lf": "c44f3860e6190e0387c13d532eccb4202accbc1e54b537e2a48d219d62edee54",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Catalog.AgentCatalogPanel",
@@ -28491,7 +28491,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor.cs",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Catalog/AgentCatalogPanel.razor.cs",
-      "sha256_lf": "c30c4ff446b22f67573bcba0faca6542ce91de0278f26b9b01dbb7a5cfad30cb",
+      "sha256_lf": "2ec87beb7bb7ba1e84ff24dc54ffc7e4b8d0715f539384688b82317f4b2f8787",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Catalog.AgentCatalogPanel",
@@ -28680,7 +28680,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Chat/AgentChatSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Chat/AgentChatSurface.razor",
-      "sha256_lf": "1a95960c990fa7d61f903b3be59ddc69cd9f16cb0eca9431d25d7d2571462ca4",
+      "sha256_lf": "3d3fb06e010d241d1b2ee1386c5bf332ceca8c4e806f18ffc94d0652a2a1ce68",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Chat.AgentChatSurface",
@@ -29458,7 +29458,7 @@
     {
       "identity": "src/UI/CanDoItAll.AgentFramework.UI/Shell/AgentsShellSurface.razor",
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Shell/AgentsShellSurface.razor",
-      "sha256_lf": "41814f02fed7f1c912d7c307e2b1b79211270127e7a14747c56c5b147170cdf7",
+      "sha256_lf": "221ad03fd7b745338a72a90bb18acadfe02b5863a8e4bbf41f0712008581efa3",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.AgentFramework.UI.Shell.AgentsShellSurface",
@@ -37587,7 +37587,7 @@
     {
       "identity": "src/UI/CanDoItAll.Resources.UI/ResourcesWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Resources.UI/ResourcesWorkspaceSurface.razor",
-      "sha256_lf": "a741a1fa726b94b4419407502bbd0b52ae97f8f2b3269c77deef23a3ca00cadd",
+      "sha256_lf": "1ba02a22938e0717fcf50ebaf73bca6b7e75c84240463fe527ac2575111e34ed",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Resources.UI.ResourcesWorkspaceSurface",
@@ -38010,7 +38010,7 @@
     {
       "identity": "src/UI/CanDoItAll.TestLab.UI/TestLabWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.TestLab.UI/TestLabWorkspaceSurface.razor",
-      "sha256_lf": "78da07ddc2fa55bb0894aad156006d347553092fe5cd1f58f36e3e6c888a4479",
+      "sha256_lf": "ac6f418e5b9eab03dd830d05fb3806cda52c4835342c7cd3683311d8e66aac64",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.TestLab.UI.TestLabWorkspaceSurface",
@@ -40165,7 +40165,7 @@
     {
       "identity": "src/UI/CanDoItAll.Workspace.ApiAccess.UI/ApiUserAdministrationPanel.razor",
       "path": "src/UI/CanDoItAll.Workspace.ApiAccess.UI/ApiUserAdministrationPanel.razor",
-      "sha256_lf": "61f78ee9716037b3c1558dc61ec24a029707accc6200f5d44a3f9702929a5344",
+      "sha256_lf": "724a8ef8b51bab4a1280c5d419873451e257d5b5c78c86ceeecc65113e661a25",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Workspace.ApiAccess.UI.ApiUserAdministrationPanel",

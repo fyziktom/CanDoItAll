@@ -26,6 +26,28 @@ namespace CanDoItAll.Tests.Components.LlmChats;
 
 public sealed class LlmChatConversationWorkspaceTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Availability_filter_belongs_only_to_the_full_conversation_rail(bool focused) {
+        var conversation = CreateConversation();
+        var conversations = new StubConversationGateway();
+        conversations.ListPages.Enqueue(new([conversation], null));
+        conversations.TranscriptPages.Enqueue(CreateView(conversation, []));
+        using var context = CreateContext(conversations, new StubOperationGateway());
+        context.Services.AddSingleton<IInferenceCatalog>(new StubInferenceCatalog());
+        context.SetRendererInfo(new RendererInfo("Server", true));
+        var cut = context.Render<LlmChatConversationWorkspace>(parameters => parameters
+            .Add(component => component.InitialConversationId, conversation.ConversationId)
+            .Add(component => component.Focused, focused));
+        cut.WaitForElement("[data-testid='llm-chat-selected-title']");
+        if (focused) {
+            Assert.Empty(cut.FindAll("[data-testid='inference-filter']"));
+        } else {
+            Assert.Single(cut.FindAll(".llm-chat-conversation-workspace__rail [data-testid='inference-filter']"));
+        }
+    }
+
     [Fact]
     public void Prerender_cannot_accept_input_or_open_authorized_conversation_reads_before_interactivity() {
         var original = CreateConversation();

@@ -33,7 +33,8 @@ public sealed partial class RemoteInstanceBrowserTests {
         publisher.ProtectSecrets(admin.Token);
         publisher.Client.DefaultRequestHeaders.Authorization = new("Bearer", admin.Token);
         var author = await IssueAsync(publisher, "definition-publisher", ApiAccessScopeNames.ReadLlmChats, ApiAccessScopeNames.ManageLlmChats,
-            ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.WriteWorkflows, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents);
+            ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.WriteWorkflows, ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.WriteAgents,
+            ApiAccessScopeNames.ManageProviders);
         var reader = await IssueAsync(publisher, "shared-definitions-reader", ApiAccessScopeNames.ReadSharedSimpleChats,
             ApiAccessScopeNames.ReadSharedWorkflows, ApiAccessScopeNames.ReadSharedProviderCatalog);
         publisher.Client.DefaultRequestHeaders.Authorization = new("Bearer", author.Token);

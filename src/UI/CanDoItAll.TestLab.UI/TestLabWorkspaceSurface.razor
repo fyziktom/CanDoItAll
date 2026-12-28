@@ -36,39 +36,46 @@
     <ChildContent>
         <ListDetailShell ListPaneWidth="25rem">
             <ListHeader>
-                <ListPanelHeader Title="Test plans"
-                                 Description="Select a plan to continue editing it, or start a new plan with structured sections."
-                                 Count="@($"{visiblePlans.Count} plan(s)")">
+                <ListPanelHeader Title="Test plans" Dense="true"
+                                 HelpText="Select a plan to continue editing it, or start a new plan with structured sections.">
+                    <Actions>
+                        <Button Text="Reset" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => View.ApplyFilter(new()))" data-testid="testlab-filter-reset" />
+                    </Actions>
                     <Filters>
-                        <FilterBar ResultText="@($"{visiblePlans.Count} matching plan(s)")">
-                            <TextInput Value="@View.State.Filter.Search" ValueChanged="@(value => View.ApplyFilter(View.State.Filter with { Search = value ?? string.Empty }))" Immediate="true" Placeholder="Search test plans" data-testid="testlab-search" />
-                            <SelectInput @bind-Value:get="View.State.Filter.ProjectId" @bind-Value:set="value => View.ApplyFilter(View.State.Filter with { ProjectId = value })" class="form-input ui-input ui-input--outlined" data-testid="testlab-project-filter">
+                        <Grid Columns="2" Gap="LayoutGap.Small" role="search" aria-label="Test plan filters" data-testid="testlab-filters">
+                            <TextInput Value="@View.State.Filter.Search" ValueChanged="@(value => View.ApplyFilter(View.State.Filter with { Search = value ?? string.Empty }))"
+                                       Immediate="true" Placeholder="Search test plans" aria-label="Search test plans" data-testid="testlab-search" />
+                            <SelectInput @bind-Value:get="View.State.Filter.ProjectId" @bind-Value:set="value => View.ApplyFilter(View.State.Filter with { ProjectId = value })"
+                                         aria-label="Filter plans by project" data-testid="testlab-project-filter">
                                 <option value="">All projects</option>
                                 @foreach (var project in View.State.Projects.OrderBy(item => item.Name)) {
                                     <option value="@project.Id.ToString()">@project.Name</option>
                                 }
                             </SelectInput>
-                            <SelectInput @bind-Value:get="View.State.Filter.Phase" @bind-Value:set="value => View.ApplyFilter(View.State.Filter with { Phase = value ?? string.Empty })" class="form-input ui-input ui-input--outlined" data-testid="testlab-phase-filter">
+                            <SelectInput @bind-Value:get="View.State.Filter.Phase" @bind-Value:set="value => View.ApplyFilter(View.State.Filter with { Phase = value ?? string.Empty })"
+                                         aria-label="Filter plans by phase" data-testid="testlab-phase-filter">
                                 <option value="">All phases</option>
                                 @foreach (var phase in View.State.Plans.Select(item => item.Phase).Where(item => !string.IsNullOrWhiteSpace(item)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(item => item)) {
                                     <option value="@phase">@phase</option>
                                 }
                             </SelectInput>
-                            <SelectInput @bind-Value:get="View.State.Filter.Result" @bind-Value:set="value => View.ApplyFilter(View.State.Filter with { Result = value })" class="form-input ui-input ui-input--outlined" data-testid="testlab-result-filter">
+                            <SelectInput @bind-Value:get="View.State.Filter.Result" @bind-Value:set="value => View.ApplyFilter(View.State.Filter with { Result = value })"
+                                         aria-label="Filter plans by latest result" data-testid="testlab-result-filter">
                                 <option value="">All latest results</option>
                                 @foreach (var status in Enum.GetValues<TestCaseStatus>()) {
                                     <option value="@status.ToString()">@status</option>
                                 }
                             </SelectInput>
-                            <Button Text="Reset" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => View.ApplyFilter(new()))" />
-                        </FilterBar>
+                        </Grid>
                     </Filters>
                 </ListPanelHeader>
             </ListHeader>
 
             <ListContent>
-                <p role="status" data-testid="testlab-list-state">@ListStatus</p>
-                <Button Text="Retry refresh" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="View.RetryAsync" data-testid="testlab-retry" />
+                <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+                    <p role="status" data-testid="testlab-list-state">@ListStatus</p>
+                    <Button Text="Retry refresh" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="View.RetryAsync" data-testid="testlab-retry" />
+                </Cluster>
                 @if (View.State.PlanOffset > 0 || View.State.HasMorePlans) {
                     <Cluster Gap="LayoutGap.Small" data-testid="testlab-plan-pagination">
                         <Button Text="Previous plans" Tone="ButtonTone.Default" Size="ButtonSize.Small"

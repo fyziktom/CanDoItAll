@@ -482,7 +482,7 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
         string transport)
     {
         await NavigateAsync(page, $"{settings.SharedUrl}/agents?tab=providers");
-        await page.GetByTestId("agents-provider-profiles-panel").WaitForAsync();
+        await SharedProviderMetadataUiChecks.WaitForCatalogAsync(page);
         var existingProvider = page.GetByTestId("providers-tree-provider")
             .Filter(new LocatorFilterOptions { HasTextString = name })
             .First;
@@ -550,10 +550,8 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
     }
 
     private static async Task NewProviderAsync(IPage page) {
-        await page.GetByTestId("provider-editor-tab-connection").ClickAsync();
-        var previousName = await page.GetByTestId("providers-name-input").ElementHandleAsync();
         await page.GetByTestId("providers-new").ClickAsync();
-        await page.WaitForFunctionAsync("element => !element.isConnected", previousName);
+        await Assertions.Expect(page.GetByTestId("providers-save")).ToBeEnabledAsync();
         await page.GetByRole(AriaRole.Heading, new() { Name = "New provider profile", Exact = true }).WaitForAsync();
     }
 
@@ -629,7 +627,7 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
     private static async Task DeleteProvidersNamedAsync(IPage page, string baseUrl, string providerName)
     {
         await NavigateAsync(page, $"{baseUrl}/agents?tab=providers");
-        await page.GetByTestId("agents-provider-profiles-panel").WaitForAsync();
+        await SharedProviderMetadataUiChecks.WaitForCatalogAsync(page);
         var provider = page.GetByTestId("providers-tree-provider")
             .Filter(new LocatorFilterOptions { HasTextString = providerName })
             .First;
@@ -648,7 +646,7 @@ public sealed class SharedProviderTwoInstanceUiAcceptanceTests
 
     private static async Task AssertNoLocalProvidersAsync(IPage page)
     {
-        await page.GetByText("No provider profiles match the current filter", new() { Exact = true }).WaitForAsync();
+        await page.GetByText("No provider profiles", new() { Exact = true }).WaitForAsync();
         Assert.Equal(0, await page.GetByTestId("providers-tree-provider").CountAsync());
     }
 

@@ -39,6 +39,10 @@ public sealed class ProviderAdministrationLayoutTests {
         var cut = harness.Context.Render<AgentsHomePage>();
         cut.WaitForAssertion(() => Assert.False(cut.Find("[data-testid='agents-hr-agent-open-header']").HasAttribute("disabled")), TimeSpan.FromSeconds(10));
         if (tab == AgentWorkspaceTabs.Providers) {
+            cut.WaitForElement("[data-testid='providers-cards']");
+            Assert.Empty(history.Queries);
+            Assert.Equal(0, history.MetadataReads);
+            await cut.InvokeAsync(() => cut.Find("[data-testid='providers-card-open']").ClickAsync());
             await OpenProviderTabAsync(cut, "History");
         }
         cut.WaitForElement("[data-testid='history-search-form']");
@@ -121,18 +125,19 @@ public sealed class ProviderAdministrationLayoutTests {
     }
 
     [Fact]
-    public async Task Toolbar_is_icon_only_and_connections_load_only_when_opened() {
+    public async Task Catalog_actions_have_accessible_names_and_connections_load_only_when_opened() {
         var service = new RecordingSharedProviderManagementService(
             SharedProviderPublicationPanelTests.CreateLocalState(Guid.NewGuid(), false, true));
         await using var harness = await ComponentTestHarness.CreateAsync(
             services => services.AddSingleton<ISharedProviderManagementService>(service));
         var cut = harness.Context.Render<AgentProviderProfilesPanel>();
 
-        foreach (var id in new[] { "providers-new", "providers-refresh", "providers-connections" }) {
-            var button = cut.WaitForElement($"[data-testid='{id}']");
-            Assert.False(string.IsNullOrWhiteSpace(button.GetAttribute("aria-label")));
-            Assert.Empty(button.QuerySelectorAll(".ui-button__text"));
-        }
+        var actions = cut.WaitForElement("[data-testid='providers-actions']");
+        Assert.Contains("New provider", actions.QuerySelector("[data-testid='providers-new']")!.TextContent);
+        Assert.Contains("Shared connections", actions.QuerySelector("[data-testid='providers-connections']")!.TextContent);
+        Assert.Equal("Refresh providers", actions.QuerySelector("[data-testid='providers-refresh']")!.GetAttribute("aria-label"));
+        Assert.NotNull(cut.Find("[data-testid='providers-filter'] [data-testid='providers-search']"));
+        Assert.Empty(cut.Find("[data-testid='providers-tree-scroll']").QuerySelectorAll("input, select"));
         Assert.Empty(cut.FindAll("[data-testid='shared-provider-connections-dialog']"));
         Assert.Equal(0, service.ListSourcesCallCount);
 

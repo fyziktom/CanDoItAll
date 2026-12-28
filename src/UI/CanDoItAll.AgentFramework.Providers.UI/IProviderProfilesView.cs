@@ -39,6 +39,8 @@ public interface IProviderProfilesView {
     void SelectSection(ProviderEditorSection section);
     void SetSharedConnectionsOpen(bool open);
     Task RefreshAsync();
+    bool CatalogOpen { get; }
+    Task BrowseAsync();
     Task SelectAsync(Guid providerId);
     Task NewAsync();
     Task ExecuteAsync(ProviderEditorIntent intent);

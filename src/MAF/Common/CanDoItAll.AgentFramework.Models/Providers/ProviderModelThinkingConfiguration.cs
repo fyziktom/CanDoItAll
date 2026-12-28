@@ -116,10 +116,10 @@ public static class ProviderModelThinkingConfiguration {
             return new JsonObject();
         }
         try {
-            return JsonNode.Parse(configurationJson) as JsonObject
+            return JsonNode.Parse(configurationJson, documentOptions: new() { AllowDuplicateProperties = false }) as JsonObject
                 ?? throw new InvalidOperationException("Provider configuration must be a JSON object.");
         } catch (JsonException exception) {
-            throw new InvalidOperationException("Provider configuration is not valid JSON.", exception);
+            throw new InvalidOperationException("Provider configuration must be valid JSON with unique properties.", exception);
         }
     }
 

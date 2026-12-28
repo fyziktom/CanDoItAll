@@ -93,7 +93,7 @@ public sealed partial class RemoteInstanceBrowserTests(PlaywrightAppFixture cons
         await Assertions.Expect(page.GetByText(connectionName, new() { Exact = true })).ToBeVisibleAsync();
 
         await SharedProviderTwoInstanceUiAcceptanceTests.NavigateAsync(page, consumer.BaseUrl + "/agents?tab=providers");
-        await page.GetByTestId("provider-editor-tabs").WaitForAsync();
+        await SharedProviderMetadataUiChecks.WaitForCatalogAsync(page);
         await page.GetByTestId("providers-connections").ClickAsync();
         var connections = page.GetByTestId("shared-provider-connections-dialog");
         await connections.GetByTestId("shared-provider-source-add").WaitForAsync();

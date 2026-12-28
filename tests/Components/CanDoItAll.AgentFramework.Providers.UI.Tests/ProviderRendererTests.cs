@@ -12,6 +12,40 @@ namespace CanDoItAll.Tests.Components.ProviderProfilesUi;
 
 public sealed class ProviderRendererTests {
     [Fact]
+    public async Task One_profile_per_branch_and_card_filters_survive_a_round_trip_to_the_editor() {
+        using var context = Context();
+        var view = new ProviderScenarioSession();
+        await view.BrowseAsync();
+        var cut = context.Render<ProviderProfilesSurface>(p => p.Add(c => c.View, view));
+
+        Assert.Equal(3, cut.FindAll("[data-testid='providers-tree-provider']").Count);
+        Assert.Equal(3, cut.FindAll("[data-testid='providers-card']").Count);
+        Assert.Equal(["providers-tree-category-local", "providers-tree-category-private", "providers-tree-category-online"],
+            cut.FindAll("[data-testid^='providers-tree-category-'][role=treeitem]").Select(element => element.GetAttribute("data-testid")));
+        var filter = cut.FindComponents<TagEditor>().Single(tag => tag.Instance.TestId == "providers-filter-tags");
+        await cut.InvokeAsync(() => filter.Instance.ValueChanged.InvokeAsync(["CHAT", "Cloud"]));
+        Assert.Contains("Provider 02", Assert.Single(cut.FindAll("[data-testid='providers-card']")).TextContent);
+        await cut.Find("[data-testid='providers-card-open']").ClickAsync();
+        Assert.Equal("Provider 02", view.Editor.Model.Name);
+        var before = view.Editor.Model;
+        var tags = before.Tags.ToArray();
+        await cut.Find("[data-testid='providers-category']").ChangeAsync(new() { Value = nameof(ProviderCatalogCategory.Private) });
+        Assert.Equal(ProviderCatalogCategory.Private, ProviderCatalogGrouping.Read(before.ConfigurationJson));
+        Assert.Equal(tags, before.Tags);
+        await cut.Find("[data-testid='providers-save']").ClickAsync();
+        await cut.Find("[data-testid='providers-browse']").ClickAsync();
+        Assert.Single(cut.FindAll("[data-testid='providers-tree-category-children-private'] [data-testid='providers-tree-provider']"));
+        Assert.Single(cut.FindAll("[data-testid='providers-card']"));
+        await cut.Find("[data-testid='providers-search-reset']").ClickAsync();
+        Assert.Equal(3, cut.FindAll("[data-testid='providers-card']").Count);
+        await cut.Find("[data-testid='providers-tree-category-local']").ClickAsync();
+        Assert.Equal(2, cut.FindAll("[data-testid='providers-card']").Count);
+        await cut.Find("[data-testid='providers-tree-category-online']").ClickAsync();
+        Assert.Empty(cut.FindAll("[data-testid='providers-card']"));
+        await context.DisposeRenderedComponentsAsync();
+    }
+
+    [Fact]
     public void Discovery_prepares_only_a_blank_public_OpenAI_profile_once() {
         var model = new ProviderProfileEditorModel {
             Kind = ProviderKind.OpenAi, BaseUrl = ManagedSeedProviderFallbacks.OpenAiBaseUrl,

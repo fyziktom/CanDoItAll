@@ -64,9 +64,10 @@ public sealed class ProviderEditorDraft {
 
     public bool TryPrepareOpenAiStarter() {
         if (Model is not { Id: null, Kind: ProviderKind.OpenAi, Transport: ProviderTransportKind.Responses,
-                Purpose: ProviderProfilePurpose.Chat, ConfigurationJson: "{}", SuggestedModels.Count: 0 } ||
+                Purpose: ProviderProfilePurpose.Chat, SuggestedModels.Count: 0 } ||
             !string.IsNullOrWhiteSpace(Model.DefaultModel) || string.IsNullOrWhiteSpace(Model.BaseUrl) ||
             !ProviderLifecycleRules.IsPublicEndpoint(Model.BaseUrl) ||
+            !ProviderCatalogGrouping.TryRead(Model.ConfigurationJson, out _, out var hasOtherSettings) || hasOtherSettings ||
             OpenAiStarterServices.RecommendChat(DiscoveredModels) is not { } recommended) {
             return false;
         }
@@ -125,6 +126,10 @@ public sealed class ProviderEditorDraft {
         if (Model.Kind == kind) {
             return;
         }
+        if (!ProviderCatalogGrouping.TryRead(Model.ConfigurationJson, out var category)) {
+            ValidateConfiguration();
+            return;
+        }
         Model.Kind = kind;
         RuntimeTabIndex = 0;
         ClearVoiceCatalog();
@@ -134,7 +139,7 @@ public sealed class ProviderEditorDraft {
         Model.BaseUrl = string.Empty;
         Model.ApiKeyEnvironmentVariable = string.Empty;
         Model.DefaultModel = string.Empty;
-        Model.ConfigurationJson = "{}";
+        Model.ConfigurationJson = ProviderCatalogGrouping.Write("{}", category);
         Model.SuggestedModels = [];
         Model.ModelPrices = [];
         Model.ModelThinkingEffortCapabilities = [];
@@ -147,7 +152,7 @@ public sealed class ProviderEditorDraft {
         };
         if (kind == ProviderKind.VoiceHttp) {
             Model.Purpose = ProviderProfilePurpose.Voice;
-            Model.ConfigurationJson = new VoiceHttpConfiguration().Write("{}");
+            Model.ConfigurationJson = new VoiceHttpConfiguration().Write(Model.ConfigurationJson);
             Model.SupportsStreaming = false;
             Model.SupportsTools = false;
             Model.PreferFrameworkManagedChatHistory = false;
@@ -206,6 +211,8 @@ public sealed class ProviderEditorDraft {
         if (!string.IsNullOrWhiteSpace(Model.ConfigurationJson)) {
             try {
                 InferenceServices.Read(Model.ConfigurationJson);
+                ProviderCatalogGrouping.Read(Model.ConfigurationJson);
+                InferenceDeployment.Validate(Model.ConfigurationJson);
                 using var document = JsonDocument.Parse(Model.ConfigurationJson);
                 if (document.RootElement.ValueKind != JsonValueKind.Object) {
                     validation.Add(new FieldIdentifier(Model, nameof(Model.ConfigurationJson)), "Configuration must be a JSON object.");

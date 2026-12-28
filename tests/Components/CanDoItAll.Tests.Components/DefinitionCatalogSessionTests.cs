@@ -4,6 +4,7 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Application;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Components;
 using CanDoItAll.AgentFramework.Llm.SimpleChats.UI;
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.UiSandbox;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,26 @@ namespace CanDoItAll.Tests.Components.LlmChats;
 public sealed class DefinitionCatalogSessionTests {
     private static readonly Guid A = DefinitionCatalogSandboxFixture.DefinitionA;
     private static readonly Guid B = DefinitionCatalogSandboxFixture.DefinitionB;
+
+    [Fact]
+    public async Task Offline_availability_is_between_tag_and_status_filters_and_reloads_definitions() {
+        var gateway = Gateway();
+        using var context = CreateContext(gateway, new StubProviderGateway(), new StubAuthorization(true, true));
+        context.Services.AddSingleton<IInferenceCatalog>(new StubInferenceCatalog { Offline = true });
+        context.SetRendererInfo(new Microsoft.AspNetCore.Components.RendererInfo("Server", true));
+        var cut = context.Render<LlmChatDefinitionCatalogPanel>();
+        var filters = cut.WaitForElement("[data-testid='llm-chat-definition-filters']");
+        var availability = filters.QuerySelector("[data-testid='llm-chat-definition-tag-filter'] + [data-testid='inference-catalog']");
+        Assert.NotNull(availability);
+        Assert.Equal("llm-chat-definition-status-filter", availability.NextElementSibling?.GetAttribute("data-testid"));
+        Assert.Contains("Offline · verified", availability.TextContent);
+        Assert.Contains("Check availability", availability.TextContent);
+        var before = gateway.ListQueries.Count;
+
+        await cut.Find("select[aria-label='Inference availability']").ChangeAsync(new() { Value = nameof(InferenceCatalogFilter.Private) });
+
+        cut.WaitForAssertion(() => Assert.Equal(before + 1, gateway.ListQueries.Count));
+    }
 
     [Fact]
     public async Task Catalog_hint_reads_nothing_and_explicit_refresh_retains_filters_and_the_same_dirty_editor() {

@@ -8,6 +8,24 @@ namespace CanDoItAll.Tests.Components.AgentFramework;
 
 public sealed class ProviderModelThinkingEditorTests {
     [Fact]
+    public void Duplicate_configuration_keys_show_a_repairable_error_without_replacing_the_draft() {
+        using var context = CreateContext();
+        var model = Editor(ProviderKind.Ollama, "custom-work:latest");
+        const string duplicate = """{"providerCatalogCategory":"Local","providerCatalogCategory":"Online"}""";
+        model.ConfigurationJson = duplicate;
+        var cut = context.Render<ProviderModelThinkingEditor>(p => p.Add(c => c.Model, model));
+        Assert.Contains("unique properties", cut.Markup);
+        Assert.Equal(duplicate, model.ConfigurationJson);
+        Assert.Empty(cut.FindAll("button[aria-label^='Edit thinking for ']"));
+
+        model.ConfigurationJson = ProviderCatalogGrouping.Write("{}", ProviderCatalogCategory.Online);
+        cut.Render(p => p.Add(c => c.Model, model));
+        Edit(cut);
+        Assert.DoesNotContain("unique properties", cut.Markup);
+        Assert.Equal(ProviderCatalogCategory.Online, ProviderCatalogGrouping.Read(model.ConfigurationJson));
+    }
+
+    [Fact]
     public void Known_defaults_are_visible_and_manual_configuration_can_be_reset() {
         using var context = CreateContext();
         var model = Editor(ProviderKind.OpenAi, "gpt-5.6-sol");

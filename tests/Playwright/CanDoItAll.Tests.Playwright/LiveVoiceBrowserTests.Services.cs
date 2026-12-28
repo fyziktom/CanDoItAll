@@ -56,6 +56,7 @@ public sealed partial class LiveVoiceBrowserTests {
             var activation = await surface.GetAttributeAsync("data-editor-activation");
             await page.GetByTestId("providers-new").ClickAsync();
             await Assertions.Expect(surface).Not.ToHaveAttributeAsync("data-editor-activation", activation!);
+            await Assertions.Expect(page.GetByTestId("providers-save")).ToBeEnabledAsync();
             await page.GetByTestId("providers-name-input").FillAsync(name);
             await page.GetByTestId("providers-base-url-input").FillAsync("https://api.openai.com/v1");
             await page.GetByTestId("providers-model-input").FillAsync(chat);
@@ -116,7 +117,7 @@ public sealed partial class LiveVoiceBrowserTests {
             await page.GotoAsync(origin + "/agents?tab=providers");
             await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
             await page.WaitForFunctionAsync("() => typeof databaseSwitchListeners !== 'undefined' && databaseSwitchListeners.size === 1");
-            await Assertions.Expect(page.GetByTestId("providers-save")).ToBeEnabledAsync();
+            await SharedProviderMetadataUiChecks.WaitForCatalogAsync(page);
         }
 
         Task<byte[]> ShotAsync(string step) => page.ScreenshotAsync(new() { Path = Path.Combine(folder, step + ".png") });

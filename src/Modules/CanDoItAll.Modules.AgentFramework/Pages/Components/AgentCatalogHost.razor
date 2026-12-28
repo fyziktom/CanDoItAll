@@ -24,13 +24,16 @@
         <Button Text="Reload catalog" Click="RetryTeamReadbackAsync" data-testid="agents-team-retry-read" />
     </Alert>
 }
-<InferenceCatalogFilterBar Changed="RefreshCatalogAsync" Loading="@(isLoading || isRefreshingCatalog)" />
 <AgentCatalogPanel Snapshot="@snapshot"
                    Selection="@(new AgentCatalogSelection(selectedAgentId, selectedTeamId))"
                    IsLoading="@isLoading"
                    CanRecoverPolicy="@(RendererInfo.IsInteractive && !lifetimeToken.IsCancellationRequested)"
                    OpeningManagedAgentChatId="@openingManagedAgentChatId"
-                   Intent="HandleIntentAsync" />
+                   Intent="HandleIntentAsync">
+    <CatalogFilter>
+        <InferenceCatalogFilterBar Changed="RefreshCatalogAsync" Loading="@(isLoading || isRefreshingCatalog)" />
+    </CatalogFilter>
+</AgentCatalogPanel>
 @if (importingTemplate) {
     <RemoteAgentTemplateDialog Opening="@(agentsOpening!)" Closed="@(() => importingTemplate = false)"
                                AcceptedAndClosed="CloseAcceptedImportAsync" Imported="TemplateImportedAsync" />

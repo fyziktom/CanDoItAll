@@ -116,20 +116,18 @@ internal static class SharedProviderMetadataUiChecks {
         await page.GetByText("Agent saved", new() { Exact = true }).WaitForAsync();
     }
 
+    internal static async Task WaitForCatalogAsync(IPage page) {
+        await page.GetByTestId("providers-cards").Or(page.GetByText("No provider profiles", new() { Exact = true })).WaitForAsync();
+        await Assertions.Expect(page.GetByTestId("provider-editor-tabs")).ToHaveCountAsync(0);
+    }
+
     internal static async Task OpenProviderAsync(IPage page, string baseUrl, string providerName,
         Func<string, Task<IResponse?>>? navigate = null) {
         await SharedProviderTwoInstanceUiAcceptanceTests.NavigateAsync(page, $"{baseUrl}/agents?tab=providers", navigate);
+        await WaitForCatalogAsync(page);
         var provider = page.GetByTestId("providers-tree-provider")
             .Filter(new() { Has = page.GetByText(providerName, new() { Exact = true }) }).First;
-        await provider.WaitForAsync();
-        var alreadySelected = await provider.GetAttributeAsync("aria-selected") == "true";
-        var previousName = await page.GetByTestId("providers-name-input").ElementHandleAsync();
         await provider.ClickAsync();
-        if (alreadySelected) {
-            Assert.True(await previousName!.EvaluateAsync<bool>("element => element.isConnected"));
-        } else {
-            await page.WaitForFunctionAsync("element => !element.isConnected", previousName);
-        }
         await Assertions.Expect(provider).ToHaveAttributeAsync("aria-selected", "true");
         await Assertions.Expect(page.GetByTestId("providers-name-input")).ToHaveValueAsync(providerName);
     }

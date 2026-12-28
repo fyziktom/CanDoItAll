@@ -88,13 +88,16 @@ public sealed class TestLabSurfaceTests : BunitContext {
             Assert.Equal(Enum.Parse<TestLabSection>(section), view.State.Section);
         }
         var original = view.State.Draft;
+        var filters = cut.FindComponent<ListPanelHeader>().FindComponent<Grid>();
+        Assert.Equal(2, filters.Instance.Columns);
+        Assert.Equal(4, filters.FindAll("input[aria-label], select[aria-label]").Count);
         await cut.InvokeAsync(() => cut.Find("[data-testid=testlab-search]").InputAsync(new() { Value = "no results" }));
         Assert.Empty(view.State.VisiblePlans);
         Assert.Same(original, view.State.Draft);
         await cut.InvokeAsync(() => cut.Find("[data-testid=testlab-project-filter]").ChangeAsync(new() { Value = view.State.Projects[1].Id.ToString() }));
         Assert.Equal(new TestLabPlanFilter("no results", view.State.Projects[1].Id), view.State.Filter);
         // The list pane's Reset clears the filters; the editor's Reset starts a new draft.
-        await cut.InvokeAsync(() => cut.FindComponent<FilterBar>().FindAll("button").Single(button => button.TextContent.Trim() == "Reset").ClickAsync(new()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=testlab-filter-reset]").ClickAsync(new()));
         Assert.True(view.State.Filter.IsEmpty);
         Assert.Same(original, view.State.Draft);
         Assert.Equal(3, view.State.VisiblePlans.Count);

@@ -9,71 +9,72 @@
     var protocol = audio is null ? null : VoiceHttpProtocols.Get(audio.Protocol);
     var target = new ProviderEditorTarget(View.State.ProviderId, View.Activation, View.Editor.Context);
     var slot = new ProviderHostSlotContext(target, View.State.Section, View.SourceManaged);
+    var matches = FilteredProviders;
+    var scope = View.CatalogOpen ? selectedCategory : null;
+    var cards = scope.HasValue ? matches.Where(item => item.Category == scope).ToArray() : matches;
+    var tree = ProviderProfileTreeNodeBuilder.Build(matches, target.ProviderId, scope, collapsedCategories);
 }
-<ListDetailShell ListPaneWidth="25rem"
-                 data-testid="agents-provider-profiles-panel" data-editor-activation="@target.Activation">
+<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Class="h-full min-h-0" data-testid="agents-provider-profiles-panel" data-editor-activation="@target.Activation">
+    <Grid Gap="LayoutGap.Small" AlignItems="AlignItems.Center" ColumnTemplate="auto minmax(0,1fr) minmax(0,1fr) 9rem auto auto" data-testid="providers-filter">
+        <Cluster Gap="LayoutGap.Small">
+            <TextBlock TextStyle="TextStyle.H4" Value="Provider profiles" />
+            <Badge Tone="BadgeTone.Info" Text="@($"{cards.Count} / {providers.Count}")" data-testid="providers-filter-count"
+                   aria-label="Provider results" />
+        </Cluster>
+        <TextInput Immediate="true" @bind-Value="providerSearch" Placeholder="Search providers"
+                   Class="min-w-0 w-full" aria-label="Search providers" data-testid="providers-search" />
+        <TagEditor @bind-Value="tagFilters" @bind-PendingInput="pendingFilter" Suggestions="AvailableProviderTags"
+                   Placeholder="Filter by tags" AriaLabel="Filter providers by tags" MaxTags="12"
+                   Class="min-w-0 w-full" TestId="providers-filter-tags" InputTestId="providers-filter-tags-input" />
+        <SelectInput TValue="bool?" @bind-Value="enabledFilter" Class="min-w-0 w-full"
+                     aria-label="Filter providers by status" data-testid="providers-filter-status">
+            <option value="">All statuses</option>
+            <option value="true">Enabled</option>
+            <option value="false">Disabled</option>
+        </SelectInput>
+        <Button Icon="filter_alt_off" title="Reset provider filters" aria-label="Reset provider filters"
+                Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="ResetProviderSearch" data-testid="providers-search-reset" />
+        <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Class="ml-auto" data-testid="providers-actions">
+            <Button Icon="add" Text="New provider" Tone="ButtonTone.Primary" Size="ButtonSize.Small"
+                    Click="@(() => ResetProviderAsync(target))" data-testid="providers-new" />
+            <Button Icon="hub" Text="Shared connections" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                    Click="@(() => sharedConnectionsOpen = true)" data-testid="providers-connections" />
+            @ModelReviewSlot
+            <Button Icon="refresh" title="Refresh providers" aria-label="Refresh providers" Tone="ButtonTone.Default"
+                    Size="ButtonSize.Small" Click="LoadAsync" data-testid="providers-refresh" />
+        </Cluster>
+    </Grid>
+
+<ListDetailShell ListPaneWidth="22rem" Dense="true">
     <ListHeader>
-        <ListPanelHeader Title="Provider profiles" Dense="true">
-            <Actions>
-                <Cluster Wrap="FlexWrap.NoWrap" Gap="LayoutGap.Tiny">
-                    <Button Icon="add" title="New provider" aria-label="New provider"
-                            Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                            Click="@(() => ResetProviderAsync(target))" data-testid="providers-new" />
-                    <Button Icon="refresh" title="Refresh providers" aria-label="Refresh providers"
-                            Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                            Click="LoadAsync" data-testid="providers-refresh" />
-                    <Button Icon="hub" title="Shared provider connections" aria-label="Shared provider connections"
-                            Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                            Click="@(() => sharedConnectionsOpen = true)" data-testid="providers-connections" />
-                </Cluster>
-            </Actions>
-            <Filters>
-                <Cluster Wrap="FlexWrap.NoWrap" Gap="LayoutGap.Tiny" data-testid="providers-filter">
-                    <TextInput Immediate="true" @bind-Value="providerSearch"
-                           class="form-input ui-input ui-input--outlined min-w-0 flex-1" placeholder="Search providers"
-                           aria-label="Search providers" data-testid="providers-search" />
-                    <Button Icon="filter_alt_off" title="Reset filter" aria-label="Reset provider filter"
-                            Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                            Click="ResetProviderSearch" data-testid="providers-search-reset" />
-                    <span class="shrink-0 text-xs text-[var(--tone-text-muted)]" data-testid="providers-filter-count"
-                          aria-label="Provider results">@FilteredProviders.Count / @providers.Count</span>
-                </Cluster>
-                @ModelReviewSlot
-            </Filters>
-        </ListPanelHeader>
+        <Button Icon="grid_view" Text="All providers" Tone="@(View.CatalogOpen && scope is null ? ButtonTone.Primary : ButtonTone.Default)"
+                Size="ButtonSize.Small" Click="@(() => BrowseAsync(null))" data-testid="providers-browse" />
     </ListHeader>
-
     <ListContent>
+        <Stack AlignItems="AlignItems.Stretch" Class="h-full overflow-y-auto" data-testid="providers-tree-scroll">
         @if (isLoading) {
-            <EmptyState Eyebrow="Loading"
-                        Title="Loading provider catalog"
-                        Description="AgentFramework is reading persisted and seeded provider profiles." />
-        } else if (FilteredProviders.Count == 0) {
-            <EmptyState Eyebrow="No providers"
-                        Title="No provider profiles match the current filter"
-                        Description="Clear the search filter or create a provider profile." />
+            <EmptyState Title="Loading provider catalog" Description="Reading saved profiles." />
         } else {
-            <TreeView Items="@ProviderTreeNodes"
-                      Style="TreeViewStyle.Workbench"
-                      AriaLabel="Provider profiles grouped by tag"
-                      EmptyText="No provider profiles are available."
-                      OnSelect="HandleProviderTreeSelectAsync"
-                      OnToggle="HandleProviderTreeToggleAsync"
-                      data-testid="providers-tree" />
+            <TreeView Items="tree" Style="TreeViewStyle.Workbench" AriaLabel="Provider profiles by category"
+                      OnSelect="HandleProviderTreeSelectAsync" OnToggle="HandleProviderTreeToggleAsync" data-testid="providers-tree" />
         }
-    </ListContent>
-
-    <DetailHeader>
-        <Stack GapScale="LayoutGap.Tiny">
-            <TextBlock TextStyle="TextStyle.EyebrowCaption">Provider editor</TextBlock>
-            <h2 class="cda-text-block cda-text-block--h4">@(View.State.ProviderId.HasValue
-                ? View.CanEdit ? providerModel.Name : SelectedProvider?.Name ?? "Unavailable provider"
-                : "New provider profile")</h2>
-            <TextBlock TextStyle="TextStyle.Muted" Class="leading-5">@ResolveSelectedProviderStatus()</TextBlock>
         </Stack>
+    </ListContent>
+    <DetailHeader>
+        @if (View.CatalogOpen) {
+            <TextBlock TextStyle="TextStyle.H4" Value="@(scope.HasValue ? $"{scope} providers" : "Provider cards")" />
+        } else {
+            <Cluster AlignItems="AlignItems.Center" Gap="LayoutGap.Medium">
+                <TextBlock TextStyle="TextStyle.H4" data-testid="providers-editor-heading" Value="@(View.State.ProviderId.HasValue
+                    ? View.CanEdit ? providerModel.Name : SelectedProvider?.Name ?? "Unavailable provider"
+                    : "New provider profile")" />
+                <TextBlock TextStyle="TextStyle.Muted" Value="@ResolveSelectedProviderStatus()" />
+            </Cluster>
+        }
     </DetailHeader>
 
     <DetailContent>
+        <Stack @key="(View.CatalogOpen, target.Activation)" AlignItems="AlignItems.Stretch" Class="h-full overflow-y-auto" GapScale="LayoutGap.Small" data-testid="providers-detail-scroll">
         @if (View.CatalogChanged) {
             <Alert AlertStyle="AlertStyle.Info" data-testid="providers-catalog-changed">The provider catalog changed. Refresh providers to update the list; the open draft stays available.</Alert>
         }
@@ -138,6 +139,45 @@
                 <Alert AlertStyle="AlertStyle.Danger">@error</Alert>
                 <Button Text="Retry" Icon="refresh" Click="LoadAsync" data-testid="providers-load-retry" />
             </Stack>
+        } else if (View.CatalogOpen) {
+            @if (isLoading) {
+                <EmptyState Title="Loading provider cards" Description="Reading models and categories." />
+            } else if (cards.Count == 0) {
+                <EmptyState Title="@(providers.Count == 0 ? "No provider profiles" : "No matching providers")"
+                            Description="@(providers.Count == 0 ? "Create a provider to get started." : "Change the category or reset the filters.")" />
+            } else {
+                <Grid ColumnTemplate="repeat(auto-fill,minmax(min(100%,19rem),1fr))" Gap="LayoutGap.Medium" data-testid="providers-cards">
+                    @foreach (var item in cards) {
+                        var profile = item.Profile;
+                        var status = ProviderProfilePresentation.BuildEnabledBadge(profile);
+                        <Card @key="profile.Id" Class="relative" data-testid="providers-card" data-provider-id="@profile.Id">
+                            <Header>
+                                <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                                    <Icon Name="@ProviderProfileTreeNodeBuilder.ResolveProviderIcon(profile)" />
+                                    <TextBlock TextStyle="TextStyle.Muted" Value="@($"{ProviderProfilePresentation.KindLabel(profile.Kind)} · {item.Category}")" />
+                                    <Badge Text="@status.Text" Tone="@(profile.IsEnabled ? BadgeTone.Success : BadgeTone.Warn)" Class="ml-auto" />
+                                </Cluster>
+                                <button type="button" class="provider-profile-open" aria-label="@($"Open {profile.Name}")"
+                                        @onclick="@(() => OpenProviderAsync(profile.Id))" data-testid="providers-card-open">
+                                    <TextBlock TextStyle="TextStyle.H4" Value="@profile.Name" />
+                                    <Icon Name="chevron_right" />
+                                </button>
+                            </Header>
+                            <ChildContent>
+                                <TextBlock Value="@profile.GetModelDisplayName(profile.DefaultModel)" Class="break-words" />
+                            </ChildContent>
+                            <Tags>
+                                    @foreach (var tag in profile.Tags.Take(2)) {
+                                        <Badge Tone="BadgeTone.Info" Text="@(tag.Length > 18 ? tag[..17] + "…" : tag)" title="@tag" />
+                                    }
+                                    @if (profile.Tags.Count > 2) {
+                                        <Badge Tone="BadgeTone.Default" Text="@($"+{profile.Tags.Count - 2}")" title="@string.Join(", ", profile.Tags.Skip(2))" />
+                                    }
+                            </Tags>
+                        </Card>
+                    }
+                </Grid>
+            }
         } else if (!View.CanEdit) {
             <Stack data-testid="providers-editor-loading">
                 <EmptyState Title="Loading provider editor" Description="Reading the selected provider profile." />
@@ -171,7 +211,7 @@
                             <fieldset disabled="@SelectedProviderIsSourceManaged"
                                       class="agent-provider-readonly-fields">
                             <div class="agent-provider-connection-tab">
-                                <FormSection Title="Identity" Description="Provider identity, endpoint, model, and grouping tags. Tags drive the tree and future capability search.">
+                                <FormSection Title="Identity">
                                 <Grid Gap="LayoutGap.Large" ColumnsMd="2" ColumnsXl="4">
                                     <FormField Text="Name">
                                         <TextInput Immediate="true" @bind-Value:get="providerModel.Name" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.Name), value, accepted => providerModel.Name = accepted))"
@@ -199,7 +239,7 @@
                                                      class="form-input ui-input ui-input--outlined"
                                                      data-testid="providers-kind-select">
                                             @foreach (var kind in Enum.GetValues<ProviderKind>()) {
-                                                <option value="@kind">@(kind == ProviderKind.VoiceHttp ? "Voice HTTP" : kind.ToString())</option>
+                                                <option value="@kind">@ProviderProfilePresentation.KindLabel(kind)</option>
                                             }
                                         </SelectInput>
                                     </FormField>
@@ -249,13 +289,17 @@
                                     }
                                 }
                                 @if (!View.SourceManaged) {
-                                    <label class="ui-checkbox-option">
-                                        <InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value="providerModel.IsPrivateProvider"
-                                                       data-testid="provider-private-input" />
-                                        Private provider
-                                    </label>
-                                    <TextBlock TextStyle="TextStyle.Muted">Trusted for private data. This can include a remote service and does not imply offline access.</TextBlock>
-                                    <ProviderDeploymentEditor @key="providerModel" Model="providerModel" />
+                                    <Grid ColumnTemplate="minmax(0,1fr) minmax(0,2fr)" Gap="LayoutGap.Medium" AlignItems="AlignItems.Center">
+                                        <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Small">
+                                            <label class="ui-checkbox-option">
+                                                <InputCheckbox class="form-checkbox ui-checkbox ui-checkbox--outlined" @bind-Value="providerModel.IsPrivateProvider"
+                                                               data-testid="provider-private-input" />
+                                                Private provider
+                                            </label>
+                                            <TextBlock TextStyle="TextStyle.Muted">Trusted for private data. This can include a remote service and does not imply offline access.</TextBlock>
+                                        </Stack>
+                                        <ProviderDeploymentEditor @key="providerModel" Model="providerModel" />
+                                    </Grid>
                                 }
                                 <FormField Text="@(isVoice ? "Audio API root URL" : "Base URL")">
                                     <TextInput Immediate="true" @bind-Value:get="providerModel.BaseUrl" @bind-Value:set="@(value => SetField(target, editor, nameof(providerModel.BaseUrl), value, accepted => providerModel.BaseUrl = accepted))"
@@ -347,6 +391,23 @@
                                 </div>
                                 }
 
+                                <Grid ColumnTemplate="@(View.SourceManaged ? "minmax(0,1fr)" : "15rem minmax(0,1fr)")" Gap="LayoutGap.Medium">
+                                @if (!View.SourceManaged) {
+                                    <FormField Text="Catalog category">
+                                        @if (ProviderCatalogGrouping.TryRead(providerModel.ConfigurationJson, out var category)) {
+                                            <SelectInput TValue="ProviderCatalogCategory" @bind-Value:get="category" @bind-Value:set="@(value => ChangeCategory(target, value))"
+                                                         data-testid="providers-category">
+                                                @foreach (var option in Enum.GetValues<ProviderCatalogCategory>()) {
+                                                    <option value="@option">@option</option>
+                                                }
+                                            </SelectInput>
+                                            <TextBlock TextStyle="TextStyle.Muted" Value="Organizes the tree and cards. Trust and execution stay unchanged." />
+                                        } else {
+                                            <Alert AlertStyle="AlertStyle.Warning">Correct the provider configuration before choosing a category.</Alert>
+                                        }
+                                    </FormField>
+                                }
+                                <FormField Text="Tags">
                                 <TagEditor Value="@providerTagValues"
                                            PendingInput="@editor.PendingTag" PendingInputChanged="@(value => SetPendingTag(target, editor, value))"
                                            onkeydown="if (event.key === 'Enter' &amp;&amp; event.target instanceof HTMLInputElement) event.preventDefault();"
@@ -357,6 +418,8 @@
                                            MaxTags="12"
                                            TestId="providers-tags"
                                            InputTestId="providers-tags-input" />
+                                </FormField>
+                                </Grid>
                                 </FormSection>
                             </div>
                             </fieldset>
@@ -530,8 +593,10 @@
                 </div>
 
         }
+        </Stack>
     </DetailContent>
 </ListDetailShell>
+</Stack>
 
 @if (sharedConnectionsOpen) {
     @ConnectionsSlot?.Invoke(slot)

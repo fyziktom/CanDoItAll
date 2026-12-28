@@ -16,6 +16,30 @@ namespace CanDoItAll.Tests.Integration.SharedProviders;
 
 public sealed class ProviderApiOutcomeIntegrationTests(ProviderApiOutcomeFixture fixture)
     : IClassFixture<ProviderApiOutcomeFixture> {
+    [Fact]
+    public async Task Provider_category_round_trips_separately_from_tags_and_can_return_to_automatic() {
+        var client = fixture.Host.Client;
+        var model = NewEditor();
+        model.Tags = ["local", "research"];
+        model.ConfigurationJson = ProviderCatalogGrouping.Write("{}", ProviderCatalogCategory.Online);
+        using var created = await client.PostAsJsonAsync("/api/agents/providers", model);
+        created.EnsureSuccessStatusCode();
+        var id = await created.Content.ReadFromJsonAsync<Guid>();
+        var path = $"/api/agents/providers/{id:D}/editor";
+        var saved = Assert.IsType<Editor>(await client.GetFromJsonAsync<Editor>(path));
+        Assert.Equal(ProviderCatalogCategory.Online, ProviderCatalogGrouping.Read(saved.ConfigurationJson));
+        Assert.Equal(model.Tags, saved.Tags);
+        Assert.True(saved.IsPrivateProvider);
+
+        saved.ConfigurationJson = ProviderCatalogGrouping.Write(saved.ConfigurationJson, ProviderCatalogCategory.Automatic);
+        using var reset = await client.PostAsJsonAsync("/api/agents/providers", saved);
+        reset.EnsureSuccessStatusCode();
+        var automatic = Assert.IsType<Editor>(await client.GetFromJsonAsync<Editor>(path));
+        Assert.Equal(ProviderCatalogCategory.Automatic, ProviderCatalogGrouping.Read(automatic.ConfigurationJson));
+        Assert.Equal(model.Tags, automatic.Tags);
+        Assert.True(automatic.IsPrivateProvider);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

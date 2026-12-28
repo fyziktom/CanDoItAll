@@ -78,10 +78,18 @@ public sealed class ResourceSurfaceTests {
         await using var browse = ResourceBrowseTests.Create(store, context);
         var cut = Render(context, registry, browse);
         var draft = registry.Draft;
+        var header = Assert.Single(cut.FindComponents<ListPanelHeader>(), panel => panel.Instance.Title == "Resource registry");
+        var filters = header.FindComponent<Grid>();
+        Assert.Equal(2, filters.Instance.Columns);
+        Assert.Equal(4, filters.FindAll("input[aria-label], select[aria-label]").Count);
         cut.Find("input[placeholder='Search resources']").Input("no matching resource");
         Assert.Contains("No resources match the filters", cut.Markup, StringComparison.Ordinal);
         Assert.Same(draft, registry.Draft);
         Assert.Equal(3, registry.Resources.Count);
+
+        header.Find("[data-testid='resource-filter-reset']").Click();
+        Assert.Equal(3, registry.FilteredResources.Count);
+        Assert.Same(draft, registry.Draft);
     }
 
     [Fact]

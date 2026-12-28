@@ -57,6 +57,7 @@
                                    AriaLabel="Filter Simple Chat definitions by tags"
                                    TestId="llm-chat-definition-tag-filter"
                                    InputTestId="llm-chat-definition-tag-filter-input" />
+                        @CatalogFilter
                         <SelectInput TValue="LlmChatDefinitionStatusFilter"
                                   Value="@statusFilter"
                                   ValueChanged="ChangeStatusFilterAsync"
@@ -162,6 +163,7 @@
     [Parameter] public Guid? SelectedDefinitionId { get; set; }
     [Parameter] public EventCallback<DefinitionCatalogIntent> OnIntent { get; set; }
     [Parameter] public RenderFragment? ImportAction { get; set; }
+    [Parameter] public RenderFragment? CatalogFilter { get; set; }
     [Parameter] public RenderFragment<DefinitionCatalogCard>? DefinitionSharing { get; set; }
     private static readonly IReadOnlyList<LlmChatDefinitionStatusFilterOption> StatusOptions = [
         new(LlmChatDefinitionStatusFilter.All, "All statuses"), new(LlmChatDefinitionStatusFilter.Draft, "Draft"),

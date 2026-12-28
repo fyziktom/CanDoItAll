@@ -6,7 +6,8 @@
 @using CanDoItAll.AgentFramework.Workflows.UI
 @using CanDoItAll.AgentFramework.UI.Chat
 <PageTitle>@(IsDefinitionWorkspace ? SelectedDefinitionTitle : "Workflows")</PageTitle>
-<WorkflowShellSurface Presentation="@ShellPresentation" Catalog="@CatalogPresentation" History="@HistoryPresentation" Intent="HandleIntentAsync">
+<WorkflowShellSurface Presentation="@ShellPresentation" Catalog="@CatalogPresentation" History="@HistoryPresentation" Intent="HandleIntentAsync"
+                      CatalogFilter="@InferenceFilter">
     <HistoryContent>
         @if (ShowCatalogHistory) {
             <WorkflowCatalogActivity @key="analyticsRefreshVersion" />
@@ -14,11 +15,6 @@
             <WorkflowHistorySurface Presentation="HistoryPresentation" Intent="HandleIntentAsync" />
         }
     </HistoryContent>
-    <CatalogFilter>
-        @if (!catalogObservationRetired && catalogObservation is not null) {
-            <InferenceCatalogFilterBar Changed="RefreshVisibleCatalogAsync" Loading="@(isLoading || isBusy)" />
-        }
-    </CatalogFilter>
     <SharingActions>
         @if (!catalogObservationRetired && catalogObservation is { } sharingAuthority) {
             <RemoteWorkflowSharingControl @key="sharingAuthority" Selected="SelectedDefinitionSummary" Disabled="isBusy"
@@ -38,7 +34,7 @@
                                  TooltipTestId="workflows-curator-tooltip" />
     </CuratorAction>
     <Dashboard>
-        <WorkflowOverviewPanel QueryService="OverviewQueryService"
+        <WorkflowOverviewPanel QueryService="OverviewQueryService" CatalogFilter="@InferenceFilter"
                                IsActive="@(activeWorkflowTabIndex == DashboardTabIndex)"
                                RefreshVersion="analyticsRefreshVersion" />
     </Dashboard>
@@ -105,4 +101,11 @@
                                       ContextNavigationIdentity="@chatNavigation"
                                       ContextAccessState="@AgentChatAccessState"
                                       RefreshRequested="HandleAgentChatExecutionCompletedAsync" />
+}
+
+@code {
+    private RenderFragment? InferenceFilter => catalogObservationRetired || catalogObservation is null
+        ? null
+        : @<InferenceCatalogFilterBar Changed="RefreshVisibleCatalogAsync" Loading="@(isLoading || isBusy)"
+                                      Density="FormDensity.Comfortable" />;
 }

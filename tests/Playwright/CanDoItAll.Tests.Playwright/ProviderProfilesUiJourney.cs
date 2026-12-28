@@ -27,11 +27,12 @@ internal static class ProviderProfilesUiJourney {
         await oracle.NavigateAsync($"{host.BaseUrl}/agents?tab=providers");
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await page.WaitForFunctionAsync("() => typeof databaseSwitchListeners !== 'undefined' && databaseSwitchListeners.size === 1");
-        await Assertions.Expect(page.GetByTestId("providers-save")).ToBeEnabledAsync();
+        await SharedProviderMetadataUiChecks.WaitForCatalogAsync(page);
         var surface = page.GetByTestId("agents-provider-profiles-panel");
         var previousActivation = await surface.GetAttributeAsync("data-editor-activation");
         await page.GetByTestId("providers-new").ClickAsync();
         await Assertions.Expect(surface).Not.ToHaveAttributeAsync("data-editor-activation", previousActivation!);
+        await Assertions.Expect(page.GetByTestId("providers-save")).ToBeEnabledAsync();
         await page.GetByTestId("providers-name-input").FillAsync(" " + name + " ");
         await page.GetByTestId("providers-base-url-input").FillAsync(endpoint);
         await page.GetByTestId("providers-model-input").FillAsync(model);

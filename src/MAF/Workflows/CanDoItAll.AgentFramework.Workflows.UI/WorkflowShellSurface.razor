@@ -42,9 +42,6 @@
     </Header>
 
     <ChildContent>
-    @if (!Presentation.IsWorkspace && Presentation.ActiveTab is WorkflowTab.Dashboard or WorkflowTab.Catalog) {
-        @CatalogFilter
-    }
     @if (Presentation.Recovery is { } recovery) {
         <SurfaceCard Soft="true" data-testid="workflows-draft-recovery">
             <Stack Gap="LayoutGap.Small">
@@ -110,7 +107,7 @@
             }
             </Tabs>
         } else if (!ShowActivity && Dashboard is null) {
-            <WorkflowCatalogSurface Presentation="@Catalog" Intent="@Intent" ShowTemplates="@AllowCreation" />
+            <WorkflowCatalogSurface Presentation="@Catalog" Intent="@Intent" ShowTemplates="@AllowCreation" CatalogFilter="@CatalogFilter" />
         } else {
             <Tabs SelectedIndex="@CatalogIndex" SelectedIndexChanged="ChangeCatalogTabAsync"
                   RenderMode="TabRenderMode.Server" OverflowMode="TabsOverflowMode.Scroll" Density="TabsDensity.Compact"
@@ -119,7 +116,7 @@
                     <TabsItem Text="Dashboard" Icon="dashboard" data-testid="workflows-tab-dashboard">@Dashboard</TabsItem>
                 }
                 <TabsItem Text="Workflows" Icon="list_alt" BadgeText="@Presentation.DefinitionCount" data-testid="workflows-tab-workflows">
-                    <WorkflowCatalogSurface Presentation="@Catalog" Intent="@Intent" ShowTemplates="@AllowCreation" />
+                    <WorkflowCatalogSurface Presentation="@Catalog" Intent="@Intent" ShowTemplates="@AllowCreation" CatalogFilter="@CatalogFilter" />
                 </TabsItem>
                 @if (ShowActivity) {
                     <TabsItem Text="History" Icon="history" data-testid="workflows-tab-history">@RenderHistory()</TabsItem>

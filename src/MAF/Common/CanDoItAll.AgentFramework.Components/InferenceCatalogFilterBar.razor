@@ -2,17 +2,14 @@
 @inject IEnumerable<IInferenceCatalog> Catalogs
 
 @if (catalog is not null && RendererInfo.IsInteractive) {
-    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" data-testid="inference-catalog">
-        <Stack GapScale="LayoutGap.Tiny">
-            <FormField Text="Inference availability">
-                <SelectInput TValue="InferenceCatalogFilter" @bind-Value="catalog.Filter" disabled="@(Loading || checking)" data-testid="inference-filter">
-                    <option value="@InferenceCatalogFilter.Automatic">@(catalog.Offline ? "Offline · verified" : "Automatic · all")</option>
-                    <option value="@InferenceCatalogFilter.Host">This host only</option>
-                    <option value="@InferenceCatalogFilter.WithoutInternet">Without internet</option>
-                    <option value="@InferenceCatalogFilter.Private">@(catalog.Offline ? "Private and offline" : "Private providers")</option>
-                </SelectInput>
-            </FormField>
-        </Stack>
+    <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap" Class="max-w-full" data-testid="inference-catalog">
+        <SelectInput TValue="InferenceCatalogFilter" @bind-Value="catalog.Filter" Disabled="@(Loading || checking)"
+                     Class="w-44" Density="@Density" aria-label="Inference availability" title="Inference availability" data-testid="inference-filter">
+            <option value="@InferenceCatalogFilter.Automatic">@(catalog.Offline ? "Offline · verified" : "Automatic · all")</option>
+            <option value="@InferenceCatalogFilter.Host">This host only</option>
+            <option value="@InferenceCatalogFilter.WithoutInternet">Without internet</option>
+            <option value="@InferenceCatalogFilter.Private">@(catalog.Offline ? "Private and offline" : "Private providers")</option>
+        </SelectInput>
         @if (catalog.Offline || catalog.Filter is InferenceCatalogFilter.Host or InferenceCatalogFilter.WithoutInternet) {
             <Button Text="Check availability" Tone="ButtonTone.Default" IsBusy="@checking" Disabled="@(Loading || checking)"
                     Click="CheckAsync" data-testid="inference-check" />
@@ -27,6 +24,7 @@
 @code {
     [Parameter] public EventCallback Changed { get; set; }
     [Parameter] public bool Loading { get; set; }
+    [Parameter] public FormDensity Density { get; set; } = FormDensity.Normal;
     private readonly CancellationTokenSource lifetime = new();
     private IInferenceCatalog? catalog;
     private bool checking;

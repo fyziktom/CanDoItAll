@@ -1,6 +1,5 @@
 @if (!IsFocusedFloating) {
     <CanDoItAll.Editing.UI.DraftNavigationGuard EditorName="chat" MustRetain="HasComposerDraft" IsBusy="isBusy" />
-    <InferenceCatalogFilterBar Changed="RefreshAgentCatalogAsync" Loading="@IsChatInteractionBusy" />
 }
 @using CanDoItAll.Modules.Prompts.Components
 @using CanDoItAll.AgentFramework.UI.Chat
@@ -76,6 +75,9 @@
                     Provider="@SelectedAgentProviderKind" Model="@selectedAgent?.Model" TargetKey="@composerOwner"
                     ContentSelected="@(EventCallback.Factory.Create<string>(this, content => InsertPromptGalleryContentAsync(content, composerOwner)))" />
             </ComposerActions>
+            <CatalogFilter>
+                <InferenceCatalogFilterBar Changed="RefreshAgentCatalogAsync" Loading="@IsChatInteractionBusy" />
+            </CatalogFilter>
             <HeaderActions>
                 <AgentChatActionsSurface State="ActionPresentation" Intent="HandleActionIntentAsync" />
             </HeaderActions>

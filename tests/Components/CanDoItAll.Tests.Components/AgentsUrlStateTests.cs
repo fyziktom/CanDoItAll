@@ -27,7 +27,7 @@ public sealed class AgentsUrlStateTests {
         page.WaitForDashboardLoaded();
 
         await page.InvokeAsync(() => FindTab(page, "Providers").ClickAsync());
-        page.WaitForAssertion(() => Assert.StartsWith("/agents?tab=providers", fixture.Location, StringComparison.Ordinal));
+        page.WaitForAssertion(() => Assert.Equal("/agents?tab=providers", fixture.Location));
         Assert.Equal(2, fixture.Navigation.History.Count);
 
         await page.InvokeAsync(() => FindTab(page, "Overview").ClickAsync());
@@ -167,6 +167,26 @@ public sealed class AgentsUrlStateTests {
         Assert.True(fixture.Navigation.History.First().Options.ReplaceHistoryEntry);
     }
 
+    [Fact]
+    public async Task Provider_cards_open_the_selected_profile_and_return_to_the_filtered_catalog() {
+        await using var fixture = await UrlFixture.CreateAsync();
+        fixture.Navigation.NavigateTo("/agents?tab=providers");
+        var page = fixture.RenderPage();
+        var first = page.WaitForElement("[data-testid='providers-card']");
+        var id = Guid.Parse(first.GetAttribute("data-provider-id")!);
+        Assert.Equal("/agents?tab=providers", fixture.Location);
+        Assert.Empty(page.FindAll("[data-testid='provider-editor-tabs']"));
+        var profile = page.FindComponent<AgentProviderProfilesPanel>().Instance.Providers.Single(item => item.Id == id);
+        page.Find("[data-testid='providers-search']").Input(profile.Name);
+        await page.InvokeAsync(() => page.Find($"[data-provider-id='{id:D}'] [data-testid='providers-card-open']").ClickAsync());
+        page.WaitForElement("[data-testid='provider-editor-tabs']");
+        Assert.Equal($"/agents?tab=providers&providerId={id:D}", fixture.Location);
+        await page.InvokeAsync(() => page.Find("[data-testid='providers-browse']").ClickAsync());
+        page.WaitForElement("[data-testid='providers-cards']");
+        Assert.Equal("/agents?tab=providers", fixture.Location);
+        Assert.Equal(profile.Name, page.Find("[data-testid='providers-search']").GetAttribute("value"));
+        Assert.Empty(page.FindAll("[data-testid='provider-editor-tabs']"));
+    }
     [Fact]
     public async Task A_provider_deep_link_restores_the_provider_and_section_and_section_changes_push() {
         await using var fixture = await UrlFixture.CreateAsync(services => services.AddSingleton<IProviderRequestHistory>(new ProviderHistoryUiFixture()));

@@ -17,6 +17,28 @@ namespace CanDoItAll.Tests.Components.AgentFramework;
 public sealed class AgentCatalogPanelTests
 {
     [Fact]
+    public async Task Inference_filter_precedes_search_and_refreshes_the_catalog_without_losing_search() {
+        var agent = CreateAgent(Guid.NewGuid(), "Research assistant", "");
+        var availability = new StubInferenceCatalog();
+        using var context = CreateCatalogTestContext(new RecordingAgentChatLauncher(agent), availability, agent);
+        var cut = context.Render<AgentCatalogHost>(parameters => parameters.Add(component => component.SkipCatalogRepair, true));
+        var search = cut.WaitForElement("[data-testid='inference-catalog'] + [role='search'] [data-testid='agents-catalog-search']");
+        search.Input("research");
+        var filter = Assert.Single(cut.FindAll("select[aria-label='Inference availability']"));
+        Assert.Empty(cut.FindAll("[data-testid='inference-check']"));
+
+        await filter.ChangeAsync(new() { Value = nameof(InferenceCatalogFilter.Host) });
+
+        cut.WaitForAssertion(() => Assert.Equal(1, availability.Reads));
+        Assert.Equal(InferenceCatalogFilter.Host, availability.Filter);
+        Assert.Equal("research", cut.Find("[data-testid='agents-catalog-search']").GetAttribute("value"));
+        Assert.Contains("Only verified, ready services are shown", cut.Markup);
+        await cut.Find("[data-testid='inference-check']").ClickAsync();
+        Assert.Contains("Availability could not be checked", cut.Markup);
+        Assert.DoesNotContain("Private provider diagnostics", cut.Markup);
+    }
+
+    [Fact]
     public void Agent_selection_card_renders_actions_outside_the_selection_button()
     {
         using var context = new BunitContext();
@@ -286,10 +308,11 @@ public sealed class AgentCatalogPanelTests
         Assert.DoesNotContain(deleted.Name, cut.Markup, StringComparison.Ordinal);
     }
 
-    private static BunitContext CreateCatalogTestContext(
-        IAgentChatLauncher launcher,
-        params AgentDefinition[] agents)
-    {
+    private static BunitContext CreateCatalogTestContext(IAgentChatLauncher launcher, params AgentDefinition[] agents)
+        => CreateCatalogTestContext(launcher, null, agents);
+
+    private static BunitContext CreateCatalogTestContext(IAgentChatLauncher launcher, IInferenceCatalog? availability,
+        params AgentDefinition[] agents) {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;
         context.Services.AddCanDoItAllBaseLib();
@@ -301,6 +324,9 @@ public sealed class AgentCatalogPanelTests
         context.Services.AddSingleton(workspace);
         context.Services.AddSingleton<IAgentFrameworkOrganizationCatalogRepairService, UnusedOrganizationCatalogRepairService>();
         context.Services.AddSingleton(launcher);
+        if (availability is not null) {
+            context.Services.AddSingleton(availability);
+        }
         context.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
         return context;
     }

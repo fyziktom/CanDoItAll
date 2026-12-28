@@ -16,9 +16,12 @@ public partial class ProviderProfilesSurface : IDisposable {
     [Parameter] public RenderFragment<ProviderHostSlotContext>? ConnectionsSlot { get; set; }
     [Parameter] public RenderFragment<ProviderHostSlotContext>? SourceRefreshSlot { get; set; }
 
-    private readonly HashSet<string> expandedProviderTreeNodeIds = [];
-    private readonly HashSet<string> knownProviderTagNodeIds = [];
+    private readonly HashSet<string> collapsedCategories = [];
     private string providerSearch = string.Empty;
+    private string pendingFilter = string.Empty;
+    private IReadOnlyList<string> tagFilters = [];
+    private ProviderCatalogCategory? selectedCategory;
+    private bool? enabledFilter;
     private bool disposed;
     private IReadOnlyList<ProviderProfile> providers => View.Providers;
     private IReadOnlyList<ProviderSecretChoice> secrets => View.Secrets;
@@ -76,15 +79,34 @@ public partial class ProviderProfilesSurface : IDisposable {
             ? provider.GetModelDisplayName(providerModel.DefaultModel) : providerModel.DefaultModel;
     private bool HasUnlistedSecretReference => !string.IsNullOrWhiteSpace(providerModel.ApiKeyEnvironmentVariable) &&
         !secrets.Any(secret => string.Equals(secret.Reference, providerModel.ApiKeyEnvironmentVariable, StringComparison.OrdinalIgnoreCase));
-    private IReadOnlyList<ProviderProfile> FilteredProviders => providers.Where(MatchesProviderSearch)
-        .OrderBy(provider => provider.Name, StringComparer.OrdinalIgnoreCase).ToArray();
-    private IReadOnlyList<TreeViewNode> ProviderTreeNodes => ProviderProfileTreeNodeBuilder.Build(
-        FilteredProviders, View.State.ProviderId, expandedProviderTreeNodeIds);
+    private IReadOnlyList<ProviderProfile>? catalogSnapshot;
+    private ProviderCatalogItem[] catalogItems = [];
+
+    private IReadOnlyList<ProviderCatalogItem> FilteredProviders {
+        get {
+            var current = providers;
+            if (!ReferenceEquals(current, catalogSnapshot)) {
+                catalogItems = current.DistinctBy(provider => provider.Id)
+                    .Select(provider => new ProviderCatalogItem(provider, ProviderCatalogGrouping.Resolve(provider)))
+                    .OrderBy(item => item.Category)
+                    .ThenBy(item => item.Profile.Name, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(item => item.Profile.Id)
+                    .ToArray();
+                catalogSnapshot = current;
+            }
+            return catalogItems.Where(item => MatchesFilters(item.Profile)).ToArray();
+        }
+    }
+
+    private bool MatchesFilters(ProviderProfile provider) =>
+        (!enabledFilter.HasValue || provider.IsEnabled == enabledFilter.Value) &&
+        tagFilters.All(tag => provider.Tags.Contains(tag, StringComparer.OrdinalIgnoreCase)) && MatchesProviderSearch(provider);
+
     private IReadOnlyList<string> AvailableProviderTags => providers.SelectMany(provider => provider.Tags)
         .Where(tag => !string.IsNullOrWhiteSpace(tag)).Distinct(StringComparer.OrdinalIgnoreCase)
         .Order(StringComparer.OrdinalIgnoreCase).ToArray();
 
-    protected override void OnParametersSet() => RefreshProviderTreeExpansionDefaults();
+
     private Task LoadAsync() => View.RefreshAsync();
     private bool Current(ProviderEditorTarget target) => !disposed && target.Activation == View.Activation && ReferenceEquals(target.Context, View.Editor.Context);
     private Task ResetProviderAsync(ProviderEditorTarget target) => Current(target) ? View.NewAsync() : Task.CompletedTask;
@@ -130,12 +152,32 @@ public partial class ProviderProfilesSurface : IDisposable {
             View.Editor.ChangeKind(kind);
         }
     }
-    private Task HandleProviderTreeSelectAsync(string nodeId) =>
-        ProviderProfileTreeNodeBuilder.TryReadProviderId(nodeId, out var id) && providers.Any(provider => provider.Id == id)
-            ? View.SelectAsync(id) : Task.CompletedTask;
+    private Task HandleProviderTreeSelectAsync(string nodeId) {
+        if (ProviderProfileTreeNodeBuilder.ReadCategory(nodeId) is { } category) {
+            collapsedCategories.Remove(nodeId);
+            return BrowseAsync(category);
+        }
+        return ProviderProfileTreeNodeBuilder.TryReadProviderId(nodeId, out var id)
+            ? OpenProviderAsync(id) : Task.CompletedTask;
+    }
+    private Task OpenProviderAsync(Guid id) =>
+        !disposed && providers.Any(provider => provider.Id == id) ? View.SelectAsync(id) : Task.CompletedTask;
+
+    private Task BrowseAsync(ProviderCatalogCategory? category) {
+        selectedCategory = category;
+        return View.CatalogOpen ? Task.CompletedTask : View.BrowseAsync();
+    }
+
     private void HandleProviderTreeToggleAsync(string nodeId) {
-        if (!expandedProviderTreeNodeIds.Add(nodeId)) {
-            expandedProviderTreeNodeIds.Remove(nodeId);
+        if (!collapsedCategories.Add(nodeId)) {
+            collapsedCategories.Remove(nodeId);
+        }
+    }
+    private void ChangeCategory(ProviderEditorTarget target, ProviderCatalogCategory value) {
+        if (Current(target) && View.CanEdit && !View.SourceManaged &&
+            ProviderCatalogGrouping.TryRead(providerModel.ConfigurationJson, out var current) && value != current) {
+            providerModel.ConfigurationJson = ProviderCatalogGrouping.Write(providerModel.ConfigurationJson, value);
+            View.Editor.Notify(nameof(providerModel.ConfigurationJson));
         }
     }
     private void ChangeProviderTags(ProviderEditorTarget target, IReadOnlyList<string> value) {
@@ -155,16 +197,13 @@ public partial class ProviderProfilesSurface : IDisposable {
         }
     }
     public void Dispose() => disposed = true;
-    private void ResetProviderSearch() => providerSearch = string.Empty;
-    private void RefreshProviderTreeExpansionDefaults() {
-        var valid = ProviderProfileTreeNodeBuilder.BuildTagNodeIds(FilteredProviders).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        expandedProviderTreeNodeIds.RemoveWhere(id => !valid.Contains(id));
-        knownProviderTagNodeIds.RemoveWhere(id => !valid.Contains(id));
-        foreach (var id in valid) {
-            if (knownProviderTagNodeIds.Add(id)) {
-                expandedProviderTreeNodeIds.Add(id);
-            }
-        }
+    private void ResetProviderSearch() {
+        providerSearch = string.Empty;
+        pendingFilter = string.Empty;
+        tagFilters = [];
+        enabledFilter = null;
+        selectedCategory = null;
+        collapsedCategories.Clear();
     }
     private bool MatchesProviderSearch(ProviderProfile provider) => string.IsNullOrWhiteSpace(providerSearch) ||
         provider.Name.Contains(providerSearch, StringComparison.OrdinalIgnoreCase) ||

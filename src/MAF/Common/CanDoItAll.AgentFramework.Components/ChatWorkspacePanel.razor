@@ -14,7 +14,7 @@
                                       Headless="true" StateChanged="UpdateActivity" />
     }
 } else {
-<AgentChatSurface Presentation="@MapPresentation()" Intent="HandleIntentAsync" Navigation="@Navigation" NavigationIntent="@NavigationIntent"
+<AgentChatSurface Presentation="@MapPresentation()" Intent="HandleIntentAsync" Navigation="@Navigation" NavigationIntent="@NavigationIntent" CatalogFilter="@CatalogFilter"
                   HeaderActions="@HeaderActions" HeaderDetails="@HeaderDetails" HeaderContext="@HeaderContext" ComposerActions="@ComposerActions">
     <ActivityContent>
         @if (ActivityStreamId is not null) {
@@ -100,6 +100,7 @@
 
     [Parameter] public RenderFragment? HeaderDetails { get; set; }
     [Parameter] public RenderFragment? HeaderContext { get; set; }
+    [Parameter] public RenderFragment? CatalogFilter { get; set; }
 
     [Parameter]
     public RenderFragment? ComposerActions { get; set; }
