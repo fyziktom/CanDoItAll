@@ -52,9 +52,7 @@ public sealed class AgentProviderProfilesPanelPricingTests
             .ClickAsync());
         cut.WaitForAssertion(() => {
             Assert.NotNull(cut.Find("[data-testid='provider-editor-tabs']"));
-            Assert.Contains(
-                cut.FindAll("h2"),
-                heading => heading.TextContent.Contains("AAA Priced Provider", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(savedProvider.Name, cut.Find("[data-testid='providers-editor-heading']").TextContent.Trim());
         });
 
         await cut.InvokeAsync(() =>
