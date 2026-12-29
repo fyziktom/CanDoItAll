@@ -2064,6 +2064,8 @@ function Start-NativePostgreSqlProcess {
     $start = New-Object System.Diagnostics.ProcessStartInfo
     $start.FileName = Get-NativePostgreSqlArgumentPath -PathValue $PgCtlPath
     $start.Arguments = $arguments
+    # The cmd.exe parent of postgres.exe keeps this directory open for the server's lifetime.
+    $start.WorkingDirectory = [Environment]::SystemDirectory
     $start.UseShellExecute = $true
     $start.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
     $process = [System.Diagnostics.Process]::Start($start)

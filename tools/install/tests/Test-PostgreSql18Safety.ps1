@@ -67,6 +67,29 @@ function Assert-Rejected {
     Write-Output "Rejected safely: $Case"
 }
 
+function Assert-NativeStartReleasesManager {
+    param([scriptblock]$Start)
+
+    $manager = Join-Path $fixtureRoot 'Instance Manager'
+    $recovery = Join-Path $manager 'current\recovery'
+    New-Item -ItemType Directory -Path $recovery -Force | Out-Null
+    $previous = [Environment]::CurrentDirectory
+    Push-Location -LiteralPath $recovery
+    try {
+        [Environment]::CurrentDirectory = $recovery
+        & $Start
+    }
+    finally {
+        [Environment]::CurrentDirectory = $previous
+        Pop-Location
+    }
+
+    # Setup moves the whole manager tree while the independent instance stays online.
+    Assert-DirectoryTreeHasNoReparsePoints -PathValue $manager -Description 'Manager replacement fixture'
+    Rename-Item -LiteralPath $manager -NewName ([guid]::NewGuid().ToString('N'))
+    Write-Host 'Renamed the manager directory while native PostgreSQL was running.'
+}
+
 $testId = [guid]::NewGuid().ToString('N')
 $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) "candoitall-pg18-$testId"
 $ownedVolumes = @()
@@ -75,6 +98,7 @@ $nativeDataPath = $null
 $script:DockerContainerName = "candoitall-pg18-test-$testId"
 $script:DockerVolumeName = "$($script:DockerContainerName)-data"
 $script:DockerExe = Find-DockerExecutable
+Write-Host "Owned PostgreSQL safety fixture: $fixtureRoot"
 New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
 try {
     foreach ($case in @('legacy', 'unknown', 'partial', 'missing-existing', 'empty-existing')) {
@@ -168,6 +192,7 @@ try {
         $listener.Start()
         $nativePort = $listener.LocalEndpoint.Port
         $listener.Stop()
+        Write-Host "Owned native PostgreSQL fixture on 127.0.0.1:$nativePort"
         $secretRoot = Join-Path $fixtureRoot 'native-secrets'
         $secrets = Get-OrCreateProtectedSecrets -SecretRoot $secretRoot -AppPasswordPath (Join-Path $secretRoot 'app-password.dpapi') -AdminPasswordPath (Join-Path $secretRoot 'admin-password.dpapi') -DatabaseAlreadyExists $false
         $temporaryFiles = New-PlaintextCredentialFiles -DatabaseRoot $fixtureRoot -AppSecret $secrets.App -AdminSecret $secrets.Admin -ConfiguredDatabaseName 'candoitall_test' -ConfiguredAppUsername 'candoitall_app' -ServerPort $nativePort
@@ -186,7 +211,7 @@ try {
             ConfiguredDatabaseName = 'candoitall_test'
             ConfiguredAppUsername = 'candoitall_app'
         }
-        Invoke-NativeDatabaseSetup @setup
+        Assert-NativeStartReleasesManager { Invoke-NativeDatabaseSetup @setup }
         $client = @('-X', '-w', '-tA', '-h', '127.0.0.1', '-p', [string]$nativePort, '-U', 'candoitall_app', '-d', 'candoitall_test', '-v', 'ON_ERROR_STOP=1')
         $markerPath = Join-Path $temporaryFiles.Root 'marker.sql'
         Write-Utf8NoBomFile -Path $markerPath -Content "create table preservation_marker (id text primary key); insert into preservation_marker values ('$testId');"
@@ -201,7 +226,7 @@ try {
             host = '127.0.0.1'; port = $nativePort; databaseName = 'candoitall_test'; appUsername = 'candoitall_app'
             native = [pscustomobject]@{ binPath = 'native\pgsql\bin'; dataPath = 'native\data'; logPath = 'native\logs\postgresql.log' }
         }
-        Invoke-GeneratedDatabaseStart -Manifest $manifest -Backend 'native' -Root $fixtureRoot
+        Assert-NativeStartReleasesManager { Invoke-GeneratedDatabaseStart -Manifest $manifest -Backend 'native' -Root $fixtureRoot }
         $result = @(Invoke-NativePsql -PsqlPath (Join-Path $NativeBinPath 'psql.exe') -PgPassPath $temporaryFiles.AppPgPass -Arguments ($client + @('-f', $markerPath)))
         if (($result -join '').Trim() -ne "180006|$testId") { throw 'Generated native launcher did not preserve data.' }
         Write-Output 'Native Windows PostgreSQL 18.6 fresh initialization, repair, SCRAM and generated launcher restart persistence passed.'

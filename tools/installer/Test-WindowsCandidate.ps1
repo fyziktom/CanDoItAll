@@ -124,22 +124,35 @@ if ((Test-Path -LiteralPath $defaultPackage) -or (Test-Path -LiteralPath $uninst
 $ownedName = 'CanDoItAll-setup-' + [guid]::NewGuid().ToString('N')
 $ownedRoot = Join-Path ([IO.Path]::GetTempPath()) $ownedName
 $installRoot = Join-Path $ownedRoot 'CanDoItAll installé'
-[IO.Directory]::CreateDirectory($ownedRoot) | Out-Null
 Write-Host "Owned setup fixture: $ownedRoot"
+[IO.Directory]::CreateDirectory($ownedRoot) | Out-Null
 
-function Invoke-InstallerTool([string] $File, [string[]] $Arguments, [int] $ExpectedExitCode = 0) {
+function Invoke-InstallerTool([string] $File, [string[]] $Arguments, [int] $ExpectedExitCode = 0,
+        [string] $WorkingDirectory, [scriptblock] $AfterStart) {
     $start = [Diagnostics.ProcessStartInfo]::new($File)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
+    if ($WorkingDirectory) {
+        $start.WorkingDirectory = $WorkingDirectory
+    }
     foreach ($argument in $Arguments) {
         $start.ArgumentList.Add($argument)
     }
     $child = [Diagnostics.Process]::Start($start)
     try {
+        if ($AfterStart) {
+            & $AfterStart $child
+        }
         if (!$child.WaitForExit(300000) -or $child.ExitCode -ne $ExpectedExitCode) {
             throw "Setup verification tool failed: $([IO.Path]::GetFileName($File))."
         }
     } finally {
+        if (!$child.HasExited) {
+            $child.Kill($true)
+            if (!$child.WaitForExit(10000)) {
+                throw "Setup verification process $($child.Id) did not stop."
+            }
+        }
         $child.Dispose()
     }
 }
@@ -188,24 +201,81 @@ try {
     $manifestPath = Join-Path $current 'sq.version'
     $manager = Join-Path $current 'CanDoItAll.Installer.Desktop.exe'
     $stub = Join-Path $guardRoot 'Update.exe'
-    [IO.File]::WriteAllText($stub, '')
-    [IO.File]::WriteAllText($manager, '')
+    [IO.File]::WriteAllText($stub, 'stub')
+    [IO.File]::WriteAllText($manager, 'manager')
     [IO.File]::WriteAllText($manifestPath, '<package><metadata><id>CanDoItAll.InstanceManager</id><mainExe>CanDoItAll.Installer.Desktop.exe</mainExe><version>99999.0.0</version></metadata></package>')
     $before = (Get-FileHash -LiteralPath $manifestPath).Hash
     Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$guardRoot) -ExpectedExitCode 1
     if ((Get-FileHash -LiteralPath $manifestPath).Hash -cne $before) {
         throw 'The launcher changed a newer manager.'
     }
+    $metadata = [IO.File]::ReadAllText($manifestPath).Replace('99999.0.0','0.0.0-0')
+    [IO.File]::WriteAllText($manifestPath, $metadata)
     if ($RequireNativeAutomation) {
-        $metadata = [IO.File]::ReadAllText($manifestPath).Replace('99999.0.0','0.0.0-0')
-        [IO.File]::WriteAllText($manifestPath, $metadata)
         Assert-ManagerPrompt $guardRoot
         if ([IO.File]::ReadAllText($manifestPath) -cne $metadata) {
             throw 'Cancelling setup changed the existing manager.'
         }
     }
-    Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$installRoot,'--log',(Join-Path $ownedRoot 'setup.log'))
+    $dead = Join-Path $guardRoot '.dead'
+    $sentinel = Join-Path $guardRoot 'unrelated.txt'
+    [IO.File]::WriteAllText($dead, '')
+    [IO.File]::WriteAllText($sentinel, $ownedName)
+    Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$guardRoot,'--log',(Join-Path $ownedRoot 'guard.log')) -ExpectedExitCode 1
+    if (![IO.File]::Exists($dead) -or [IO.File]::ReadAllText($sentinel) -cne $ownedName -or [IO.File]::ReadAllText($manifestPath) -cne $metadata) {
+        throw 'Setup changed a nonempty manager folder containing a stale .dead marker.'
+    }
+
+    Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$installRoot,'--log',(Join-Path $ownedRoot 'logs/setup.log'))
     $installed = Join-Path $installRoot 'current'
+    $installedManager = Join-Path $installed 'CanDoItAll.Installer.Desktop.exe'
+    $managerHash = (Get-FileHash -LiteralPath $installedManager).Hash
+    $retryLog = Join-Path $ownedRoot 'replacement.log'
+    [IO.File]::WriteAllText($retryLog, ('x' * (1MB + 1)) + [Environment]::NewLine)
+    $probe = Join-Path $installed 'recovery/locked-probe.tmp'
+    $handle = [IO.File]::Open($probe, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+    try {
+        Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$installRoot,'--log',$retryLog) -WorkingDirectory $installed -AfterStart {
+            param([Diagnostics.Process] $launcher)
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            while (!$launcher.WaitForExit(50) -and $timer.Elapsed.TotalSeconds -lt 300) {
+                if (![IO.File]::Exists($retryLog)) {
+                    continue
+                }
+                try {
+                    $stream = [IO.File]::Open($retryLog, 'Open', 'Read', [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+                } catch [IO.IOException] {
+                    # The package writer can hold the log exclusively until its first attempt exits.
+                    if (($_.Exception.HResult -band 0xffff) -ne 32) {
+                        throw
+                    }
+                    continue
+                }
+                $reader = [IO.StreamReader]::new($stream)
+                try {
+                    if ($reader.ReadToEnd().Contains('Manager directory busy; retrying')) {
+                        $handle.Dispose()
+                        return
+                    }
+                } finally {
+                    $reader.Dispose()
+                }
+            }
+            throw 'Setup did not retry the locked manager replacement.'
+        }
+    } finally {
+        $handle.Dispose()
+    }
+    if ([IO.File]::Exists($probe) -or (Get-FileHash -LiteralPath $installedManager).Hash -cne $managerHash -or
+            ![IO.File]::Exists((Join-Path $installRoot 'Update.exe')) -or ![IO.File]::Exists((Join-Path $installed 'sq.version'))) {
+        throw 'The retry did not replace the locked installation with the packaged manager.'
+    }
+
+    Remove-Item -LiteralPath $installedManager
+    Invoke-InstallerTool $setup[0].FullName @('--silent','--installto',$installRoot,'--log',(Join-Path $ownedRoot 'repair.log'))
+    if ((Get-FileHash -LiteralPath $installedManager).Hash -cne $managerHash) {
+        throw 'Repair did not restore the packaged manager executable.'
+    }
     $installedCli = Join-Path $installed 'recovery/CanDoItAll.Installer.Cli.exe'
     $installedStatus = & $installedCli status $absent | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $installedStatus.phase -ne 'Absent' -or (Test-Path -LiteralPath $absent)) {
@@ -244,4 +314,4 @@ try {
         }
     }
 }
-Write-Host 'Verified per-user setup, installed release verification, WebView2 and degraded startup, and shell uninstall.'
+Write-Host 'Verified per-user setup, locked replacement, repair, installed release verification, WebView2 and degraded startup, and shell uninstall.'

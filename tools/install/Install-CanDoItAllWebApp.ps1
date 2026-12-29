@@ -991,7 +991,9 @@ function Start-NativePostgreSqlProcess {
     )
 
     $arguments = 'start -D "{0}" -l "{1}" -w -t 120' -f $DataPath, $LogPath
+    # The cmd.exe parent of postgres.exe keeps this directory open for the server's lifetime.
     $process = Start-Process -FilePath $PgCtlPath -ArgumentList $arguments -WindowStyle Hidden `
+        -WorkingDirectory ([Environment]::SystemDirectory) `
         -RedirectStandardOutput "$LogPath.startup.stdout" -RedirectStandardError "$LogPath.startup.stderr" -PassThru
     try {
         $process.Handle | Out-Null

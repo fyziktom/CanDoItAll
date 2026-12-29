@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-28T03:43:43.862271+00:00",
+  "generated_utc": "2026-12-29T14:30:38.232316+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16672,
+  "allowance_count": 16695,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -16976,6 +16976,72 @@
       "count": 1
     },
     {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "7121b40abf3d0fb83b10ce3c6db1f4a22a2baa64e5c3ad8c426834c5e119261a",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "path-api",
+      "source_fingerprint": "1ccd9c071012442907734ae13f6616ccd135a9afbcd4f59812b2c68a79fd26ef",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "path-api",
+      "source_fingerprint": "21f623b46947430f8b2be5b0ea2e59ad769b3a850b82ef8e18a87a78e08747bd",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "path-api",
+      "source_fingerprint": "8b0b76a39253b82f96caeb323a16a3c66209fd8bed510292e77b0ff155f1e230",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "path-api",
+      "source_fingerprint": "e8eeb0f47cb4a0841a2fc599e8753732474194b5ccec98f35045247cde4935ab",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "path-api",
+      "source_fingerprint": "f07c18adc8bd266290860a493691e09775425b6dc4689941a2df890b035599da",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "path-api",
+      "source_fingerprint": "ff35b1e4204737e1aa0828db501288ea39deaed09ef81c22b59637c824c57407",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "windows-executable",
+      "source_fingerprint": "28363b4e102e2dee1c694123b3c1f9ce3e6e29fd61ec8fc9192d940f61629579",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "windows-executable",
+      "source_fingerprint": "d950a79bc384e15bc3e460dadb6d4da93258637fd869b68e116afd19b04ffd77",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/ManagerInstallation.cs",
+      "category": "windows-path",
+      "source_fingerprint": "ed37588493245f0a1e3bc6505a2da62c91c128cd46aecd8cfeb906ad90bd3f81",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "01d11079b1d7f203abdb46ab9bd8a18a6583a7b62c13dc555b39466edc1faf79",
+      "count": 1
+    },
+    {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "absolute-path-field",
       "source_fingerprint": "375cb1b6c5cff624d65a020e8aa06c000b181225ed5261b6dbb9ba3825dc86ba",
@@ -16995,32 +17061,26 @@
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "7b28e26958024e41faa732dce656703d8a14b39f3ec14f85b1ab93f9b96f244c",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "b6e9ee5fa0bf91c325edc107c1b84b37a881562154f25d3d63b3722f800e914d",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "environment",
       "source_fingerprint": "648cce9079cb99b95efb8614b0751bf5521d8d2a5e7e010275dca85a0ab70e98",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
-      "category": "link-reparse",
-      "source_fingerprint": "24756f9fa83c3989beda8a4c3c141d5e4d7df36973a94d7f6273eb0d471f2914",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
-      "category": "link-reparse",
-      "source_fingerprint": "6fa3efe7bc9b5617a8681d1d0d6bce6b5a54ee4baca8ce80037578bc19420d7d",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
-      "category": "link-reparse",
-      "source_fingerprint": "8b79d7f128d6ae9fd4f37a31217be761ca69a55f336ab69194bf2773403f9aaa",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "path-api",
-      "source_fingerprint": "1d21a0addc74197476b7abee83e8b23f6a94b29c0cd17f53a04bfee85bdb911f",
+      "source_fingerprint": "07150fe61f01dc86d8afc79b93f212d017befd4d23f089fe17178463a9514b59",
       "count": 1
     },
     {
@@ -17032,31 +17092,13 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "path-api",
-      "source_fingerprint": "49b8632fba78452f7cbe59447fb2e671fb81a7fb342998803060043fa04db7d4",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
-      "category": "path-api",
       "source_fingerprint": "5cc908a8c36149de7b90ad6a00714a471e66275e20bccffdfb34d73bfbdb8e07",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "path-api",
-      "source_fingerprint": "6574eb5541521dd28c5eb6835ae94e815ed6a320e399988f5eb4920a5bde4ebd",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
-      "category": "path-api",
       "source_fingerprint": "6f1b990072a3b809937b6f3a3657951b6078c040ad533e8f5f572cbcd2d9d5a1",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
-      "category": "path-api",
-      "source_fingerprint": "7b829031195e6bafe8b4e6ad1c695aa6dc2122a2909b67b3d8dc8b8345352008",
       "count": 1
     },
     {
@@ -17080,13 +17122,25 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "path-api",
+      "source_fingerprint": "d25c3e99341d8b7ac5cff38a88e1fb1c1c4e93e780fd2ac7ada4fb3d73f73af5",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "d99ed5f9bcb409a2e73851042a9ce6d2c3c7121539f02bc55101ec1543fd9c2d",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
+      "category": "path-api",
       "source_fingerprint": "e2bbed51f4000a71b096a4be5c2521e42676e9776107164cd506c8884ac27cd3",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "process-start",
-      "source_fingerprint": "08b1b719b5978eb9933cfb567e58322edfdeca0216fd7fa1a64a20f3935073e9",
+      "source_fingerprint": "b8eb54a7a122966b7451d79b71348c6d0e4266fb367f04c362ed7d56118ef141",
       "count": 1
     },
     {
@@ -17098,7 +17152,7 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "shell-elevation",
-      "source_fingerprint": "9d122eb54dce348cf03fc30ad5695b6f4a6140cc17e0bfb806e185450c6c6743",
+      "source_fingerprint": "b888f6a4bc3d2fca3741c612e75661588495bd17b446bda35e63d4d9a14ef982",
       "count": 1
     },
     {
@@ -17110,31 +17164,13 @@
     {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "windows-executable",
-      "source_fingerprint": "7a68dba61ddadfa11560b92e05951a97849ef37d91a2c1fa770f0a96de59a9a1",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
-      "category": "windows-executable",
       "source_fingerprint": "a41c8301539585e0aae041b0a2a7511463a7c010c4f7ad723bf65bcae89317db",
       "count": 1
     },
     {
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "windows-executable",
-      "source_fingerprint": "cbfde9b9cb6ab98327a1a6ea131ba8cc03cb57847f4acfda6c5551cb9ece718e",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
-      "category": "windows-executable",
       "source_fingerprint": "f7f288befd901cccb9e9a8a35b67d3b480743cc845ab0bbc836234229fe11423",
-      "count": 1
-    },
-    {
-      "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
-      "category": "windows-path",
-      "source_fingerprint": "3b580c4e93ff48dfac8a60b8a2396ca65cbba1c7cb3358a6ce697cf4236fff2e",
       "count": 1
     },
     {
@@ -17147,6 +17183,24 @@
       "path": "src/Installer/CanDoItAll.Installer.Setup/Program.cs",
       "category": "windows-path",
       "source_fingerprint": "cc5836293238c4a0acaf72d3dcc7e8a7d5793e68b1971deab34339e1dea386a6",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/VelopackAttempt.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "db3b8b0e13c1f198484fbacb3f8f416764d8c5cb5846255fc280e37379d63ff0",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/VelopackAttempt.cs",
+      "category": "case-policy",
+      "source_fingerprint": "79a318903af5cb2e340542fb679f7e9e8f33e2a2bf790276e2501653f14079bf",
+      "count": 1
+    },
+    {
+      "path": "src/Installer/CanDoItAll.Installer.Setup/VelopackAttempt.cs",
+      "category": "windows-path",
+      "source_fingerprint": "07e8bee6b38734d5aafa03d614e72917aac2fb7600e438ccf58d200080ce8018",
       "count": 1
     },
     {
@@ -89560,6 +89614,12 @@
     {
       "path": "tools/install/Install-CanDoItAllWebApp.ps1",
       "category": "absolute-path-field",
+      "source_fingerprint": "bff0fcce97456de46748e671937ac318c0d5b44e06b11b88747c276774aeda7d",
+      "count": 1
+    },
+    {
+      "path": "tools/install/Install-CanDoItAllWebApp.ps1",
+      "category": "absolute-path-field",
       "source_fingerprint": "caf3abbac1b743f6d295f8a755168d9e3b75a29bcbd315f228193c2c0ac86ba4",
       "count": 1
     },
@@ -89734,6 +89794,12 @@
     {
       "path": "tools/install/Install-CanDoItAllWebApp.ps1",
       "category": "shell-elevation",
+      "source_fingerprint": "29477423f7e084d57239316a62c6c8d3e31d3119e42a17c527216fbb20efd9b4",
+      "count": 1
+    },
+    {
+      "path": "tools/install/Install-CanDoItAllWebApp.ps1",
+      "category": "shell-elevation",
       "source_fingerprint": "6187334d55cc0904169704d164db589b7285a2b2497d8af3f0c7330a9f35f0de",
       "count": 1
     },
@@ -89818,6 +89884,12 @@
     {
       "path": "tools/install/Install-CanDoItAllWebApp.ps1",
       "category": "windows-executable",
+      "source_fingerprint": "3c609f264350e5070eb7b2ccc23380fe30bcdde8da980058c109fb03fd064904",
+      "count": 1
+    },
+    {
+      "path": "tools/install/Install-CanDoItAllWebApp.ps1",
+      "category": "windows-executable",
       "source_fingerprint": "509eded756270e82aae35ecfef41e05461101ca284ca3d4eb18c1af12bca17a6",
       "count": 1
     },
@@ -89897,6 +89969,12 @@
       "path": "tools/install/Install-CanDoItAllWebAppDatabase.ps1",
       "category": "absolute-path-field",
       "source_fingerprint": "666e4ce742b468e0a891861d1968197b2fc3e64dd4a5d19bcfc44ccd9159be93",
+      "count": 1
+    },
+    {
+      "path": "tools/install/Install-CanDoItAllWebAppDatabase.ps1",
+      "category": "absolute-path-field",
+      "source_fingerprint": "66f7882fe9fca7bb48d8e46d705f889f7390933ee4d451a7c407dd7e42eff47f",
       "count": 1
     },
     {
@@ -90052,6 +90130,12 @@
     {
       "path": "tools/install/Install-CanDoItAllWebAppDatabase.ps1",
       "category": "shell-elevation",
+      "source_fingerprint": "464db08d0c568de444be13432f8397079ecdd3d72f48780b83bbf118656d7a00",
+      "count": 1
+    },
+    {
+      "path": "tools/install/Install-CanDoItAllWebAppDatabase.ps1",
+      "category": "shell-elevation",
       "source_fingerprint": "ae311bee156e9eecc6156da760f0f1fb8212e01ebfd46d2868b83b9ede36fc9f",
       "count": 1
     },
@@ -90125,6 +90209,12 @@
       "path": "tools/install/Install-CanDoItAllWebAppDatabase.ps1",
       "category": "windows-executable",
       "source_fingerprint": "b56e3f294e7def7ce3fa91443af61903b164ee616162b9e40e190134c05dcfb5",
+      "count": 1
+    },
+    {
+      "path": "tools/install/Install-CanDoItAllWebAppDatabase.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "db95bd32db953fd48e53a7b75d911b6d7fe78c993a8920a70fa0178d3bdab3ab",
       "count": 1
     },
     {
@@ -90305,6 +90395,12 @@
       "path": "tools/install/tests/Test-PostgreSql18Safety.ps1",
       "category": "link-reparse",
       "source_fingerprint": "1b7aa1d4920a5a6aff7e7b3cb8ed4eed1527bdb4e4fe86984ea88be73b65e37c",
+      "count": 1
+    },
+    {
+      "path": "tools/install/tests/Test-PostgreSql18Safety.ps1",
+      "category": "link-reparse",
+      "source_fingerprint": "cb10fdece00a9b9b642177de05bf18e594168aadf82b990672b8f763805e90fe",
       "count": 1
     },
     {
@@ -90561,6 +90657,30 @@
     },
     {
       "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "absolute-path-field",
+      "source_fingerprint": "0b24672691b9d0378df1420bd47900b3bb72835eefe77fd1e5749c12cdace261",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "absolute-path-field",
+      "source_fingerprint": "27e480c85932bd2d761f1ca0fb7faf55fd1f6bf900808cf0737e0c2bc67b8f37",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "absolute-path-field",
+      "source_fingerprint": "608b1069f87f439aaf4bc8227535c0f16ec6c030223531d296c3ddbde7661416",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "absolute-path-field",
+      "source_fingerprint": "f0bc58b3069a9b55e98cfe64377d64c3a7980c86b4ee3db916ef39e0596a6822",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "link-reparse",
       "source_fingerprint": "056ccee2520d315c2d79d320f578867a6f411e0d7c917f09e353b8d66abcc8ff",
       "count": 1
@@ -90581,6 +90701,12 @@
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "process-start",
       "source_fingerprint": "70f1ceac0254eb7ea97e3b5305ffca088c4de8ac2c0e84da1192b1b516fe5cc1",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "process-start",
+      "source_fingerprint": "a384885bb455c2223f8847356aa2f9cad8c50508fa36febf24ba2738f906feee",
       "count": 1
     },
     {
@@ -90646,6 +90772,12 @@
     {
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "windows-executable",
+      "source_fingerprint": "a9bb9afe5149c2eba76d379d2a4305c8951770d2a2978c93a7c518a48fb4c9e9",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "windows-executable",
       "source_fingerprint": "b032426aa05d137889b0e13ca71e2599c769310759b7dabbfcc6e749f6249395",
       "count": 1
     },
@@ -90665,6 +90797,12 @@
       "path": "tools/installer/Test-WindowsCandidate.ps1",
       "category": "windows-executable",
       "source_fingerprint": "cc7327361eebd001a3dee24ef216c55f62c0aacbf6b74283d38878e06a1c2725",
+      "count": 1
+    },
+    {
+      "path": "tools/installer/Test-WindowsCandidate.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "fd65c9c128ab300d70a6579da9ccbf19f4aca5d934b994b7f17264957176d56d",
       "count": 1
     },
     {

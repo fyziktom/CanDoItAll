@@ -11,11 +11,11 @@ durable process execution, workforce coordination, and AI-agent automation. Prod
 information is available at [aicandoitall.com](https://aicandoitall.com); this repository
 focuses on the implementation and its engineering contracts.
 
-**[CanDoItAll 0.6.2-beta.1](docs/operations/0.6.2-beta.1.md)** keeps hidden Simple Chats
-out of the way while you work. Review a transcript before sending or enable automatic
-sending for individual chats and agents. Browse providers by category, tag and status.
-The [upgrade guide](docs/operations/0.6.2-beta.1.md#upgrade-an-existing-instance)
-covers the database update and voice settings.
+**[CanDoItAll 0.6.3-beta.1](docs/operations/0.6.3-beta.1.md)** fixes a Windows
+Instance Manager update lock that could persist while local PostgreSQL was running.
+Setup retries temporary locks and recognizes incomplete manager installations.
+Follow the [upgrade checklist](docs/operations/0.6.3-beta.1.md#upgrade-an-existing-instance)
+if a previous update stopped before replacing the manager.
 
 ## Ownership
 

@@ -24,6 +24,7 @@ function Test-Selection([string] $Project, [string] $Filter, [int] $Expected) {
 }
 
 Test-Selection 'CanDoItAll.Installer.Tests' 'FullyQualifiedName~CanDoItAll.Installer.Tests.InstallerIntegrityTests' 5
+Test-Selection 'CanDoItAll.Installer.Tests' 'FullyQualifiedName~CanDoItAll.Installer.Tests.ManagerSetupTests' 21
 Test-Selection 'CanDoItAll.Installer.Tests' 'FullyQualifiedName~PortableArchiveTests' 2
 Test-Selection 'CanDoItAll.Installer.Tests' 'FullyQualifiedName~ReleaseVersionTests' 13
 Test-Selection 'CanDoItAll.Installer.Ui.Tests' 'FullyQualifiedName~CanDoItAll.Installer.Ui.Tests.WizardTests' 14

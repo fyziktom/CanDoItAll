@@ -3,10 +3,10 @@ using System.Windows;
 namespace CanDoItAll.Installer.Setup;
 
 public partial class Confirmation : Window {
-    private readonly Func<int> install;
+    private readonly Func<Action<string>, int> install;
     public int ExitCode { get; private set; }
 
-    internal Confirmation(string installed, string release, int comparison, string root, Func<int> install) {
+    internal Confirmation(string installed, string release, int comparison, bool needsRepair, string root, Func<Action<string>, int> install) {
         InitializeComponent();
         this.install = install;
         Installed.Text = installed;
@@ -21,9 +21,10 @@ public partial class Confirmation : Window {
             ExitCode = 1;
             return;
         }
-        string action = comparison == 0 ? "Reinstall" : "Update";
+        string action = needsRepair ? "Repair" : comparison == 0 ? "Reinstall" : "Update";
         Heading.Text = $"{action} Instance Manager?";
-        Description.Text = "Finish any work in the manager first. Setup will close and reopen it. " +
+        Description.Text = (needsRepair ? "The previous installation is incomplete. " : "") +
+            "Finish any work in the manager first. Setup will replace the manager files and reopen it. " +
             "Your CanDoItAll instances and their data stay unchanged.";
         Continue.Content = $"{action} manager";
         Closing += (_, args) => args.Cancel = Progress.IsVisible;
@@ -35,7 +36,7 @@ public partial class Confirmation : Window {
         Heading.Text = "Installing Instance Manager…";
         Description.Text = "The manager will open when setup finishes.";
         try {
-            ExitCode = await Task.Run(install);
+            ExitCode = await Task.Run(() => install(message => Dispatcher.Invoke(() => Description.Text = message)));
         } catch (Exception error) {
             ExitCode = 1;
             MessageBox.Show(this, error.Message, "CanDoItAll setup failed", MessageBoxButton.OK, MessageBoxImage.Error);
