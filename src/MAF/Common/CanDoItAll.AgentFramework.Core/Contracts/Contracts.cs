@@ -282,6 +282,8 @@ public sealed record ChatWorkspaceProjectionSnapshot(
     IReadOnlyList<ChatSessionSummaryRecord> SessionSummaries,
     IReadOnlyList<ChatRunSummaryRecord> RunSummaries);
 
+public sealed class ChatSessionNotFoundException() : InvalidOperationException("Chat session was not found.");
+
 public interface ISandboxWorkspaceChatSessionStore
 {
     Task<ChatSessionRecord> CreateChatSessionAsync(

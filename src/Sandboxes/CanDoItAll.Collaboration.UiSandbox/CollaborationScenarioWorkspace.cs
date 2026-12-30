@@ -17,7 +17,8 @@ public enum CollaborationScenario {
     StaleRefresh,
     SavedWithRefreshWarning,
     DelayedTarget,
-    DelayedReconciliation
+    DelayedReconciliation,
+    ClosedThread
 }
 
 public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView, IDisposable {
@@ -37,8 +38,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     public bool UnreadOnly { get; private set; }
     public int PageOffset { get; private set; }
     public bool IsMissing => Target is not null && Workspace is { SelectedThread: null };
-    public bool IsReplyRetained => Workspace?.SelectedThread is { } selected && Target?.ThreadId == selected.ThreadId
-        && !VisibleIds(Workspace).Contains(selected.ThreadId) && CollaborationReplyPolicy.MustRetain(Reply);
+    public bool IsReplyRetained => this.HasRetainedReplyOutsideList();
     public string? ReadError { get; private set; }
     public CollaborationDraft<CollaborationThreadEditorModel> NewThread { get; private set; } = new(new());
     public CollaborationDraft<CollaborationReplyEditorModel> Reply { get; private set; } = new(new());
@@ -55,6 +55,10 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
             threads.Add(Thread(3, "System checkpoint", CollaborationInboxItemKind.Notification, false));
         }
 
+        if (scenario == CollaborationScenario.ClosedThread) {
+            threads[0] = threads[0] with { State = CollaborationThreadState.Closed };
+            Reply.Model.MessageBody = "Unsent reply";
+        }
         if (scenario == CollaborationScenario.LongTranscript) {
             threads[0] = threads[0] with {
                 Subject = string.Join(" ", Enumerable.Repeat("A long but readable collaboration subject", 5)),
@@ -83,7 +87,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
 
     public Task RefreshAsync() => ReadAsync(scenario == CollaborationScenario.DelayedReconciliation);
 
-    private async Task ReadAsync(bool delayed) {
+    private async Task ReadAsync(bool delayed, bool realign = true) {
         if (disposed) {
             return;
         }
@@ -99,7 +103,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
         }
         ReadState = CollaborationReadState.Ready;
         Rebuild();
-        if (!IsMissing) {
+        if (realign && !IsMissing) {
             await AlignAsync();
         }
         if (!disposed && generation == readGeneration) {
@@ -145,11 +149,12 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     }
 
     public Task SetPageAsync(int offset) {
-        if (disposed || Workspace is not { } workspace || offset < 0 || offset >= workspace.Totals.Visible(Section, UnreadOnly)) {
+        if (disposed || !this.CanSetPage(offset)) {
             return Task.CompletedTask;
         }
+        ++selectionGeneration;
         PageOffset = offset;
-        return ReadAsync(delayed: false);
+        return ReadAsync(delayed: false, realign: UnreadOnly && Section != CollaborationSection.Threads);
     }
 
     private async Task AlignAsync() {
@@ -157,7 +162,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
             changed();
             return;
         }
-        var visible = VisibleIds(Workspace).ToArray();
+        var visible = this.VisibleThreadIds(Workspace).ToArray();
         if (Target is null || !visible.Contains(Target.ThreadId)) {
             if (visible.Length > 0) {
                 await SelectAsync(visible[0]);
@@ -174,12 +179,6 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
         }
     }
 
-    private IEnumerable<Guid> VisibleIds(CollaborationWorkspaceModel workspace) => Section switch {
-        CollaborationSection.Threads => workspace.Threads.Select(item => item.ThreadId),
-        CollaborationSection.Escalations => workspace.Escalations.Where(item => !UnreadOnly || item.IsUnread).Select(item => item.ThreadId),
-        _ => workspace.InboxItems.Where(item => !UnreadOnly || item.IsUnread).Select(item => item.ThreadId)
-    };
-
     public void PrepareThread(CollaborationDraft<CollaborationThreadEditorModel> origin, CollaborationInboxItemKind kind) {
         if (!disposed && ReferenceEquals(origin, NewThread) && !origin.IsSaving) {
             NewThread = new(new() { ItemKind = kind });
@@ -188,11 +187,11 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     }
 
     public async Task CreateAsync(CollaborationDraft<CollaborationThreadEditorModel> origin) {
-        if (disposed || !ReferenceEquals(origin, NewThread) || !await origin.TryBeginAsync()) {
+        var generation = selectionGeneration;
+        if (!await origin.TryBeginAsync(() => !disposed && ReferenceEquals(origin, NewThread))) {
             return;
         }
         var submission = new { origin.Model.Subject, origin.Model.MessageBody, origin.Model.ContextLabel, origin.Model.ContextRoute, origin.Model.ContextKind, origin.Model.ItemKind };
-        var generation = selectionGeneration;
         changed();
         if (scenario == CollaborationScenario.AdmittedSave) {
             await WaitAsync();
@@ -220,6 +219,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
             Reply = new(new());
             Workspace = null;
             Section = submission.ItemKind == CollaborationInboxItemKind.Escalation ? CollaborationSection.Escalations : CollaborationSection.Inbox;
+            PageOffset = 0;
             await CompleteWriteAsync();
         } else {
             changed();
@@ -227,7 +227,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     }
 
     public async Task ReplyAsync(CollaborationTarget target, CollaborationDraft<CollaborationReplyEditorModel> origin) {
-        if (!Current(target) || !ReferenceEquals(origin, Reply) || Workspace?.SelectedThread is null || !await origin.TryBeginAsync()) {
+        if (!await origin.TryBeginAsync(() => Current(target) && this.CanEditReply(origin))) {
             return;
         }
         var body = origin.Model.MessageBody;
@@ -296,8 +296,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
 
     public void ClearReply(CollaborationTarget target, CollaborationDraft<CollaborationReplyEditorModel> origin) {
         if (Current(target) && ReferenceEquals(origin, Reply) && !origin.IsLocked) {
-            origin.Model.MessageBody = string.Empty;
-            origin.Context.MarkAsUnmodified();
+            Reply = new(new() { MessageKind = origin.Model.MessageKind });
             changed();
         }
     }
@@ -335,6 +334,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
         Workspace = new(inbox, threads.Select(item => new CollaborationThreadSummary(item.ThreadId, item.Subject, item.ContextKind, item.ContextLabel, item.ItemKind, item.State, item.LastActivityAtUtc, item.Messages.Count)).ToArray(),
             inbox.Where(item => item.ItemKind == CollaborationInboxItemKind.Escalation).ToArray(), threads.Find(item => item.ThreadId == Target?.ThreadId),
             new(inbox.Sum(item => item.UnreadCount), inbox.Count(item => item.IsUnread && item.ItemKind == CollaborationInboxItemKind.Escalation)));
+        PageOffset = Math.Min(PageOffset, this.LastPageOffset(Workspace.Totals));
         var window = new CollaborationListWindow(Section, UnreadOnly, PageOffset);
         Workspace = Workspace with {
             InboxItems = Page(Workspace.InboxItems.Where(item => !UnreadOnly || item.IsUnread), CollaborationSection.Inbox),

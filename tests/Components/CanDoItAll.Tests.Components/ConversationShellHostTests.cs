@@ -12,6 +12,26 @@ namespace CanDoItAll.Tests.Components.Conversations;
 public sealed class ConversationShellHostTests
 {
     [Fact]
+    public async Task Catalog_reads_each_source_once_per_render_and_observes_the_next_change() {
+        var source = RecordingContributor.Create("agents", ConversationParticipantKind.Agent, "agent:a", "Agent A", "agent-action");
+        await using var context = CreateContext(source);
+        var coordinator = context.Services.GetRequiredService<IConversationShellCoordinator>();
+        var cut = context.Render<ConversationShellHost>();
+        await cut.Instance.Initialization;
+
+        var reads = source.SnapshotCalls;
+        await cut.InvokeAsync(() => coordinator.ShowCatalog());
+        cut.WaitForElement("[data-testid='agent-action']");
+        Assert.Equal(1, source.SnapshotCalls - reads);
+
+        reads = source.SnapshotCalls;
+        source.Refresh = _ => Task.CompletedTask;
+        await cut.InvokeAsync(source.PublishChanged);
+        cut.WaitForElement("[data-testid='conversation-shell-refresh']");
+        Assert.Equal(1, source.SnapshotCalls - reads);
+    }
+
+    [Fact]
     public void Refresh_is_a_single_action_for_the_current_catalog_filter() {
         var agent = RecordingContributor.Create("agents", ConversationParticipantKind.Agent, "agent:a", "Agent A", "agent-action");
         var chat = RecordingContributor.Create("simple-chats", ConversationParticipantKind.Chat, "chat:b", "Chat B", "chat-action");
@@ -394,6 +414,7 @@ public sealed class ConversationShellHostTests
         private EventHandler? changed;
         public int Subscribers { get; private set; }
         public int InitializeCalls { get; private set; }
+        public int SnapshotCalls { get; private set; }
         public Func<CancellationToken, Task> Initialize { get; set; } = _ => Task.CompletedTask;
         public event EventHandler? Changed {
             add {
@@ -467,8 +488,10 @@ public sealed class ConversationShellHostTests
         public Func<CancellationToken, Task>? Refresh { get; set; }
         public bool IncludeWindows { get; set; } = true;
 
-        public ConversationShellContributorSnapshot Snapshot()
-            => snapshot with { Refresh = Refresh, Windows = IncludeWindows ? snapshot.Windows : [] };
+        public ConversationShellContributorSnapshot Snapshot() {
+            SnapshotCalls++;
+            return snapshot with { Refresh = Refresh, Windows = IncludeWindows ? snapshot.Windows : [] };
+        }
 
         public Task HandleParticipantActionAsync(
             ParticipantActionRequest request,

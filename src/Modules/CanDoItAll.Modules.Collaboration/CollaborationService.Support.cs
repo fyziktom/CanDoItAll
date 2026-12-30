@@ -3,105 +3,17 @@ using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.Modules.Collaboration;
 
-public sealed partial class CollaborationService
-{
-    private static List<Error> ValidateCreateRequest(CollaborationThreadCreateRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var errors = new List<Error>();
-        if (string.IsNullOrWhiteSpace(request.Subject))
-        {
-            errors.Add(Error.Validation("Thread subject is required.", "collaboration.subject-required"));
+public sealed partial class CollaborationService {
+    private async Task RecordActivitySafeAsync(ActivityWriteRequest request, bool ownsCommit, CancellationToken cancellationToken) {
+        if (!ownsCommit) {
+            logger.LogInformation("Skipped collaboration activity {Action} for thread {ThreadId} because an ambient transaction is active.",
+                request.Action, request.ArtifactId);
+            return;
         }
-
-        if (string.IsNullOrWhiteSpace(request.MessageBody))
-        {
-            errors.Add(Error.Validation("The first collaboration message is required.", "collaboration.message-required"));
-        }
-
-        if (string.IsNullOrWhiteSpace(request.ParticipantKey) || string.IsNullOrWhiteSpace(request.ParticipantName))
-        {
-            errors.Add(Error.Validation("A participant identity is required.", "collaboration.participant-required"));
-        }
-
-        return errors;
-    }
-
-    private static List<Error> ValidateMessageRequest(CollaborationMessageWriteRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-
-        var errors = new List<Error>();
-        if (request.ThreadId == Guid.Empty)
-        {
-            errors.Add(Error.Validation("A thread id is required.", "collaboration.thread-required"));
-        }
-
-        if (string.IsNullOrWhiteSpace(request.AuthorKey) || string.IsNullOrWhiteSpace(request.AuthorName))
-        {
-            errors.Add(Error.Validation("The message author is required.", "collaboration.author-required"));
-        }
-
-        if (string.IsNullOrWhiteSpace(request.MessageBody))
-        {
-            errors.Add(Error.Validation("The message body is required.", "collaboration.message-required"));
-        }
-
-        return errors;
-    }
-
-    private static CollaborationThreadDetailModel BuildThreadDetail(
-        CollaborationThreadRecord thread,
-        CollaborationInboxItemRecord inboxItem,
-        IReadOnlyList<CollaborationMessageRecord> messages,
-        IReadOnlyList<CollaborationParticipantRecord> participants)
-    {
-        var participantSummaries = participants
-            .Select(item => new CollaborationParticipantSummary(
-                item.Id,
-                item.ParticipantKey,
-                item.DisplayName,
-                item.ParticipantKind,
-                item.RoleLabel))
-            .ToArray();
-        var messageSummaries = messages
-            .Select(item => new CollaborationMessageSummary(
-                item.Id,
-                item.Kind,
-                item.AuthorKind,
-                item.AuthorName,
-                item.Body,
-                item.RaisesEscalation,
-                item.CreatedAtUtc))
-            .ToArray();
-
-        return new CollaborationThreadDetailModel(
-            thread.Id,
-            thread.Subject,
-            thread.ContextKind,
-            thread.ContextId,
-            thread.ProjectId,
-            thread.ContextLabel,
-            thread.ContextRoute,
-            inboxItem.ItemKind,
-            thread.State,
-            inboxItem.IsUnread,
-            inboxItem.UnreadCount,
-            thread.CreatedAtUtc,
-            thread.LastActivityAtUtc,
-            participantSummaries,
-            messageSummaries);
-    }
-
-    private async Task RecordActivitySafeAsync(ActivityWriteRequest request, CancellationToken cancellationToken)
-    {
-        try
-        {
+        logger.LogInformation("Committed collaboration write {Action} for thread {ThreadId}.", request.Action, request.ArtifactId);
+        try {
             await activityStream.RecordAsync(request, cancellationToken);
-        }
-        catch (Exception exception)
-        {
+        } catch (Exception exception) {
             logger.LogWarning(
                 exception,
                 "Collaboration activity write failed for {Action} and artifact {ArtifactId}.",
@@ -120,67 +32,53 @@ public sealed partial class CollaborationService
         }
     }
 
-    private static string BuildPreviewText(string body)
-    {
-        var normalized = body.Trim().ReplaceLineEndings(" ");
-        return normalized.Length <= 160
+    private static string BuildPreviewText(string body) {
+        const int limit = 160;
+        const string suffix = "...";
+        var normalized = body.ReplaceLineEndings(" ");
+        return normalized.Length <= limit
             ? normalized
-            : normalized[..157] + "...";
+            : TextBounds.Prefix(normalized, limit - suffix.Length) + suffix;
     }
 
-    private static string BuildThreadRoute(Guid threadId)
-    {
-        return $"/collaboration?threadId={threadId:D}";
-    }
+    private static string BuildThreadRoute(Guid threadId) => $"/collaboration?threadId={threadId:D}";
 
-    private static string NormalizeContextLabel(CollaborationContextKind contextKind, string contextLabel)
-    {
+    private static string NormalizeContextLabel(CollaborationContextKind contextKind, string contextLabel) {
         var normalized = NormalizeOptionalValue(contextLabel);
-        if (!string.IsNullOrWhiteSpace(normalized))
-        {
+        if (normalized is not null) {
             return normalized;
         }
 
-        return contextKind switch
-        {
+        return contextKind switch {
             CollaborationContextKind.ProcessRun => "Process run",
             CollaborationContextKind.ProcessLaunch => "Process launch",
             CollaborationContextKind.AutomationSignal => "Automation signal",
-            _ => "Manual thread"
+            CollaborationContextKind.Manual => "Manual thread",
+            _ => throw new ArgumentOutOfRangeException(nameof(contextKind))
         };
     }
 
-    private static string? NormalizeOptionalValue(string? value)
-    {
-        return string.IsNullOrWhiteSpace(value)
-            ? null
-            : value.Trim();
-    }
+    private static string? NormalizeOptionalValue(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static CollaborationMessageAuthorKind ResolveAuthorKind(CollaborationParticipantKind participantKind)
-    {
-        return participantKind switch
-        {
+    private static CollaborationMessageAuthorKind ResolveAuthorKind(CollaborationParticipantKind participantKind) =>
+        participantKind switch {
+            CollaborationParticipantKind.User => CollaborationMessageAuthorKind.User,
             CollaborationParticipantKind.Agent => CollaborationMessageAuthorKind.Agent,
             CollaborationParticipantKind.Role => CollaborationMessageAuthorKind.Role,
             CollaborationParticipantKind.System => CollaborationMessageAuthorKind.System,
-            _ => CollaborationMessageAuthorKind.User
+            _ => throw new ArgumentOutOfRangeException(nameof(participantKind))
         };
-    }
 
-    private static CollaborationParticipantKind ResolveParticipantKind(CollaborationMessageAuthorKind authorKind)
-    {
-        return authorKind switch
-        {
+    private static CollaborationParticipantKind ResolveParticipantKind(CollaborationMessageAuthorKind authorKind) =>
+        authorKind switch {
+            CollaborationMessageAuthorKind.User => CollaborationParticipantKind.User,
             CollaborationMessageAuthorKind.Agent => CollaborationParticipantKind.Agent,
             CollaborationMessageAuthorKind.Role => CollaborationParticipantKind.Role,
             CollaborationMessageAuthorKind.System => CollaborationParticipantKind.System,
-            _ => CollaborationParticipantKind.User
+            _ => throw new ArgumentOutOfRangeException(nameof(authorKind))
         };
-    }
 
-    public static CollaborationThreadCreateRequest CreateManualThreadRequest(CollaborationThreadEditorModel editor)
-    {
+    public static CollaborationThreadCreateRequest CreateManualThreadRequest(CollaborationThreadEditorModel editor) {
         ArgumentNullException.ThrowIfNull(editor);
 
         return new CollaborationThreadCreateRequest(
@@ -201,8 +99,7 @@ public sealed partial class CollaborationService
             MarkAsUnread: true);
     }
 
-    public static CollaborationMessageWriteRequest CreateLocalReplyRequest(Guid threadId, CollaborationReplyEditorModel editor)
-    {
+    public static CollaborationMessageWriteRequest CreateLocalReplyRequest(Guid threadId, CollaborationReplyEditorModel editor) {
         ArgumentNullException.ThrowIfNull(editor);
 
         return new CollaborationMessageWriteRequest(

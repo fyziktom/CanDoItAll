@@ -11,6 +11,143 @@ namespace CanDoItAll.Tests.Integration.Runtime;
 public sealed class CollaborationIntegrationTests
 {
     [Fact]
+    public async Task Create_replays_compare_the_opening_message_even_after_a_later_escalation() {
+        await using var application = await TestApplication.CreateAsync();
+        await using var scope = application.Services.CreateAsyncScope();
+        var owner = scope.ServiceProvider.GetRequiredService<CollaborationService>();
+        var start = CollaborationService.CreateManualThreadRequest(new() {
+            Subject = "Initial review", MessageBody = "Opening", ContextLabel = " Review ", ContextRoute = " /scheduler "
+        }) with { SubmissionId = Guid.NewGuid() };
+        var thread = await owner.CreateThreadAsync(start);
+        Assert.True(thread.IsSuccess);
+        var reply = CollaborationService.CreateLocalReplyRequest(thread.Value, new() {
+            MessageBody = "Requires attention", MessageKind = CollaborationMessageKind.Escalation
+        }) with { SubmissionId = Guid.NewGuid() };
+        Assert.True((await owner.AppendMessageAsync(reply)).IsSuccess);
+        var selected = (await owner.GetWorkspaceAsync(thread.Value)).SelectedThread!;
+        Assert.True((await owner.MarkThreadAsReadAsync(CollaborationReadObservation.From(selected))).IsSuccess);
+
+        var replay = await owner.CreateThreadAsync(start with { ContextLabel = "Review", ContextRoute = "/scheduler" });
+        Assert.True(replay.IsSuccess);
+        Assert.Equal(thread.Value, replay.Value);
+        Assert.True((await owner.CreateThreadAsync(start with { ContextLabel = "Other" })).IsFailure);
+        Assert.True((await owner.CreateThreadAsync(start with { ContextRoute = "/projects" })).IsFailure);
+        Assert.True((await owner.CreateThreadAsync(start with { ParticipantKind = CollaborationParticipantKind.Agent })).IsFailure);
+        Assert.True((await owner.CreateThreadAsync(start with { ItemKind = CollaborationInboxItemKind.Escalation })).IsFailure);
+        var saved = (await owner.GetWorkspaceAsync(thread.Value)).SelectedThread!;
+        Assert.Equal(CollaborationInboxItemKind.Escalation, saved.ItemKind);
+        Assert.False(saved.IsUnread);
+        Assert.Equal(2, saved.Messages.Count);
+    }
+
+    [Fact]
+    public async Task One_submission_cannot_be_shared_by_create_and_reply_or_by_concurrent_replies_on_different_threads() {
+        await using var application = await TestApplication.CreateAsync();
+        await using var scope = application.Services.CreateAsyncScope();
+        var owner = scope.ServiceProvider.GetRequiredService<CollaborationService>();
+        var start = CollaborationService.CreateManualThreadRequest(new() { Subject = "First", MessageBody = "Opening" })
+            with { SubmissionId = Guid.NewGuid() };
+        var first = await owner.CreateThreadAsync(start);
+        var second = await owner.CreateThreadAsync(start with { SubmissionId = Guid.NewGuid(), Subject = "Second" });
+        Assert.True(first.IsSuccess && second.IsSuccess);
+        var reply = CollaborationService.CreateLocalReplyRequest(first.Value, new() { MessageBody = start.MessageBody })
+            with { SubmissionId = Guid.NewGuid(), MarkAsUnread = true };
+        Assert.True((await owner.AppendMessageAsync(reply with { SubmissionId = first.Value })).IsFailure);
+
+        var results = await Task.WhenAll(owner.AppendMessageAsync(reply), owner.AppendMessageAsync(reply with { ThreadId = second.Value }));
+        Assert.Single(results, result => result.IsSuccess);
+        Assert.Single(results, result => result.IsFailure);
+        Assert.True((await owner.CreateThreadAsync(start with { SubmissionId = reply.SubmissionId })).IsFailure);
+        var workspace = await owner.GetWorkspaceAsync();
+        Assert.Equal(2, workspace.Threads.Count);
+        Assert.Equal(3, workspace.Threads.Sum(thread => thread.MessageCount));
+        Assert.Equal(3, workspace.ShellState.UnreadCount);
+    }
+
+    [Fact]
+    public async Task An_opening_escalation_reaches_the_inbox_and_shell_without_splitting_an_emoji_in_the_preview() {
+        await using var application = await TestApplication.CreateAsync();
+        await using var scope = application.Services.CreateAsyncScope();
+        var owner = scope.ServiceProvider.GetRequiredService<CollaborationService>();
+        var prefix = new string('x', 156);
+        var body = prefix + "\U0001F642 more text";
+        var created = await owner.CreateThreadAsync(CollaborationService.CreateManualThreadRequest(new() {
+            Subject = "Escalation", MessageBody = body
+        }) with { MessageKind = CollaborationMessageKind.Escalation });
+        Assert.True(created.IsSuccess);
+        var workspace = await owner.GetWorkspaceAsync(created.Value);
+        Assert.Equal(prefix + "...", Assert.Single(workspace.InboxItems).PreviewText);
+        Assert.Equal(created.Value, Assert.Single(workspace.Escalations).ThreadId);
+        Assert.Equal(CollaborationInboxItemKind.Escalation, Assert.Single(workspace.Threads).ItemKind);
+        var opening = Assert.Single(workspace.SelectedThread!.Messages);
+        Assert.Equal(body, opening.Body);
+        Assert.True(opening.RaisesEscalation);
+        Assert.Equal(1, (await owner.GetShellStateAsync()).EscalationCount);
+    }
+
+    [Fact]
+    public async Task Invalid_submissions_and_automation_identities_are_rejected_before_persistence() {
+        await using var application = await TestApplication.CreateAsync();
+        await using var scope = application.Services.CreateAsyncScope();
+        var owner = scope.ServiceProvider.GetRequiredService<CollaborationService>();
+        var start = CollaborationService.CreateManualThreadRequest(new() { Subject = "Valid", MessageBody = "Opening" });
+        foreach (var invalid in new[] {
+            start with { SubmissionId = Guid.Empty },
+            start with { Subject = new string('s', 241) },
+            start with { ContextLabel = new string('l', 201) },
+            start with { ContextRoute = new string('r', 501) },
+            start with { ParticipantName = new string('n', 161) },
+            start with { ParticipantKey = new string('k', 201) },
+            start with { ContextKind = (CollaborationContextKind)100 },
+            start with { ItemKind = (CollaborationInboxItemKind)100 },
+            start with { ParticipantKind = (CollaborationParticipantKind)100 },
+            start with { MessageKind = (CollaborationMessageKind)100 },
+            start with { MessageBody = "Invalid\0body" }
+        }) {
+            Assert.True((await owner.CreateThreadAsync(invalid)).IsFailure);
+        }
+        var signal = new CollaborationAutomationSignalRequest("  ", "System", "Notice", "Body", CollaborationInboxItemKind.Notification);
+        Assert.True((await owner.RecordAutomationSignalAsync(signal)).IsFailure);
+        Assert.True((await owner.RecordAutomationSignalAsync(signal with { SourceKey = new string('a', 190) })).IsFailure);
+        Assert.Empty((await owner.GetWorkspaceAsync()).Threads);
+    }
+
+    [Fact]
+    public async Task Replies_reject_invalid_authors_and_closed_threads_but_honor_already_committed_submissions() {
+        await using var application = await TestApplication.CreateAsync();
+        await using var scope = application.Services.CreateAsyncScope();
+        var owner = scope.ServiceProvider.GetRequiredService<CollaborationService>();
+        var created = await owner.CreateThreadAsync(CollaborationService.CreateManualThreadRequest(new() {
+            Subject = "Review", MessageBody = "Opening"
+        }));
+        Assert.True(created.IsSuccess);
+        var reply = CollaborationService.CreateLocalReplyRequest(created.Value, new() { MessageBody = "Reply" })
+            with { SubmissionId = Guid.NewGuid() };
+        foreach (var invalid in new[] {
+            reply with { SubmissionId = Guid.Empty },
+            reply with { AuthorKind = CollaborationMessageAuthorKind.Agent },
+            reply with { AuthorKind = (CollaborationMessageAuthorKind)100 },
+            reply with { MessageKind = (CollaborationMessageKind)100 },
+            reply with { AuthorKey = new string('k', 201) },
+            reply with { AuthorName = new string('n', 161) }
+        }) {
+            Assert.True((await owner.AppendMessageAsync(invalid)).IsFailure);
+        }
+        Assert.True((await owner.AppendMessageAsync(reply)).IsSuccess);
+        var factory = application.Services.GetRequiredService<IDbContextFactory<CollaborationDbContext>>();
+        await using (var db = await factory.CreateDbContextAsync()) {
+            var thread = await db.Set<CollaborationThreadRecord>().SingleAsync();
+            thread.State = CollaborationThreadState.Closed;
+            await db.SaveChangesAsync();
+        }
+        Assert.True((await owner.AppendMessageAsync(reply)).IsSuccess);
+        Assert.True((await owner.AppendMessageAsync(reply with { SubmissionId = Guid.NewGuid() })).IsFailure);
+        var saved = (await owner.GetWorkspaceAsync(created.Value)).SelectedThread!;
+        Assert.Single(saved.Participants);
+        Assert.Equal(2, saved.Messages.Count);
+    }
+
+    [Fact]
     public async Task Concurrent_appends_preserve_each_message_and_a_replay_keeps_the_same_identity() {
         await using var application = await TestApplication.CreateAsync();
         await using var scope = application.Services.CreateAsyncScope();

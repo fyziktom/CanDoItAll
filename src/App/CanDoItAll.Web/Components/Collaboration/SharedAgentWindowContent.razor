@@ -4,6 +4,7 @@
 @using CanDoItAll.Modules.AgentFramework.Pages.Components
 @using CanDoItAll.Modules.Projects
 @using CanDoItAll.Modules.Workspace.ApiAccess
+@using CanDoItAll.SharedKernel
 @using CanDoItAll.Web.Collaboration
 @implements IAsyncDisposable
 @inject SharedProjectAssistant Assistant
@@ -521,7 +522,7 @@
                 SetDocument(reply.Rendered);
                 attachments.Clear();
                 var title = thread.Turns.Count == 0 && thread.Title == NewTitle
-                    ? InitialTitle(question.Trim()) : thread.Title;
+                    ? TextBounds.Prefix(question.Trim(), 80) : thread.Title;
                 thread = thread with { Title = title, Turns = [.. thread.Turns, turn], ContentHash = reply.ContentHash };
                 unsaved = true;
                 Step(ExecutionState.Persisting, "Saving the conversation");
@@ -555,11 +556,6 @@
         if (voiceEnabled && canUseSpeech && error is null && session is not null && previous != thread) {
             await SpeakAsync();
         }
-    }
-
-    private static string InitialTitle(string text) {
-        const int limit = 80;
-        return text.Length <= limit ? text : text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)];
     }
 
     private async Task ObserveAsync() {

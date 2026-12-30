@@ -26,6 +26,32 @@ public sealed partial class AgentFrameworkExecutionRunTrackingIntegrationTests(I
     private static readonly TimeSpan AsyncObservationTimeout = TimeSpan.FromSeconds(30);
 
     [Fact]
+    public async Task Automatic_chat_title_and_run_summary_keep_complete_characters_at_both_limits() {
+        await using var environment = CanDoItAllTestEnvironment.Create("integration-agent-chat-unicode");
+        var runtime = new FakeProgressAgentRuntime();
+        runtime.AllowCompletion.SetResult(true);
+        await using var provider = await TestApplicationBootstrap.BuildServiceProviderAsync(
+            environment.CreatePostgreSqlProfile("primary"), "CanDoItAll.Tests", TestSchemaBootstrapModules.Full,
+            configureServices: services => {
+                services.RemoveAll<IFakeAgentRuntime>();
+                services.RouteRuntimePortsThroughAgentRuntime();
+                services.AddSingleton<IFakeAgentRuntime>(runtime);
+                UseDirectWorkspaceService(services);
+            });
+        await using var scope = provider.CreateAsyncScope();
+        var workspace = scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>();
+        var runs = scope.ServiceProvider.GetRequiredService<ISandboxWorkspaceExecutionRunStore>();
+        var agent = (await workspace.ListAgentsAsync(includeTemplates: false)).First(item => item.ProviderProfileId.HasValue);
+        var title = new string('a', 44);
+        var summary = title + "📎" + new string('b', 110);
+        var result = await workspace.SendMessageAsync(agent.Id, null, summary + "📎 details", new AgentChatRunOptions(AgentExecutionOperationId.New()));
+
+        var detail = await runs.GetExecutionRunDetailAsync(result.ExecutionRunId);
+        Assert.Equal(title + "...", detail!.ChatSession!.Title);
+        Assert.Equal(summary + "...", detail.Run.InputSummary);
+    }
+
+    [Fact]
     public async Task ExecutionUpdated_subscriber_failure_is_isolated_after_persistence()
     {
         await using var testEnvironment = CanDoItAllTestEnvironment.Create("integration-agentframework-startup-subscriber-failure");

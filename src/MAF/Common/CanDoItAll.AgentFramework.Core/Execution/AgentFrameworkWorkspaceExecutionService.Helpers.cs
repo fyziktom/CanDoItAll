@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.SharedKernel;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
@@ -739,7 +740,7 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
         var cleaned = prompt.Trim();
         return cleaned.Length <= 48
             ? cleaned
-            : $"{cleaned[..45]}...";
+            : $"{TextBounds.Prefix(cleaned, 45)}...";
     }
 
     private ExecutionRunRecord CreatePreparingRun(
@@ -997,36 +998,16 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
         SandboxWorkspaceExecutionState executionState,
         Guid agentId,
         Guid chatSessionId)
-    {
-        var session = executionState.ChatSessions.FirstOrDefault(item => item.Id == chatSessionId)
-            ?? throw new InvalidOperationException("Chat session was not found.");
-        if (session.AgentId != agentId)
-        {
-            throw new InvalidOperationException(
-                $"Chat session '{chatSessionId:N}' does not belong to agent '{agentId:N}'.");
-        }
-
-        return session;
-    }
+        => EnsureAgentOwnsSession(executionState.ChatSessions.FirstOrDefault(item => item.Id == chatSessionId),
+            agentId, chatSessionId);
 
     private static ChatSessionRecord EnsureAgentOwnsSession(
         ChatSessionRecord? session,
         Guid agentId,
         Guid chatSessionId)
-    {
-        if (session is null)
-        {
-            throw new InvalidOperationException("Chat session was not found.");
-        }
-
-        if (session.AgentId != agentId)
-        {
-            throw new InvalidOperationException(
-                $"Chat session '{chatSessionId:N}' does not belong to agent '{agentId:N}'.");
-        }
-
-        return session;
-    }
+        => session is not null && session.Id == chatSessionId && session.AgentId == agentId
+            ? session
+            : throw new ChatSessionNotFoundException();
 
     private static int EstimateTokens(string value)
     {

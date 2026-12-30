@@ -38,8 +38,8 @@ public partial class ConversationShellHost
     private int SelectedLifecycleIndex
         => state.Lifecycle == ConversationCatalogLifecycle.Active ? 1 : 0;
 
-    private IReadOnlyList<ConversationParticipantCompactItemPresentation> AvailableItems
-        => ContributorSnapshots
+    private IReadOnlyList<ConversationParticipantCompactItemPresentation> AvailableItems(SourceSnapshot[] sources)
+        => sources
             .SelectMany(snapshot => snapshot.Snapshot.Available)
             .Where(item => MatchesKind(item.Kind))
             .Where(item => MatchesSearch(item.Presentation.Participant.SearchText))
@@ -47,8 +47,8 @@ public partial class ConversationShellHost
             .Select(item => item.Presentation)
             .ToArray();
 
-    private IReadOnlyList<ConversationActiveItemPresentation> ActiveItems
-        => ContributorSnapshots
+    private IReadOnlyList<ConversationActiveItemPresentation> ActiveItems(SourceSnapshot[] sources)
+        => sources
             .SelectMany(snapshot => snapshot.Snapshot.Active)
             .Where(item => MatchesKind(item.Kind))
             .Where(item => MatchesSearch(item.Presentation.DisplayName))
@@ -56,36 +56,16 @@ public partial class ConversationShellHost
             .Select(item => item.Presentation)
             .ToArray();
 
-    private IReadOnlyList<PresentationBadge> VisibleStatusBadges
-        => state.KindFilter switch
-        {
-            ConversationCatalogKindFilter.Agents => ContributorSnapshots
-                .Where(snapshot => snapshot.Kind == ConversationParticipantKind.Agent)
-                .SelectMany(snapshot => snapshot.Snapshot.StatusBadges)
-                .ToArray(),
-            ConversationCatalogKindFilter.Chats => ContributorSnapshots
-                .Where(snapshot => snapshot.Kind == ConversationParticipantKind.Chat)
-                .SelectMany(snapshot => snapshot.Snapshot.StatusBadges)
-                .ToArray(),
-            _ => []
-        };
-
-    private IReadOnlyList<string> VisibleFailureMessages
-        => ContributorSnapshots
-            .Where(snapshot => MatchesKind(snapshot.Kind))
-            .Select(snapshot => snapshot.Snapshot.FailureMessage)
-            .Where(message => !string.IsNullOrWhiteSpace(message))
-            .Select(message => message!)
-            .ToArray();
-
-    private IEnumerable<ConversationShellWindowDescriptor> RenderedWindows =>
-        ContributorSnapshots.SelectMany(source => source.Snapshot.Windows)
+    private IEnumerable<ConversationShellWindowDescriptor> RenderedWindows(SourceSnapshot[] sources) =>
+        sources.SelectMany(source => source.Snapshot.Windows)
             .Where(window => window.KeepContentMounted || state.IsOpen(window.Key))
             .OrderBy(window => window.Key.SourceId, StringComparer.Ordinal)
             .ThenBy(window => window.Key.WindowId, StringComparer.Ordinal);
 
-    private IReadOnlyList<(string SourceId, ConversationParticipantKind Kind, ConversationShellContributorSnapshot Snapshot)> ContributorSnapshots
-        => contributors.Select(item => (item.SourceId, item.Kind, item.Snapshot())).ToArray();
+    private readonly record struct SourceSnapshot(ConversationParticipantKind Kind, ConversationShellContributorSnapshot Snapshot);
+
+    private SourceSnapshot[] CaptureContributors() =>
+        contributors.Select(item => new SourceSnapshot(item.Kind, item.Snapshot())).ToArray();
 
     private async Task RefreshAsync(IEnumerable<Func<CancellationToken, Task>> sources) {
         if (isRefreshing || Volatile.Read(ref disposed) != 0) {
@@ -260,13 +240,13 @@ public partial class ConversationShellHost
     }
 
     private ConversationShellParticipant ResolveParticipant(ConversationPresentationKey key)
-        => ContributorSnapshots
+        => CaptureContributors()
             .SelectMany(snapshot => snapshot.Snapshot.Available)
             .SingleOrDefault(item => item.Presentation.Participant.Key == key)
             ?? throw new InvalidOperationException($"Conversation participant '{key.Value}' is not available.");
 
     private ConversationShellActiveItem ResolveActiveItem(ConversationPresentationKey key)
-        => ContributorSnapshots
+        => CaptureContributors()
             .SelectMany(snapshot => snapshot.Snapshot.Active)
             .SingleOrDefault(item => item.Presentation.Key == key)
             ?? throw new InvalidOperationException($"Active conversation '{key.Value}' is not available.");

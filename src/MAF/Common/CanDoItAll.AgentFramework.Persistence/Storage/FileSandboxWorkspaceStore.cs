@@ -1113,7 +1113,7 @@ public sealed partial class FileSandboxWorkspaceStore :
             await using var publication = await operation.AcquireAsync(
                 FileSandboxWorkspaceWriteSet.Session(change.SessionId, change.AgentId), witness, cancellationToken);
             var existingSession = await chatProjectionStore.GetChatSessionAsync(change.SessionId, cancellationToken)
-                ?? throw new InvalidOperationException($"Chat session '{change.SessionId:N}' was not found.");
+                ?? throw new ChatSessionNotFoundException();
             ValidateChatSession(await LoadCatalogCoreAsync(cancellationToken), existingSession);
             var session = change.Apply(existingSession);
             if (ReferenceEquals(session, existingSession)) {

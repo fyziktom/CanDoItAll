@@ -1,43 +1,23 @@
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.SharedKernel;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.Modules.Collaboration;
 
-public sealed partial class CollaborationService
-{
+public sealed partial class CollaborationService {
     public async Task<Result<Guid>> CreateThreadAsync(
         CollaborationThreadCreateRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-
-        var errors = ValidateCreateRequest(request);
-        if (errors.Count > 0)
-        {
+        CancellationToken cancellationToken = default) {
+        var errors = CollaborationWriteValidation.Validate(request);
+        if (errors.Count > 0) {
             return Result<Guid>.Failure(errors);
         }
 
-        var id = request.SubmissionId is { } submitted && submitted != Guid.Empty ? submitted : Guid.NewGuid();
-        var ownsCommit = dbContext.Database.CurrentTransaction is null;
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var id = request.SubmissionId ?? Guid.NewGuid();
         await using var mutation = await EnterThreadMutationAsync(dbContext, id, cancellationToken);
-        if (request.SubmissionId.HasValue && await dbContext.Set<CollaborationThreadRecord>()
-            .AsNoTracking().SingleOrDefaultAsync(item => item.Id == id, cancellationToken) is { } existing) {
-            var same = existing.Subject == request.Subject.Trim() && existing.ContextKind == request.ContextKind &&
-                existing.ContextId == request.ContextId && existing.ProjectId == request.ProjectId &&
-                await dbContext.Set<CollaborationMessageRecord>().AnyAsync(message => message.Id == id && message.ThreadId == id &&
-                    message.AuthorKey == request.ParticipantKey.Trim() && message.Body == request.MessageBody.Trim() && message.Kind == request.MessageKind, cancellationToken);
-            return same ? Result<Guid>.Success(id) : Result<Guid>.Failure(SubmissionChanged());
-        }
-
         var now = clock.GetUtcNow();
-        logger.LogInformation(
-            "Creating collaboration thread for context {ContextKind}/{ContextId}.",
-            request.ContextKind,
-            request.ContextId);
-        var thread = new CollaborationThreadRecord
-        {
+        var thread = new CollaborationThreadRecord {
             Id = id,
             Subject = request.Subject.Trim(),
             ContextKind = request.ContextKind,
@@ -45,13 +25,13 @@ public sealed partial class CollaborationService
             ProjectId = request.ProjectId,
             ContextLabel = NormalizeContextLabel(request.ContextKind, request.ContextLabel),
             ContextRoute = NormalizeOptionalValue(request.ContextRoute),
-            PrimaryItemKind = request.ItemKind,
+            PrimaryItemKind = request.MessageKind == CollaborationMessageKind.Escalation
+                ? CollaborationInboxItemKind.Escalation : request.ItemKind,
             State = CollaborationThreadState.Open,
             CreatedAtUtc = now,
             LastActivityAtUtc = now
         };
-        var participant = new CollaborationParticipantRecord
-        {
+        var participant = new CollaborationParticipantRecord {
             ThreadId = thread.Id,
             ParticipantKind = request.ParticipantKind,
             ParticipantKey = request.ParticipantKey.Trim(),
@@ -59,24 +39,27 @@ public sealed partial class CollaborationService
             RoleLabel = string.Empty,
             AddedAtUtc = now
         };
-        var message = new CollaborationMessageRecord
-        {
+        var message = new CollaborationMessageRecord {
             Id = id,
             ThreadId = thread.Id,
             Kind = request.MessageKind,
             AuthorKind = ResolveAuthorKind(request.ParticipantKind),
-            AuthorKey = request.ParticipantKey.Trim(),
-            AuthorName = request.ParticipantName.Trim(),
+            AuthorKey = participant.ParticipantKey,
+            AuthorName = participant.DisplayName,
             Body = request.MessageBody.Trim(),
-            RaisesEscalation = request.ItemKind == CollaborationInboxItemKind.Escalation || request.MessageKind == CollaborationMessageKind.Escalation,
+            RaisesEscalation = thread.PrimaryItemKind == CollaborationInboxItemKind.Escalation,
             CreatedAtUtc = now
         };
-        var inboxItem = new CollaborationInboxItemRecord
-        {
+        if (request.SubmissionId.HasValue &&
+            await CollaborationSubmissions.CheckCreateAsync(dbContext, thread, message, cancellationToken) is { } replay) {
+            return replay;
+        }
+
+        var inboxItem = new CollaborationInboxItemRecord {
             ThreadId = thread.Id,
-            ItemKind = request.ItemKind,
-            Title = request.Subject.Trim(),
-            PreviewText = BuildPreviewText(request.MessageBody),
+            ItemKind = thread.PrimaryItemKind,
+            Title = thread.Subject,
+            PreviewText = BuildPreviewText(message.Body),
             Route = BuildThreadRoute(thread.Id),
             IsUnread = request.MarkAsUnread,
             UnreadCount = request.MarkAsUnread ? 1 : 0,
@@ -84,129 +67,94 @@ public sealed partial class CollaborationService
             UpdatedAtUtc = now
         };
 
-        await dbContext.Set<CollaborationThreadRecord>().AddAsync(thread, cancellationToken);
-        await dbContext.Set<CollaborationParticipantRecord>().AddAsync(participant, cancellationToken);
-        await dbContext.Set<CollaborationMessageRecord>().AddAsync(message, cancellationToken);
-        await dbContext.Set<CollaborationInboxItemRecord>().AddAsync(inboxItem, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await CommitThreadMutationAsync(mutation, cancellationToken);
-        logger.LogInformation(
-            "Created collaboration thread {ThreadId}. Recording activity mirror next.",
-            thread.Id);
-
-        if (ownsCommit)
-        {
-            await RecordActivitySafeAsync(
-                new ActivityWriteRequest(
-                    "Collaboration",
-                    "ThreadCreated",
-                    thread.Subject,
-                    $"{thread.PrimaryItemKind} thread created for {thread.ContextKind}.",
-                    thread.ProjectId,
-                    ArtifactKind: "CollaborationThread",
-                    ArtifactId: thread.Id,
-                    Route: inboxItem.Route,
-                    Actor: participant.DisplayName,
-                    IdempotencyKey: $"collaboration-thread-created:{thread.Id}"),
-                cancellationToken);
+        dbContext.AddRange(thread, participant, message, inboxItem);
+        if (await SaveMutationAsync(dbContext, mutation, cancellationToken) is { } conflict) {
+            return Result<Guid>.Failure(conflict);
         }
-        else
-        {
-            logger.LogInformation(
-                "Skipped collaboration activity mirror for thread {ThreadId} because an ambient transaction is active.",
-                thread.Id);
-        }
-        logger.LogInformation(
-            "Finished collaboration thread creation for {ThreadId}.",
-            thread.Id);
 
+        await RecordActivitySafeAsync(new ActivityWriteRequest(
+            "Collaboration",
+            "ThreadCreated",
+            thread.Subject,
+            $"{thread.PrimaryItemKind} thread created for {thread.ContextKind}.",
+            thread.ProjectId,
+            ArtifactKind: "CollaborationThread",
+            ArtifactId: thread.Id,
+            Route: inboxItem.Route,
+            Actor: participant.DisplayName,
+            IdempotencyKey: $"collaboration-thread-created:{thread.Id}"), mutation is not null, cancellationToken);
         NotifyChanged();
         return Result<Guid>.Success(thread.Id);
     }
 
     public async Task<Result> AppendMessageAsync(
         CollaborationMessageWriteRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-
-        var errors = ValidateMessageRequest(request);
-        if (errors.Count > 0)
-        {
+        CancellationToken cancellationToken = default) {
+        var errors = CollaborationWriteValidation.Validate(request);
+        if (errors.Count > 0) {
             return Result.Failure(errors);
         }
 
-        var ownsCommit = dbContext.Database.CurrentTransaction is null;
-        await using var mutation = await EnterThreadMutationAsync(dbContext, request.ThreadId, cancellationToken);
-        var messageId = request.SubmissionId is { } submitted && submitted != Guid.Empty ? submitted : Guid.NewGuid();
-        if (request.SubmissionId.HasValue && await dbContext.Set<CollaborationMessageRecord>().AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == messageId, cancellationToken) is { } existing) {
-            return existing.ThreadId == request.ThreadId && existing.AuthorKey == request.AuthorKey.Trim() &&
-                existing.AuthorKind == request.AuthorKind && existing.Body == request.MessageBody.Trim() && existing.Kind == request.MessageKind
-                ? Result.Success() : Result.Failure(SubmissionChanged());
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var mutation = await EnterThreadMutationAsync(dbContext, request.ThreadId, cancellationToken, request.SubmissionId);
+        var message = new CollaborationMessageRecord {
+            Id = request.SubmissionId ?? Guid.NewGuid(),
+            ThreadId = request.ThreadId,
+            Kind = request.MessageKind,
+            AuthorKind = request.AuthorKind,
+            AuthorKey = request.AuthorKey.Trim(),
+            AuthorName = request.AuthorName.Trim(),
+            Body = request.MessageBody.Trim(),
+            RaisesEscalation = request.MessageKind == CollaborationMessageKind.Escalation,
+            CreatedAtUtc = clock.GetUtcNow()
+        };
+        if (request.SubmissionId.HasValue &&
+            await CollaborationSubmissions.CheckReplyAsync(dbContext, message, cancellationToken) is { } replay) {
+            return replay;
         }
 
         var thread = await dbContext.Set<CollaborationThreadRecord>()
             .SingleOrDefaultAsync(item => item.Id == request.ThreadId, cancellationToken);
-        if (thread is null)
-        {
+        if (thread is null) {
             return Result.Failure(Error.Failure("The collaboration thread does not exist.", "collaboration.thread-not-found"));
+        }
+        if (thread.State != CollaborationThreadState.Open) {
+            return Result.Failure(Error.Failure("The collaboration thread is closed.", "collaboration.thread-closed"));
         }
 
         var inboxItem = await dbContext.Set<CollaborationInboxItemRecord>()
-            .SingleAsync(item => item.ThreadId == request.ThreadId, cancellationToken);
-        var markObservedAsRead = !request.MarkAsUnread && request.ReadObservation is { } expected &&
-            expected.ThreadId == request.ThreadId && await MatchesMessagesAsync(dbContext, expected, cancellationToken);
-        var now = clock.GetUtcNow();
-        var normalizedAuthorKey = request.AuthorKey.Trim();
-        var normalizedAuthorName = request.AuthorName.Trim();
-        logger.LogInformation(
-            "Appending collaboration message to thread {ThreadId}. Kind={MessageKind}. Author kind={AuthorKind}.",
-            request.ThreadId,
-            request.MessageKind,
-            request.AuthorKind);
-
-        if (!await dbContext.Set<CollaborationParticipantRecord>()
-                .AnyAsync(item => item.ThreadId == request.ThreadId && item.ParticipantKey == normalizedAuthorKey, cancellationToken))
-        {
-            await dbContext.Set<CollaborationParticipantRecord>().AddAsync(
-                new CollaborationParticipantRecord
-                {
-                    ThreadId = request.ThreadId,
-                    ParticipantKind = ResolveParticipantKind(request.AuthorKind),
-                    ParticipantKey = normalizedAuthorKey,
-                    DisplayName = normalizedAuthorName,
-                    RoleLabel = string.Empty,
-                    AddedAtUtc = now
-                },
-                cancellationToken);
+            .SingleOrDefaultAsync(item => item.ThreadId == request.ThreadId, cancellationToken);
+        if (inboxItem is null) {
+            return Result.Failure(MissingInboxItem());
+        }
+        var participantKind = ResolveParticipantKind(request.AuthorKind);
+        var previousKind = await dbContext.Set<CollaborationParticipantRecord>()
+            .Where(item => item.ThreadId == request.ThreadId && item.ParticipantKey == message.AuthorKey)
+            .Select(item => (CollaborationParticipantKind?)item.ParticipantKind)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (previousKind.HasValue && previousKind != participantKind) {
+            return Result.Failure(Error.Failure("This participant key belongs to another kind of author.", "collaboration.participant-conflict"));
+        }
+        if (!previousKind.HasValue) {
+            dbContext.Add(new CollaborationParticipantRecord {
+                ThreadId = request.ThreadId,
+                ParticipantKind = participantKind,
+                ParticipantKey = message.AuthorKey,
+                DisplayName = message.AuthorName,
+                AddedAtUtc = message.CreatedAtUtc
+            });
         }
 
-        await dbContext.Set<CollaborationMessageRecord>().AddAsync(
-            new CollaborationMessageRecord
-            {
-                Id = messageId,
-                ThreadId = request.ThreadId,
-                Kind = request.MessageKind,
-                AuthorKind = request.AuthorKind,
-                AuthorKey = normalizedAuthorKey,
-                AuthorName = normalizedAuthorName,
-                Body = request.MessageBody.Trim(),
-                RaisesEscalation = request.MessageKind == CollaborationMessageKind.Escalation,
-                CreatedAtUtc = now
-            },
-            cancellationToken);
-
-        thread.LastActivityAtUtc = now;
-        thread.PrimaryItemKind = request.MessageKind == CollaborationMessageKind.Escalation
-            ? CollaborationInboxItemKind.Escalation
-            : thread.PrimaryItemKind;
-
-        inboxItem.ItemKind = request.MessageKind == CollaborationMessageKind.Escalation
-            ? CollaborationInboxItemKind.Escalation
-            : inboxItem.ItemKind;
-        inboxItem.PreviewText = BuildPreviewText(request.MessageBody);
-        inboxItem.UpdatedAtUtc = now;
+        var markObservedAsRead = !request.MarkAsUnread && request.ReadObservation is { } expected &&
+            expected.ThreadId == request.ThreadId && await MatchesMessagesAsync(dbContext, expected, cancellationToken);
+        dbContext.Add(message);
+        thread.LastActivityAtUtc = message.CreatedAtUtc;
+        if (message.RaisesEscalation) {
+            thread.PrimaryItemKind = CollaborationInboxItemKind.Escalation;
+            inboxItem.ItemKind = CollaborationInboxItemKind.Escalation;
+        }
+        inboxItem.PreviewText = BuildPreviewText(message.Body);
+        inboxItem.UpdatedAtUtc = message.CreatedAtUtc;
         if (request.MarkAsUnread) {
             inboxItem.IsUnread = true;
             inboxItem.UnreadCount = Math.Max(1, inboxItem.UnreadCount + 1);
@@ -215,56 +163,35 @@ public sealed partial class CollaborationService
             inboxItem.UnreadCount = 0;
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await CommitThreadMutationAsync(mutation, cancellationToken);
-        logger.LogInformation(
-            "Appended collaboration message to thread {ThreadId}. Recording activity mirror next.",
-            request.ThreadId);
-
-        if (ownsCommit)
-        {
-            await RecordActivitySafeAsync(
-                new ActivityWriteRequest(
-                    "Collaboration",
-                    "MessageAdded",
-                    thread.Subject,
-                    $"{request.MessageKind} message appended by {normalizedAuthorName}.",
-                    thread.ProjectId,
-                    ArtifactKind: "CollaborationThread",
-                    ArtifactId: thread.Id,
-                    Route: inboxItem.Route,
-                    Actor: normalizedAuthorName,
-                    IdempotencyKey: $"collaboration-message:{messageId:D}"),
-                cancellationToken);
+        if (await SaveMutationAsync(dbContext, mutation, cancellationToken) is { } conflict) {
+            return Result.Failure(conflict);
         }
-        else
-        {
-            logger.LogInformation(
-                "Skipped collaboration activity mirror for thread {ThreadId} message {MessageKind} because an ambient transaction is active.",
-                request.ThreadId,
-                request.MessageKind);
-        }
-        logger.LogInformation(
-            "Finished collaboration message append for thread {ThreadId}.",
-            request.ThreadId);
 
+        await RecordActivitySafeAsync(new ActivityWriteRequest(
+            "Collaboration",
+            "MessageAdded",
+            thread.Subject,
+            $"{request.MessageKind} message appended by {message.AuthorName}.",
+            thread.ProjectId,
+            ArtifactKind: "CollaborationThread",
+            ArtifactId: thread.Id,
+            Route: inboxItem.Route,
+            Actor: message.AuthorName,
+            IdempotencyKey: $"collaboration-message:{message.Id:D}"), mutation is not null, cancellationToken);
         NotifyChanged();
         return Result.Success();
     }
 
-    public async Task<Result> MarkThreadAsReadAsync(CollaborationReadObservation expected, CancellationToken cancellationToken = default)
-    {
+    public async Task<Result> MarkThreadAsReadAsync(CollaborationReadObservation expected, CancellationToken cancellationToken = default) {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         await using var mutation = await EnterThreadMutationAsync(dbContext, expected.ThreadId, cancellationToken);
         var inboxItem = await dbContext.Set<CollaborationInboxItemRecord>()
             .SingleOrDefaultAsync(item => item.ThreadId == expected.ThreadId, cancellationToken);
-        if (inboxItem is null)
-        {
-            return Result.Failure(Error.Failure("The collaboration thread inbox item does not exist.", "collaboration.inbox-item-not-found"));
+        if (inboxItem is null) {
+            return Result.Failure(MissingInboxItem());
         }
 
-        if (!inboxItem.IsUnread && inboxItem.UnreadCount == 0)
-        {
+        if (!inboxItem.IsUnread && inboxItem.UnreadCount == 0) {
             return Result.Success();
         }
 
@@ -276,8 +203,9 @@ public sealed partial class CollaborationService
         inboxItem.IsUnread = false;
         inboxItem.UnreadCount = 0;
         inboxItem.UpdatedAtUtc = clock.GetUtcNow();
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await CommitThreadMutationAsync(mutation, cancellationToken);
+        if (await SaveMutationAsync(dbContext, mutation, cancellationToken) is { } conflict) {
+            return Result.Failure(conflict);
+        }
 
         NotifyChanged();
         return Result.Success();
@@ -286,30 +214,45 @@ public sealed partial class CollaborationService
     private static async Task<bool> MatchesMessagesAsync(CollaborationDbContext database, CollaborationReadObservation expected, CancellationToken cancellationToken)
         => await database.Set<CollaborationMessageRecord>().CountAsync(message => message.ThreadId == expected.ThreadId, cancellationToken) == expected.MessageCount;
 
-    private static async Task<SerializableMutationScope?> EnterThreadMutationAsync(CollaborationDbContext database, Guid threadId, CancellationToken token) {
-        var key = $"collaboration-thread:{threadId:D}";
+    private static async Task<SerializableMutationScope?> EnterThreadMutationAsync(CollaborationDbContext database, Guid threadId,
+        CancellationToken token, Guid? submissionId = null) {
+        static string Key(Guid keyId) => $"collaboration-thread:{keyId:D}";
+        string[] keys = submissionId is { } id && id != threadId ? [Key(threadId), Key(id)] : [Key(threadId)];
         if (database.Database.CurrentTransaction is null) {
-            return await SerializableMutationScope.BeginAsync(database, key, token);
+            return await SerializableMutationScope.BeginAsync(database, keys, token);
         }
-        await SerializableMutationScope.AcquireRelationalScopeLocksAsync(database, [key], token);
+        await SerializableMutationScope.AcquireRelationalScopeLocksAsync(database, keys, token);
         return null;
     }
 
-    private static async Task CommitThreadMutationAsync(SerializableMutationScope? mutation, CancellationToken token) {
-        if (mutation is not null) {
-            await mutation.CommitAsync(token);
-            await mutation.DisposeAsync();
+    private static readonly HashSet<string> SubmissionConstraints = new(StringComparer.Ordinal) {
+        "PK_Collaboration_Threads", "PK_Collaboration_Messages", "IX_Collaboration_Participants_ThreadId_ParticipantKey"
+    };
+
+    private static async Task<Error?> SaveMutationAsync(CollaborationDbContext database, SerializableMutationScope? mutation, CancellationToken token) {
+        try {
+            await database.SaveChangesAsync(token);
+            if (mutation is not null) {
+                await mutation.CommitAsync(token);
+                await mutation.DisposeAsync();
+            }
+            return null;
+        } catch (Exception exception) when (mutation is not null && (SerializableMutationScope.IsConflict(exception) ||
+            SerializableMutationScope.IsUniqueConstraintConflict(exception, SubmissionConstraints))) {
+            return Error.Failure("Another submission changed the thread. Refresh before retrying.", "collaboration.concurrent-write");
         }
     }
 
-    private static Error SubmissionChanged()
-        => Error.Failure("This submission identifier is already associated with a different message or thread.", "collaboration.submission-conflict");
+    private static Error MissingInboxItem() =>
+        Error.Failure("The collaboration thread inbox item does not exist.", "collaboration.inbox-item-not-found");
 
     public Task<Result<Guid>> RecordAutomationSignalAsync(
         CollaborationAutomationSignalRequest request,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.SourceKey)) {
+            return Task.FromResult(Result<Guid>.Failure(Error.Validation("An automation source key is required.", "collaboration.source-required")));
+        }
 
         return CreateThreadAsync(
             new CollaborationThreadCreateRequest(
@@ -321,7 +264,7 @@ public sealed partial class CollaborationService
                 request.ContextRoute,
                 request.ItemKind,
                 $"automation:{request.SourceKey.Trim()}",
-                request.SourceLabel.Trim(),
+                request.SourceLabel,
                 CollaborationParticipantKind.System,
                 request.MessageBody,
                 request.ItemKind == CollaborationInboxItemKind.Escalation

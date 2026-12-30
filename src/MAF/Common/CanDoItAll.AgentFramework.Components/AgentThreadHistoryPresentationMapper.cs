@@ -15,7 +15,7 @@ internal static class AgentThreadHistoryPresentationMapper
             session.Title,
             session.UpdatedAtUtc,
             session.MessageCount,
-            session.LastMessagePreview,
+            AgentThreadPreview.Content(session.LastMessagePreview, session.MessageCount),
             session.PendingApprovalCount,
             hasRunEvidence: false,
             selectedSessionId);
@@ -72,10 +72,6 @@ internal static class AgentThreadHistoryPresentationMapper
 
         badges.Add(new($"{messageCount} messages"));
 
-        if (string.IsNullOrWhiteSpace(preview)) {
-            preview = messageCount == 0 ? "No messages captured yet." : "Open this thread to read the messages.";
-        }
-
         return new(
             key: new(sessionId.ToString("N")),
             title: resolvedTitle,
@@ -89,21 +85,10 @@ internal static class AgentThreadHistoryPresentationMapper
             isSelected: selectedSessionId == sessionId);
     }
 
-    private static string ResolvePreview(ChatSessionRecord session)
-    {
+    private static string ResolvePreview(ChatSessionRecord session) {
         var latestMessage = session.Messages
             .OrderByDescending(message => message.CreatedAtUtc)
             .FirstOrDefault();
-        if (latestMessage is null || string.IsNullOrWhiteSpace(latestMessage.Content)) {
-            return string.Empty;
-        }
-
-        var preview = string.Join(
-            ' ',
-            latestMessage.Content.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        const int maxLength = 170;
-        return preview.Length <= maxLength
-            ? preview
-            : $"{preview[..maxLength].TrimEnd()}...";
+        return AgentThreadPreview.Inline(latestMessage?.Content, session.Messages.Count, 170).Preview;
     }
 }

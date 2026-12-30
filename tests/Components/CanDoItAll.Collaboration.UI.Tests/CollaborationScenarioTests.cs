@@ -5,6 +5,31 @@ using CanDoItAll.Modules.Collaboration;
 namespace CanDoItAll.Tests.Components.Collaboration;
 
 public sealed class CollaborationScenarioTests {
+    [Fact]
+    public async Task Paging_keeps_explicit_detail_and_returns_to_the_first_page_when_the_unread_tail_disappears() {
+        using var view = new CollaborationScenarioWorkspace(CollaborationScenario.Empty, () => { });
+        var size = CollaborationListWindow.Size;
+        for (var index = 0; index <= size; index++) {
+            view.NewThread.Model.Subject = $"Item {index}";
+            view.NewThread.Model.MessageBody = "Unread";
+            await view.CreateAsync(view.NewThread);
+        }
+        var target = view.Target;
+        await view.SetPageAsync(1);
+        Assert.Equal(0, view.PageOffset);
+        await view.SetPageAsync(size);
+        Assert.Same(target, view.Target);
+        Assert.Equal("Item 0", Assert.Single(view.Workspace!.InboxItems).Title);
+
+        await view.SetUnreadOnlyAsync(true);
+        await view.SetPageAsync(size);
+        Assert.Equal("Item 0", view.Workspace!.SelectedThread!.Subject);
+        await view.MarkReadAsync(view.Target!);
+        Assert.Equal(0, view.PageOffset);
+        Assert.Equal(size, view.Workspace!.InboxItems.Count);
+        Assert.Equal($"Item {size}", view.Workspace.SelectedThread!.Subject);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

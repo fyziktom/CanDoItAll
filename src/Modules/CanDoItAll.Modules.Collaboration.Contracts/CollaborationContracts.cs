@@ -2,17 +2,25 @@ using System.ComponentModel.DataAnnotations;
 
 namespace CanDoItAll.Modules.Collaboration;
 
+public static class CollaborationTextLimits {
+    public const int Subject = 240;
+    public const int ContextLabel = 200;
+    public const int Route = 500;
+    public const int ParticipantKey = 200;
+    public const int DisplayName = 160;
+}
+
 public sealed class CollaborationThreadEditorModel {
     [Required]
-    [MaxLength(240)]
+    [MaxLength(CollaborationTextLimits.Subject)]
     public string Subject { get; set; } = string.Empty;
 
     public CollaborationContextKind ContextKind { get; set; } = CollaborationContextKind.Manual;
 
-    [MaxLength(200)]
+    [MaxLength(CollaborationTextLimits.ContextLabel)]
     public string ContextLabel { get; set; } = string.Empty;
 
-    [MaxLength(500)]
+    [MaxLength(CollaborationTextLimits.Route)]
     public string? ContextRoute { get; set; }
 
     public CollaborationInboxItemKind ItemKind { get; set; } = CollaborationInboxItemKind.Notification;

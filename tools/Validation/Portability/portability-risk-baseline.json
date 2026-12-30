@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-29T14:30:38.232316+00:00",
+  "generated_utc": "2026-12-30T18:39:56.960626+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16695,
+  "allowance_count": 16694,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -51652,7 +51652,13 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Commands.cs",
       "category": "process-domain",
-      "source_fingerprint": "3184d448dedb1423e993db9ddaa6c4fbf1be6be33b6f7eb7cc6db1debea26658",
+      "source_fingerprint": "20c73a446e16649e8765d639e3b653d385f9ef6930823c32b7841ed141989b90",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Commands.cs",
+      "category": "process-domain",
+      "source_fingerprint": "46ce898b44ed8dc2ff1f00ea69d366af2aca7e8151a758c5a283ac8610676db8",
       "count": 1
     },
     {
@@ -51664,19 +51670,25 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Commands.cs",
       "category": "process-domain",
-      "source_fingerprint": "affc691f199b1ba009aa482a0e7b780c323bbbbd14074a4eb6c5075bc488ad2c",
+      "source_fingerprint": "5c558fcd3bd8572190ca35db6cca40e1efdc95fde0a21de2cf8e4fe230d9b33c",
       "count": 1
     },
     {
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Commands.cs",
       "category": "process-domain",
-      "source_fingerprint": "bcd14a11bb24ccca9fa289c097284cde6caee092fe1388bf5fed95dc07390abb",
-      "count": 2
+      "source_fingerprint": "b7b331f9f9ad4c783d47c77020e337cd08c911af179d578161cf3002f549a501",
+      "count": 1
     },
     {
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Commands.cs",
       "category": "process-domain",
-      "source_fingerprint": "ce0f162d91b96bd20a68395fa6f1f7d85494b91866840a14bc6ee0bd30d88596",
+      "source_fingerprint": "bd902afbbf23e395a617ee39e2004b1d0bd7557862a5f84fafa2346540328c72",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Commands.cs",
+      "category": "process-domain",
+      "source_fingerprint": "bdc7811990e4b33ff7939c56455158a63bd14428908bb3f764196332a2413b9b",
       "count": 1
     },
     {
@@ -51740,6 +51752,12 @@
       "count": 1
     },
     {
+      "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Queries.cs",
+      "category": "process-domain",
+      "source_fingerprint": "f61e5fd4fe6ddb2791ab2a0d57d0a5e2be9ef35ee602329f493c3cd12d5a6957",
+      "count": 1
+    },
+    {
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Support.cs",
       "category": "process-domain",
       "source_fingerprint": "7beab4d1ec7a3f7a47db6ed9c97fd6d531f70f3857d6cc2ab003f3f6104d307e",
@@ -51748,13 +51766,19 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Support.cs",
       "category": "process-domain",
-      "source_fingerprint": "9fcd16563ddbc6bb01074b3c3b3274154c8e959355d3f3aa8a68d9d957e66835",
+      "source_fingerprint": "a75f6fe841b9ed45b99853587299b037f0a4ab75b4a321f32ee0a3de9cb3c90a",
       "count": 1
     },
     {
-      "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Support.cs",
+      "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationSubmissions.cs",
       "category": "process-domain",
-      "source_fingerprint": "a75f6fe841b9ed45b99853587299b037f0a4ab75b4a321f32ee0a3de9cb3c90a",
+      "source_fingerprint": "21b9ab04428639765a9e5d5b29422eb970742bd057732177d6700e75ebcaec0b",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationSubmissions.cs",
+      "category": "process-domain",
+      "source_fingerprint": "27a2b89d2477cbbc0539e03c58dae67e7a837cced3254d7d9e09ab8c56b0bcf7",
       "count": 1
     },
     {
@@ -51779,12 +51803,6 @@
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/CollaborationWorkspaceSession.cs",
       "category": "process-domain",
       "source_fingerprint": "e4f1cda6b132ed9b68305851c834d1597fa3665194443b300c46f4af61111f18",
-      "count": 1
-    },
-    {
-      "path": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/CollaborationWorkspaceSession.cs",
-      "category": "process-domain",
-      "source_fingerprint": "f00896d7310c6a81455939d370d1d9d459791be14cd751b2495898a415aea5aa",
       "count": 1
     },
     {
@@ -78136,12 +78154,6 @@
     {
       "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/CollaborationScenarioWorkspace.cs",
       "category": "process-domain",
-      "source_fingerprint": "4418f8b39affab6634154e1ec7595b7bd58ddb4ace5bf5c690c919711ce427f9",
-      "count": 1
-    },
-    {
-      "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/CollaborationScenarioWorkspace.cs",
-      "category": "process-domain",
       "source_fingerprint": "4f195a6482f0ef545bd09c8876f79eb855fe08aa83c4084c043f85e10a65e583",
       "count": 1
     },
@@ -81752,6 +81764,12 @@
       "count": 1
     },
     {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationListPolicy.cs",
+      "category": "process-domain",
+      "source_fingerprint": "7feeb58f108d44220eb369dd4727c5a06a74d9607eaebb00c810d370b6da97cd",
+      "count": 1
+    },
+    {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "category": "manager-discovery",
       "source_fingerprint": "201c55121c542f26a8f4bb3d76036f8964b99cb0b4f5cf1b13dfe5a881d72fd8",
@@ -81784,12 +81802,6 @@
     {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "category": "process-domain",
-      "source_fingerprint": "5edba49b551ae4320f572512365c97078bf02a021ba5f35956a2827ddf8345fd",
-      "count": 1
-    },
-    {
-      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
-      "category": "process-domain",
       "source_fingerprint": "6d3b89a48bcccc1d4edeae8630a5e4f00db3f2ae987327ab8c41d559b691790d",
       "count": 1
     },
@@ -81802,13 +81814,7 @@
     {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "category": "process-domain",
-      "source_fingerprint": "8c351244bbcf6e745175d261d47bada7fa716fd49c7ed3b2025bca3006dec36b",
-      "count": 1
-    },
-    {
-      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
-      "category": "process-domain",
-      "source_fingerprint": "a6a8f8df297c52e694fed755e25639981b1539c3bcb1b1d6d60115cbcea1307a",
+      "source_fingerprint": "7594291f7bc19912ae0ee4b252299de0d1c909c8234ed751d86153d30fb1fb14",
       "count": 1
     },
     {
@@ -81856,12 +81862,6 @@
     {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
       "category": "process-domain",
-      "source_fingerprint": "1c5352ac8df1b3ab7cb82765bbe28a072f6a2c7771ebf365d42071429f4bf08e",
-      "count": 1
-    },
-    {
-      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
-      "category": "process-domain",
       "source_fingerprint": "343d0a85bbf69b592e627e9074280f029dd67fce88c88ba683b56399f4478252",
       "count": 1
     },
@@ -81874,19 +81874,19 @@
     {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
       "category": "process-domain",
+      "source_fingerprint": "65f96f47a4fcf5c26a5ac04c05e0267d0df5830bea04037fba861b8804edb3cc",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
+      "category": "process-domain",
       "source_fingerprint": "b5f0938d3e98ef88dbbc2c5dfbde5e870df97ce3759d0cc7043840a1855328c9",
       "count": 1
     },
     {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
       "category": "process-domain",
-      "source_fingerprint": "c8af9499facdcdc5a029cac8f1c677fa0cf91c4c0645eba5fa82c031d83334b6",
-      "count": 1
-    },
-    {
-      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
-      "category": "process-domain",
-      "source_fingerprint": "dcb132870113291ed639367bf21a57bcecae037708b028ebdd650a9b8019066b",
+      "source_fingerprint": "e7e2b936baa745c5302ca73144c3d95746b82d24b9a27f591cbfb4a0e37ca0b0",
       "count": 1
     },
     {

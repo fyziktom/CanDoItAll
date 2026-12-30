@@ -100,10 +100,10 @@ internal sealed class CollaborationThreadRecordConfiguration : IEntityTypeConfig
     {
         builder.ToTable("Collaboration_Threads");
         builder.HasKey(thread => thread.Id);
-        builder.Property(thread => thread.Subject).HasMaxLength(240).IsRequired();
+        builder.Property(thread => thread.Subject).HasMaxLength(CollaborationTextLimits.Subject).IsRequired();
         builder.Property(thread => thread.ContextKind).HasConversion<string>().HasMaxLength(40).IsRequired();
-        builder.Property(thread => thread.ContextLabel).HasMaxLength(200).IsRequired();
-        builder.Property(thread => thread.ContextRoute).HasMaxLength(500);
+        builder.Property(thread => thread.ContextLabel).HasMaxLength(CollaborationTextLimits.ContextLabel).IsRequired();
+        builder.Property(thread => thread.ContextRoute).HasMaxLength(CollaborationTextLimits.Route);
         builder.Property(thread => thread.PrimaryItemKind).HasConversion<string>().HasMaxLength(40).IsRequired();
         builder.Property(thread => thread.State).HasConversion<string>().HasMaxLength(40).IsRequired();
         builder.HasIndex(thread => thread.ProjectId);
@@ -119,8 +119,8 @@ internal sealed class CollaborationParticipantRecordConfiguration : IEntityTypeC
         builder.ToTable("Collaboration_Participants");
         builder.HasKey(participant => participant.Id);
         builder.Property(participant => participant.ParticipantKind).HasConversion<string>().HasMaxLength(40).IsRequired();
-        builder.Property(participant => participant.ParticipantKey).HasMaxLength(200).IsRequired();
-        builder.Property(participant => participant.DisplayName).HasMaxLength(160).IsRequired();
+        builder.Property(participant => participant.ParticipantKey).HasMaxLength(CollaborationTextLimits.ParticipantKey).IsRequired();
+        builder.Property(participant => participant.DisplayName).HasMaxLength(CollaborationTextLimits.DisplayName).IsRequired();
         builder.Property(participant => participant.RoleLabel).HasMaxLength(120);
         builder.HasIndex(participant => new { participant.ThreadId, participant.ParticipantKey }).IsUnique();
     }
@@ -134,8 +134,8 @@ internal sealed class CollaborationMessageRecordConfiguration : IEntityTypeConfi
         builder.HasKey(message => message.Id);
         builder.Property(message => message.Kind).HasConversion<string>().HasMaxLength(40).IsRequired();
         builder.Property(message => message.AuthorKind).HasConversion<string>().HasMaxLength(40).IsRequired();
-        builder.Property(message => message.AuthorKey).HasMaxLength(200).IsRequired();
-        builder.Property(message => message.AuthorName).HasMaxLength(160).IsRequired();
+        builder.Property(message => message.AuthorKey).HasMaxLength(CollaborationTextLimits.ParticipantKey).IsRequired();
+        builder.Property(message => message.AuthorName).HasMaxLength(CollaborationTextLimits.DisplayName).IsRequired();
         builder.Property(message => message.Body).HasColumnType("TEXT");
         builder.HasIndex(message => new { message.ThreadId, message.CreatedAtUtc });
     }
@@ -148,9 +148,9 @@ internal sealed class CollaborationInboxItemRecordConfiguration : IEntityTypeCon
         builder.ToTable("Collaboration_InboxItems");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.ItemKind).HasConversion<string>().HasMaxLength(40).IsRequired();
-        builder.Property(item => item.Title).HasMaxLength(240).IsRequired();
+        builder.Property(item => item.Title).HasMaxLength(CollaborationTextLimits.Subject).IsRequired();
         builder.Property(item => item.PreviewText).HasMaxLength(320).IsRequired();
-        builder.Property(item => item.Route).HasMaxLength(500).IsRequired();
+        builder.Property(item => item.Route).HasMaxLength(CollaborationTextLimits.Route).IsRequired();
         builder.HasIndex(item => item.ThreadId).IsUnique();
         builder.HasIndex(item => new { item.ItemKind, item.IsUnread });
         builder.HasIndex(item => item.UpdatedAtUtc);

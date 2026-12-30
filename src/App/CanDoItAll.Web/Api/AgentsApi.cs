@@ -21,6 +21,9 @@ internal static class AgentsApi
     private const string AgentConfigurationConflictCode = "agents.configuration-conflict";
     private const string TeamConfigurationConflictCode = "agents.team-configuration-conflict";
     private const string CapabilityConfigurationConflictCode = "agents.capability-configuration-conflict";
+    private const string ChatSessionNotFoundCode = "chat.session_not_found";
+    private const string ChatSessionNotFoundDescription =
+        $"The agent is unavailable ({AgentApiAvailability.NotFoundCode}) or the requested session was not found for this agent ({ChatSessionNotFoundCode}).";
     private const string InvalidTeamEdit = "The team name, identity, or supplied metadata expectation is invalid.";
     private const string TeamEditConflict = "The team or its reviewed metadata changed, or the original expectation is missing. Read the current team before saving.";
     private const string InvalidTeamMembers = "The membership request or its team identifier is invalid.";
@@ -279,10 +282,12 @@ internal static class AgentsApi
 
         agents.MapPost("/{agentId:guid}/chat-sessions", CreateAgentChatSessionAsync).RequireAvailableAgent()
             .WithName("CreateAgentChatSession")
+            .DescribeApiResponse(StatusCodes.Status404NotFound, ChatSessionNotFoundDescription)
             .Produces<AgentChatSessionApiResponse>(StatusCodes.Status200OK);
 
         agents.MapPost("/{agentId:guid}/chat-sessions/{chatSessionId:guid}/rename", RenameAgentChatSessionAsync).RequireAvailableAgent()
             .WithName("RenameAgentChatSession")
+            .DescribeApiResponse(StatusCodes.Status404NotFound, ChatSessionNotFoundDescription)
             .WithMetadata(new ApiEndpointDocumentation("Chat session with its accepted title.", "Desired nonblank title and the exact original displayed title."))
             .WithSummary("Conditionally rename the selected chat session.")
             .WithDescription("Requires expectedTitle from the displayed session. A missing expectation is refused before mutation; a changed title returns 409. Only the title changes; transcript, approval and runtime state are preserved. The requested title is normalized to at most 96 characters. Read the selected session after an unconfirmed response before another action.")
@@ -1861,9 +1866,6 @@ internal static class AgentsApi
     /// nothing is created. Sending a message without a session (<c>POST /api/agents/{agentId}/chat</c>) also creates
     /// one, so this operation is only needed to prepare a session in advance.
     ///
-    /// An unknown agent, or a <c>chatSessionId</c> that does not exist or belongs to another agent, is not translated
-    /// into the error envelope: the request fails with a generic HTTP 500.
-    ///
     /// Authority: when API authorization is enabled, a valid bearer token satisfying this operation's capability policy; with authorization
     /// disabled (the development default) the route is open.
     /// </remarks>
@@ -1872,13 +1874,14 @@ internal static class AgentsApi
     /// Optional identifier of an existing session of this agent to return instead of creating one.
     /// </param>
     /// <response code="200">The created session, or the existing session named by <c>chatSessionId</c>.</response>
-    internal static async Task<IResult> CreateAgentChatSessionAsync(
+    internal static Task<IResult> CreateAgentChatSessionAsync(
         Guid agentId,
         Guid? chatSessionId,
         IAgentFrameworkWorkspaceService workspaceService,
         CancellationToken cancellationToken) =>
-        Results.Ok(AgentApiResponseMapper.ToChatSession(
-            await workspaceService.GetOrCreateChatSessionAsync(agentId, chatSessionId, cancellationToken)));
+        agentId == Guid.Empty
+            ? Task.FromResult(AgentApiAvailability.NotFound())
+            : ChatSessionResultAsync(() => workspaceService.GetOrCreateChatSessionAsync(agentId, chatSessionId, cancellationToken));
 
     internal static async Task<IResult> RenameAgentChatSessionAsync(
         [Description("Agent owning the selected chat session.")] Guid agentId,
@@ -1893,9 +1896,15 @@ internal static class AgentsApi
         if (agentId == Guid.Empty || chatSessionId == Guid.Empty || string.IsNullOrWhiteSpace(request.Title)) {
             return ApiEndpointResults.BadRequest("A valid agent, session and title are required.", "chat.title_invalid");
         }
+        return await ChatSessionResultAsync(() => workspaceService.RenameChatSessionAsync(
+            agentId, chatSessionId, request.Title, request.ExpectedTitle, cancellationToken));
+    }
+
+    private static async Task<IResult> ChatSessionResultAsync(Func<Task<ChatSessionRecord>> execute) {
         try {
-            return Results.Ok(AgentApiResponseMapper.ToChatSession(await workspaceService.RenameChatSessionAsync(
-                agentId, chatSessionId, request.Title, request.ExpectedTitle, cancellationToken)));
+            return Results.Ok(AgentApiResponseMapper.ToChatSession(await execute()));
+        } catch (ChatSessionNotFoundException exception) {
+            return ApiEndpointResults.NotFound(exception.Message, ChatSessionNotFoundCode);
         } catch (ChatSessionTitleConflictException exception) {
             return ApiEndpointResults.Conflict(exception.Message, "chat.title_conflict");
         }

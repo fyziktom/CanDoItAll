@@ -27,8 +27,7 @@ public sealed class CollaborationWorkspaceSession(
     public bool UnreadOnly { get; private set; }
     public int PageOffset { get; private set; }
     public bool IsMissing => selectionKind == SelectionKind.Explicit && Workspace is { SelectedThread: null };
-    public bool IsReplyRetained => Workspace?.SelectedThread is { } selected && Target?.ThreadId == selected.ThreadId
-        && !VisibleIds(Workspace).Contains(selected.ThreadId) && CollaborationReplyPolicy.MustRetain(Reply);
+    public bool IsReplyRetained => this.HasRetainedReplyOutsideList();
     public string? ReadError { get; private set; }
     public CollaborationDraft<CollaborationThreadEditorModel> NewThread { get; private set; } = new(new());
     public CollaborationDraft<CollaborationReplyEditorModel> Reply { get; private set; } = new(new());
@@ -102,10 +101,10 @@ public sealed class CollaborationWorkspaceSession(
     }
 
     public async Task SetPageAsync(int offset) {
-        if (disposed || offset == PageOffset || offset < 0 || offset % CollaborationListWindow.Size != 0 ||
-            Workspace is not { } workspace || offset > 0 && offset >= workspace.Totals.Visible(Section, UnreadOnly)) {
+        if (disposed || !this.CanSetPage(offset)) {
             return;
         }
+        ++selectionGeneration;
         await ReadAsync(offset: offset);
     }
 
@@ -115,7 +114,7 @@ public sealed class CollaborationWorkspaceSession(
             return;
         }
 
-        var visible = VisibleIds(Workspace).ToArray();
+        var visible = this.VisibleThreadIds(Workspace).ToArray();
         if (IsReplyRetained || Target is not null && visible.Contains(Target.ThreadId)) {
             changed();
             return;
@@ -139,12 +138,6 @@ public sealed class CollaborationWorkspaceSession(
         }
     }
 
-    private IEnumerable<Guid> VisibleIds(CollaborationWorkspaceModel workspace) => Section switch {
-        CollaborationSection.Threads => workspace.Threads.Select(item => item.ThreadId),
-        CollaborationSection.Escalations => workspace.Escalations.Where(item => !UnreadOnly || item.IsUnread).Select(item => item.ThreadId),
-        _ => workspace.InboxItems.Where(item => !UnreadOnly || item.IsUnread).Select(item => item.ThreadId)
-    };
-
     private void ChangeTarget(Guid? threadId, SelectionKind kind) {
         ++selectionGeneration;
         ++readGeneration;
@@ -153,12 +146,16 @@ public sealed class CollaborationWorkspaceSession(
         if (Target is { } previous && CollaborationReplyPolicy.MustRetain(Reply)) {
             retainedReplies[previous.ThreadId] = Reply;
         }
-        selectionKind = kind;
-        Target = threadId.HasValue ? new(threadId.Value) : null;
-        Reply = threadId is { } id && retainedReplies.Remove(id, out var retained) ? retained : new(new());
+        BindTarget(threadId, kind);
         Workspace = null;
         ReadError = null;
         ReadState = CollaborationReadState.Loading;
+    }
+
+    private void BindTarget(Guid? threadId, SelectionKind kind) {
+        selectionKind = kind;
+        Target = threadId.HasValue ? new(threadId.Value) : null;
+        Reply = threadId is { } id && retainedReplies.Remove(id, out var retained) ? retained : new(new());
     }
 
     private async Task ReadAsync(bool resolveSection = false, bool realign = false, int? offset = null) {
@@ -186,13 +183,17 @@ public sealed class CollaborationWorkspaceSession(
                 await ReadAsync(resolveSection, realign: true);
                 return;
             }
+            var lastOffset = this.LastPageOffset(result.Totals);
+            if (window.Offset > lastOffset) {
+                await ReadAsync(resolveSection, realign, lastOffset);
+                return;
+            }
 
             Workspace = kind == SelectionKind.Empty ? result with { SelectedThread = null } : result;
             PageOffset = window.Offset;
             var published = Route;
             if (kind == SelectionKind.Initial) {
-                Target = result.SelectedThread is { } selected ? new(selected.ThreadId) : null;
-                selectionKind = Target is null ? SelectionKind.Empty : SelectionKind.Explicit;
+                BindTarget(result.SelectedThread?.ThreadId, result.SelectedThread is null ? SelectionKind.Empty : SelectionKind.Explicit);
             }
 
             if (resolveSection && selection == selectionGeneration && Target is not null) {
@@ -245,12 +246,12 @@ public sealed class CollaborationWorkspaceSession(
     }
 
     public async Task CreateAsync(CollaborationDraft<CollaborationThreadEditorModel> origin) {
-        if (disposed || !ReferenceEquals(NewThread, origin) || !await origin.TryBeginAsync()) {
+        var selection = selectionGeneration;
+        if (!await origin.TryBeginAsync(() => !disposed && ReferenceEquals(NewThread, origin))) {
             return;
         }
 
         var request = CollaborationService.CreateManualThreadRequest(origin.Model) with { SubmissionId = origin.SubmissionId };
-        var selection = selectionGeneration;
         changed();
         Result<Guid> result;
         try {
@@ -296,7 +297,7 @@ public sealed class CollaborationWorkspaceSession(
     }
 
     public async Task ReplyAsync(CollaborationTarget target, CollaborationDraft<CollaborationReplyEditorModel> origin) {
-        if (!IsCurrentTarget(target) || !ReferenceEquals(Reply, origin) || Workspace?.SelectedThread is not { } selected || !await origin.TryBeginAsync()) {
+        if (Workspace?.SelectedThread is not { } selected || !await origin.TryBeginAsync(() => IsCurrentTarget(target) && this.CanEditReply(origin))) {
             return;
         }
 
@@ -327,6 +328,7 @@ public sealed class CollaborationWorkspaceSession(
 
         if (Target?.ThreadId != target.ThreadId || !ReferenceEquals(Reply, origin)) {
             retainedReplies.Remove(target.ThreadId);
+            changed();
             return;
         }
 
@@ -393,12 +395,7 @@ public sealed class CollaborationWorkspaceSession(
 
     public void ClearReply(CollaborationTarget target, CollaborationDraft<CollaborationReplyEditorModel> origin) {
         if (IsCurrentTarget(target) && ReferenceEquals(Reply, origin) && !origin.IsSaving) {
-            if (origin.OutcomeUnknown) {
-                Reply = new(new() { MessageKind = origin.Model.MessageKind });
-            } else {
-                origin.Model.MessageBody = string.Empty;
-                origin.Context.MarkAsUnmodified();
-            }
+            Reply = new(new() { MessageKind = origin.Model.MessageKind });
             changed();
         }
     }

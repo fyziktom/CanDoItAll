@@ -6769,7 +6769,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedAgentWindowContent.razor",
-      "sha256_lf": "2d3ba56f7d6887723050573d09091ca88b2a8adb222842a3bef24ac2d80800c5",
+      "sha256_lf": "3c80c5bed0538c99e4817df9a371e800522831428707855df835628325d3c72d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedAgentWindowContent",
@@ -31363,7 +31363,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
-      "sha256_lf": "ec28957100bcac381e1f13898d0fd26a52f2b9da6910535f7ac61dd3d17cd331",
+      "sha256_lf": "b54ece4bb6465ddc3b1cc4b41739321ccf59c9b29773daa656918099096f2c2e",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.CollaborationWorkspaceSurface",
@@ -31386,7 +31386,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
-      "sha256_lf": "a7ced1d454fe86ec830ce5d68e8d2ddaddbdc9de4dfa6dcd6ee9f311385ef269",
+      "sha256_lf": "cbd62ad025b43790bdb74b37db05e72e4d6830e785f1607dc1b271affaddd00f",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.CollaborationWorkspaceSurface",
@@ -32624,7 +32624,7 @@
     {
       "identity": "src/UI/CanDoItAll.Conversations.Shell/ConversationShellHost.razor",
       "path": "src/UI/CanDoItAll.Conversations.Shell/ConversationShellHost.razor",
-      "sha256_lf": "e9dc77aa1b0d9692fc01786afcf1a0007c947eff77db4072f0d547347641b2cc",
+      "sha256_lf": "7129c0dbd57c997d3588f57879066c8cf8c9def968d64f9c895109360e9c4d6a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Conversations.Shell.ConversationShellHost",
@@ -32661,7 +32661,7 @@
     {
       "identity": "src/UI/CanDoItAll.Conversations.Shell/ConversationShellHost.razor.cs",
       "path": "src/UI/CanDoItAll.Conversations.Shell/ConversationShellHost.razor.cs",
-      "sha256_lf": "7b04c369084cc1c111a6482581fd8809f69bc6206085c2343f8ed6eff331df5f",
+      "sha256_lf": "755f23ede8bf5ea967bd3a0b836b7bc67f5dd5e83e252b852ab53cb1cafabb9f",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Conversations.Shell.ConversationShellHost",

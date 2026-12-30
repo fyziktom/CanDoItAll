@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.AgentFramework.Core;
 
@@ -7,7 +8,7 @@ public sealed record ChatSessionTitleChange(Guid AgentId, Guid SessionId, string
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(ExpectedTitle);
         if (AgentId == Guid.Empty || SessionId == Guid.Empty || current.AgentId != AgentId || current.Id != SessionId) {
-            throw new InvalidOperationException("The title change does not identify the selected agent's session.");
+            throw new ChatSessionNotFoundException();
         }
         if (!string.Equals(current.Title, ExpectedTitle, StringComparison.Ordinal)) {
             throw new ChatSessionTitleConflictException(SessionId);
@@ -23,7 +24,7 @@ public sealed record ChatSessionTitleChange(Guid AgentId, Guid SessionId, string
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         var normalized = string.Join(' ', title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         const int maximumLength = 96;
-        return normalized.Length <= maximumLength ? normalized : normalized[..maximumLength].TrimEnd();
+        return TextBounds.Prefix(normalized, maximumLength).TrimEnd();
     }
 
     public static ChatSessionRecord? PreserveCurrentTitle(ChatSessionRecord? current, ChatSessionRecord? proposed) {
