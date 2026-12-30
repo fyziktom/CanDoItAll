@@ -3,6 +3,9 @@
 @inject IEnumerable<IConversationShellContributor> Contributors
 @inject ILogger<ConversationShellHost> Logger
 
+@{
+    var snapshots = CaptureContributors();
+}
 <ConversationOverlay>
     @if (state.IsCatalogVisible)
     {
@@ -24,13 +27,14 @@
                                          ActiveIcon="forum"
                                          ActivePanelTestId="floating-agent-chat-active-tab">
                 <PrimaryContent>
-                    @CatalogControls
+                    @{ var available = AvailableItems(snapshots); }
+                    @CatalogControls(snapshots)
                     @if (isInitializing)
                     {
                         <LoadingState Title="Initializing conversations"
                                       Description="Loading available conversation sources." />
                     }
-                    else if (AvailableItems.Count == 0)
+                    else if (available.Count == 0)
                     {
                         <EmptyState Eyebrow="Available conversations"
                                     Title="No matching participants"
@@ -38,7 +42,7 @@
                     }
                     else
                     {
-                        <ConversationParticipantCompactList Items="@AvailableItems"
+                        <ConversationParticipantCompactList Items="@available"
                                                             AriaLabel="Available conversation participants"
                                                             TestId="floating-agent-chat-agent-list"
                                                             DoubleClicked="HandleParticipantDoubleClickedAsync"
@@ -46,8 +50,9 @@
                     }
                 </PrimaryContent>
                 <ActiveContent>
-                    @CatalogControls
-                    @if (ActiveItems.Count == 0)
+                    @{ var active = ActiveItems(snapshots); }
+                    @CatalogControls(snapshots)
+                    @if (active.Count == 0)
                     {
                         <EmptyState Eyebrow="Active conversations"
                                     Title="No active conversation windows"
@@ -55,7 +60,7 @@
                     }
                     else
                     {
-                        <ConversationActiveList Items="@ActiveItems"
+                        <ConversationActiveList Items="@active"
                                                 AriaLabel="Active conversations"
                                                 TestId="floating-agent-chat-active-list"
                                                 ActionRequested="HandleActiveActionAsync" />
@@ -65,7 +70,7 @@
         </ConversationFloatingWindow>
     }
 
-    @foreach (var window in RenderedWindows)
+    @foreach (var window in RenderedWindows(snapshots))
     {
         <ConversationFloatingWindow @key="window.Key"
                                     WindowId="@window.Key.WindowId"
@@ -91,11 +96,15 @@
 </ConversationOverlay>
 
 @code {
-    private RenderFragment CatalogControls => @<Stack GapScale="LayoutGap.Small">
-        @{ var refreshable = ContributorSnapshots.Where(source => MatchesKind(source.Kind) && source.Snapshot.Refresh is not null).ToArray(); }
+    private RenderFragment CatalogControls(SourceSnapshot[] snapshots) => @<Stack GapScale="LayoutGap.Small">
+        @{
+            var visible = snapshots.Where(source => MatchesKind(source.Kind)).Select(source => source.Snapshot).ToArray();
+            var refreshable = visible.Where(source => source.Refresh is not null).ToArray();
+            var badges = state.KindFilter == ConversationCatalogKindFilter.All ? [] : visible.SelectMany(source => source.StatusBadges).ToArray();
+        }
         @if (refreshable.Length > 0) {
-            <Button Text="@(refreshable.Any(source => source.Snapshot.UpdatesAvailable) ? "Updates available — refresh conversations" : "Refresh conversations")"
-                    Icon="refresh" Disabled="@isRefreshing" Click="@(() => RefreshAsync(refreshable.Select(source => source.Snapshot.Refresh!)))"
+            <Button Text="@(refreshable.Any(source => source.UpdatesAvailable) ? "Updates available — refresh conversations" : "Refresh conversations")"
+                    Icon="refresh" Disabled="@isRefreshing" Click="@(() => RefreshAsync(refreshable.Select(source => source.Refresh!)))"
                     data-testid="conversation-shell-refresh" />
         }
         @if (!string.IsNullOrEmpty(refreshFailure)) {
@@ -119,10 +128,10 @@
                  Immediate="true"
                  aria-label="Search floating conversations"
                  data-testid="floating-agent-chat-search" />
-        @if (VisibleStatusBadges.Count > 0)
+        @if (badges.Length > 0)
         {
             <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap" data-testid="conversation-shell-source-status">
-                @foreach (var badge in VisibleStatusBadges)
+                @foreach (var badge in badges)
                 {
                     <StatusBadge Tone="@PresentationToneResolver.Resolve(badge.Tone)"
                                  Text="@badge.Text"
@@ -130,7 +139,7 @@
                 }
             </Cluster>
         }
-        @foreach (var failureMessage in VisibleFailureMessages)
+        @foreach (var failureMessage in visible.Select(source => source.FailureMessage).Where(message => !string.IsNullOrWhiteSpace(message)))
         {
             <Alert AlertStyle="AlertStyle.Danger"
                    Variant="Variant.Outlined"

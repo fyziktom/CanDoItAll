@@ -14,8 +14,6 @@ public partial class CollaborationWorkspaceSurface {
     public Func<string, bool>? KeepsEditor { get; set; }
 
     private static readonly CollaborationWorkspaceModel EmptyWorkspace = new([], [], [], null, new(0, 0));
-    private IReadOnlyList<CollaborationInboxItemSummary> VisibleInboxItems => (View.Workspace ?? EmptyWorkspace).InboxItems.Where(item => !View.UnreadOnly || item.IsUnread).ToArray();
-    private IReadOnlyList<CollaborationInboxItemSummary> VisibleEscalations => (View.Workspace ?? EmptyWorkspace).Escalations.Where(item => !View.UnreadOnly || item.IsUnread).ToArray();
     private int SelectedIndex => View.Section switch {
         CollaborationSection.Inbox => 0,
         CollaborationSection.Threads => 1,
@@ -31,7 +29,7 @@ public partial class CollaborationWorkspaceSurface {
     });
 
     private void HandleReplyInput(CollaborationDraft<CollaborationReplyEditorModel> origin, ChangeEventArgs args) {
-        if (ReferenceEquals(View.Reply, origin) && !origin.IsLocked) {
+        if (View.CanEditReply(origin)) {
             origin.Model.MessageBody = args.Value?.ToString() ?? string.Empty;
             origin.Context.NotifyFieldChanged(new(origin.Model, nameof(CollaborationReplyEditorModel.MessageBody)));
         }
@@ -51,26 +49,20 @@ public partial class CollaborationWorkspaceSurface {
         }
     }
 
-    private int ResolveCurrentListCount() {
-        return SelectedIndex switch {
-            2 => VisibleEscalations.Count,
-            1 => (View.Workspace ?? EmptyWorkspace).Threads.Count,
-            _ => VisibleInboxItems.Count
-        };
-    }
+    private static string FormatItemCount(int count) => count == 1 ? "1 item" : $"{count} items";
 
     private string ResolveListTitle() {
-        return SelectedIndex switch {
-            2 => "Escalations",
-            1 => "Threads",
+        return View.Section switch {
+            CollaborationSection.Escalations => "Escalations",
+            CollaborationSection.Threads => "Threads",
             _ => "Inbox"
         };
     }
 
     private string ResolveListDescription() {
-        return SelectedIndex switch {
-            2 => "Items that require explicit human attention or approval.",
-            1 => "All canonical conversation threads, regardless of unread state.",
+        return View.Section switch {
+            CollaborationSection.Escalations => "Items that require explicit human attention or approval.",
+            CollaborationSection.Threads => "All canonical conversation threads, regardless of unread state.",
             _ => "Unread and recently updated collaboration items."
         };
     }

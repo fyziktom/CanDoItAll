@@ -9,6 +9,26 @@ namespace CanDoItAll.Tests.Unit.AgentFramework;
 public sealed class FileSandboxWorkspaceChatProjectionStoreTests
 {
     [Fact]
+    public void Session_and_run_previews_keep_complete_emoji_at_each_truncation_boundary() {
+        var now = DateTimeOffset.UtcNow;
+        var messagePrefix = new string('m', 176);
+        var titlePrefix = new string('t', 116);
+        var resultPrefix = new string('r', 275) + "📎";
+        var session = new ChatSessionRecord(Guid.NewGuid(), Guid.NewGuid(), "Thread", now, now,
+            Messages: [new(Guid.NewGuid(), ChatMessageRole.User, messagePrefix + "📎 details", now, 1)]);
+        var run = CreateRun(Guid.NewGuid(), session.AgentId, session.Id, ExecutionState.Completed, RunOutcome.Succeeded,
+            now, resultSummary: resultPrefix + " details", title: titlePrefix + "📎 details");
+
+        var summary = WorkspaceChatProjectionBuilder.CreateChatSessionSummary(session);
+        var report = WorkspaceChatProjectionBuilder.CreateChatRunSummary(run, []);
+
+        Assert.Equal(messagePrefix + "...", summary.LastMessagePreview);
+        Assert.Equal(titlePrefix + "...", report.Title);
+        Assert.Equal(resultPrefix + "...", report.Summary);
+        Assert.Equal(messagePrefix + "📎 details", Assert.Single(session.Messages).Content);
+    }
+
+    [Fact]
     public async Task Workspace_projection_reads_sessions_and_runs_for_one_agent_from_one_index_snapshot()
     {
         var rootPath = TestFileSystem.CreateTemporaryRoot("agent-chat-index-projection");

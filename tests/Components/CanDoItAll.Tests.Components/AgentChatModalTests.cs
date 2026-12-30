@@ -236,6 +236,23 @@ public sealed class AgentChatModalTests
     }
 
     [Fact]
+    public void Agent_thread_history_dialog_shows_complete_characters_at_the_preview_limit() {
+        using var context = CreateContext();
+        var agent = CreateAgent("History Agent", "Thread archivist");
+        var now = DateTimeOffset.UtcNow;
+        var prefix = new string('x', 169);
+        var session = CreateSession(agent.Id, "History", now) with {
+            Messages = [new(Guid.NewGuid(), ChatMessageRole.User, prefix + "📎 details", now, 1)]
+        };
+
+        var cut = context.Render<AgentThreadHistoryDialog>(parameters => parameters
+            .Add(component => component.Agent, agent)
+            .Add(component => component.Sessions, new[] { session }));
+
+        Assert.Contains(prefix + "...", cut.Find("[data-testid='agent-thread-history-row']").TextContent);
+    }
+
+    [Fact]
     public void Agent_thread_history_dialog_caps_recent_threads_and_sorts_newest_first()
     {
         using var context = CreateContext();

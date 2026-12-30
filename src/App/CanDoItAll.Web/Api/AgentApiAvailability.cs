@@ -4,6 +4,8 @@ using CanDoItAll.AgentFramework.Models;
 namespace CanDoItAll.Web.Api;
 
 internal static class AgentApiAvailability {
+    internal const string NotFoundCode = "agents.not-found";
+
     public static RouteHandlerBuilder DescribeAgentAvailability(this RouteHandlerBuilder route) =>
         route.ProducesApiErrors(StatusCodes.Status404NotFound)
             .DescribeApiResponse(StatusCodes.Status404NotFound, "The agent is unavailable through this API.");
@@ -31,7 +33,7 @@ internal static class AgentApiAvailability {
             });
     }
 
-    public static IResult NotFound() => ApiEndpointResults.NotFound("Agent was not found.", "agents.not-found");
+    public static IResult NotFound() => ApiEndpointResults.NotFound("Agent was not found.", NotFoundCode);
 
     public static async Task<HashSet<Guid>> HiddenIdsAsync(IAgentFrameworkWorkspaceService workspace, CancellationToken token) =>
         (await workspace.ListAgentsAsync(true, token)).Where(agent => !agent.ApiAvailable).Select(agent => agent.Id).ToHashSet();

@@ -3813,7 +3813,7 @@ internal sealed partial class AgentFrameworkWorkspaceExecutionService
 
         return cleaned.Length <= 160
             ? cleaned
-            : $"{cleaned[..157]}...";
+            : $"{TextBounds.Prefix(cleaned, 157)}...";
     }
 
     private static bool IsMachineReadableExecutionSummary(string value)

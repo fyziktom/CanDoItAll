@@ -26,31 +26,59 @@ filtered selection. Request generations fence success, errors and cleanup, inclu
 A → B → A and disposal. Each read cancels its predecessor and disposes its own source
 after unwinding. A failed refresh preserves only the same selection's accepted snapshot.
 
-The host owns draft instances and their `EditContext`. Same-target refreshes and section
-changes preserve both. Switching targets explicitly discards the old reply draft.
-Automatic selection retains a reply with text, modified fields or an admitted/unknown
-submission on its original target, even when that target leaves the active list. A visible
-status explains the retained detail. Reply input updates its draft on each input event,
-including before blur. Explicit thread selection still discards the reply; Clear preserves
-the chosen message kind, clears modified state, and permits the next Refresh to realign.
-A clean empty filter retains a genuinely empty selection. No text is rebound to another
-thread and no owner unread semantics change.
-Quick-create is independent. Each admitted form disables its fields and reset actions;
-the owner-side gate also rejects duplicate or retired callbacks. Submissions capture
-immutable values before dispatch. Local replies retain `MarkAsUnread: false`.
+The page session owns each draft and its `EditContext`. The production host retains a
+modified, nonempty, submitting or unconfirmed reply under its original thread ID. Both
+explicit navigation and automatic selection restore that same draft when returning to
+the thread. A filter can leave its detail visible outside the list with an explanation.
+This retention lasts for the page session. Clear starts a fresh submission with the same
+message kind and removes old validation and status. A closed thread still exposes the
+transcript, linked context and any draft for copying or clearing.
+
+Quick-create has its own lifetime. Both forms check the current editor before and after
+asynchronous validation. An accepted page, tab or filter change supersedes navigation
+from a pending create. A shrinking result set reloads the last valid page. Local replies
+use `MarkAsUnread: false` and carry the observed message count, so a newer incoming
+message stays unread. Mark-read rejects a stale observation and reloads the thread.
 
 Successful writes retain their identity even if reconciliation fails. Retry performs only
 a read. Unexpected exceptions from a dispatched command leave its submission locked with
 an unknown-outcome warning; the operator must inspect persisted state before explicitly
 starting a new draft. Observer exceptions after a save are logged and isolated individually.
 
-The sandbox separates its stored results from the accepted view. Admitted writes survive
-target retirement; only current lifetimes may reset editors or publish completion.
-Effective tab/filter changes retire create-navigation effects. Delayed operations complete
+The sandbox separates its stored results from the accepted view. Its delayed-target
+scenario exercises independent replacement drafts. Admitted writes survive target
+retirement. Only current lifetimes may reset editors or publish completion. Delayed operations complete
 one at a time, and delayed reconciliation exposes the same successor-edit interval as
 production. Scenario disposal abandons that isolated store, releases all owned waits and
 suppresses further writes/callbacks. These are local scenario semantics, not a production
 cancellation or durable idempotency protocol.
+
+## Data ownership and query boundaries
+
+The personal host resolves the scoped service directly. The shared host resolves the
+account adapter, checks organization-thread access and binds the author to the signed-in
+account. The inbox and its read flags are organization-wide. A participant record
+identifies a contributor and confers no private membership. Agent chat sessions and
+Simple Chat have separate owners, access checks and HTTP contracts.
+
+One PostgreSQL repeatable-read transaction covers the three lists, counters, selected
+header, participants and transcript. Each list uses a stable order and a 50-row window.
+The selected detail can be outside that window. The full transcript is projected directly
+into message summaries. Its count is the read observation, so future transcript paging
+will need an independent observation of the full thread.
+
+An explicit submission ID identifies one operation. Creation reserves it for the thread
+and opening message. Reply admission coordinates the thread and submission keys. A
+repeat compares the normalized immutable context and message, including author identity,
+kind and original escalation state. Later read flags, participant display-name changes
+and escalations leave the original receipt valid. Reusing an ID for another operation
+or changing its stored intent is rejected. The schema stores no original read intent,
+so replay never reapplies a read transition.
+
+## Historical evidence
+
+The dated records below describe earlier revisions. Use the lifetime rules above and
+the [current test commands](../testing.md#collaboration-ui-slice) for new work.
 
 ## Validation contract
 

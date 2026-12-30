@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Components;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Conversations.Components.Presentation;
 
@@ -12,8 +13,7 @@ internal static class AgentThreadPresentationMapper
         var metadata = session.MessageCount == 0
             ? "Empty thread"
             : $"{session.MessageCount} message(s)";
-        var tooltipText = NormalizeInlineText(session.LastMessagePreview);
-        var preview = Truncate(tooltipText, 88);
+        var (preview, tooltipText) = AgentThreadPreview.Inline(session.LastMessagePreview, session.MessageCount, 88);
         var badges = new List<PresentationBadge>();
         if (session.PendingApprovalCount > 0)
         {
@@ -46,14 +46,4 @@ internal static class AgentThreadPresentationMapper
 
     private static ConversationPresentationKey ThreadKey(Guid sessionId)
         => new(sessionId.ToString("N"));
-
-    private static string NormalizeInlineText(string value)
-        => string.Join(
-            ' ',
-            value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-    private static string Truncate(string value, int maxLength)
-        => value.Length <= maxLength
-            ? value
-            : $"{value[..maxLength].TrimEnd()}...";
 }

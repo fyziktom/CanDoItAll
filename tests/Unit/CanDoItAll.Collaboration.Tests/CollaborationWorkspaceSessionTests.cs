@@ -31,6 +31,164 @@ public sealed class CollaborationWorkspaceSessionTests {
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Default_selection_restores_the_original_reply_and_its_admission(bool submitting) {
+        var pending = Completion<Result>();
+        var owner = new Owner { Append = _ => pending.Task };
+        using var session = Session(owner);
+        await session.ApplyRouteAsync(Deep(A));
+        var draft = session.Reply;
+        draft.Model.MessageBody = "Reply for A";
+        var save = submitting ? session.ReplyAsync(session.Target!, draft) : Task.CompletedTask;
+        await session.SelectAsync(B);
+        await session.ApplyRouteAsync(Inbox);
+
+        Assert.Equal(A, session.Target!.ThreadId);
+        Assert.Same(draft, session.Reply);
+        Assert.Equal("Reply for A", session.Reply.Model.MessageBody);
+        if (submitting) {
+            Assert.True(session.Reply.IsSaving);
+            await session.ReplyAsync(session.Target, session.Reply);
+            pending.SetResult(Result.Success());
+            await save;
+            Assert.Single(owner.Replies);
+        } else {
+            session.ClearReply(session.Target, draft);
+            Assert.Empty(owner.Replies);
+        }
+        Assert.Equal(CollaborationDraftStatus.Clean, session.DraftStatus);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Removing_the_last_unread_item_on_page_two_recovers_page_one_and_respects_the_draft(bool dirty) {
+        var owner = new Owner();
+        var size = CollaborationListWindow.Size;
+        owner.Read = (id, _) => {
+            var marked = owner.Marked.Contains(B);
+            var firstPage = owner.Windows[^1].Offset == 0;
+            var snapshot = Snapshot(id, unread: !marked || id != B);
+            var count = marked ? size : size + 1;
+            return Task.FromResult(snapshot with {
+                InboxItems = firstPage ? [snapshot.InboxItems[0] with { IsUnread = true }] : marked ? [] : [snapshot.InboxItems[1]],
+                Totals = snapshot.Totals with { Inbox = size + 1, UnreadInbox = count }
+            });
+        };
+        using var session = Session(owner);
+        await session.ApplyRouteAsync(new(CollaborationSection.Inbox, UnreadOnly: true));
+        await session.SetPageAsync(size);
+        await session.SelectAsync(B);
+        var draft = session.Reply;
+        if (dirty) {
+            draft.Model.MessageBody = "Still editing B";
+        }
+        await session.MarkReadAsync(session.Target!);
+
+        Assert.Equal([B], owner.Marked);
+        Assert.Equal(0, session.PageOffset);
+        Assert.Equal(0, owner.Windows[^1].Offset);
+        Assert.Equal(A, Assert.Single(session.Workspace!.InboxItems).ThreadId);
+        Assert.Equal(dirty ? B : A, session.Workspace.SelectedThread!.ThreadId);
+        Assert.Equal(dirty, session.IsReplyRetained);
+        if (dirty) {
+            Assert.Same(draft, session.Reply);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_an_admitted_page_change_retires_create_navigation(bool validPage) {
+        var pending = Completion<Result<Guid>>();
+        var owner = new Owner { Create = _ => pending.Task };
+        var size = CollaborationListWindow.Size;
+        owner.Read = (id, _) => {
+            var snapshot = Snapshot(id);
+            return Task.FromResult(snapshot with {
+                InboxItems = owner.Windows[^1].Offset == 0 ? snapshot.InboxItems : [snapshot.InboxItems[1]],
+                Totals = snapshot.Totals with { Inbox = size + 1 }
+            });
+        };
+        using var session = Session(owner);
+        await session.ApplyRouteAsync(Inbox);
+        Fill(session.NewThread.Model);
+        var save = session.CreateAsync(session.NewThread);
+        await session.SetPageAsync(validPage ? size : size * 2);
+        pending.SetResult(Result<Guid>.Success(B));
+        await save;
+
+        Assert.Equal(B, session.NewThread.SavedThreadId);
+        Assert.Equal(validPage ? A : B, session.Target!.ThreadId);
+        Assert.Equal(validPage ? size : 0, session.PageOffset);
+    }
+
+    [Fact]
+    public async Task Reset_during_validation_retires_the_create_before_dispatch() {
+        var owner = new Owner();
+        using var session = Session(owner);
+        var draft = session.NewThread;
+        Fill(draft.Model);
+        var validation = Completion<bool>();
+        draft.Context.OnValidationRequested += (_, args) => args.AddAsyncValidator(_ => validation.Task);
+        var save = session.CreateAsync(draft);
+        session.PrepareThread(draft, CollaborationInboxItemKind.Escalation);
+        validation.SetResult(true);
+        await save;
+
+        Assert.Equal(0, owner.Creates);
+        Assert.False(draft.IsLocked);
+        Assert.Equal(CollaborationInboxItemKind.Escalation, session.NewThread.Model.ItemKind);
+    }
+
+    [Fact]
+    public async Task Closing_a_thread_during_validation_blocks_pending_and_repeated_replies_without_losing_the_draft() {
+        var owner = new Owner();
+        using var session = Session(owner);
+        await session.ApplyRouteAsync(Deep(A));
+        var draft = session.Reply;
+        draft.Model.MessageBody = "Unsent reply";
+        var validation = Completion<bool>();
+        draft.Context.OnValidationRequested += (_, args) => args.AddAsyncValidator(_ => validation.Task);
+        var save = session.ReplyAsync(session.Target!, draft);
+        var snapshot = Snapshot(A);
+        owner.Read = (_, _) => Task.FromResult(snapshot with {
+            SelectedThread = snapshot.SelectedThread! with { State = CollaborationThreadState.Closed }
+        });
+        await session.RefreshAsync();
+        validation.SetResult(true);
+        await save;
+        await session.ReplyAsync(session.Target!, draft);
+
+        Assert.Empty(owner.Replies);
+        Assert.Same(draft, session.Reply);
+        Assert.False(draft.IsLocked);
+        Assert.Equal("Unsent reply", draft.Model.MessageBody);
+    }
+
+    [Fact]
+    public async Task Switching_targets_during_validation_keeps_the_reply_without_dispatching_it() {
+        var owner = new Owner();
+        using var session = Session(owner);
+        await session.ApplyRouteAsync(Deep(A));
+        var draft = session.Reply;
+        draft.Model.MessageBody = "Still a draft";
+        var validation = Completion<bool>();
+        draft.Context.OnValidationRequested += (_, args) => args.AddAsyncValidator(_ => validation.Task);
+        var save = session.ReplyAsync(session.Target!, draft);
+        await session.SelectAsync(B);
+        validation.SetResult(true);
+        await save;
+
+        Assert.Empty(owner.Replies);
+        await session.SelectAsync(A);
+        Assert.Same(draft, session.Reply);
+        Assert.False(draft.IsLocked);
+        Assert.Equal("Still a draft", draft.Model.MessageBody);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Reply_reconciliation_retains_unsent_successor_on_its_original_target(bool remainingUnread) {
         var owner = new Owner();
         var routes = new List<(CollaborationUrlState Route, UrlHistoryMode Mode)>();
@@ -420,9 +578,16 @@ public sealed class CollaborationWorkspaceSessionTests {
         create.Model.Subject = "Independent";
         session.Reply.Model.MessageKind = CollaborationMessageKind.Escalation;
         session.Reply.Model.MessageBody = "Clear me";
+        session.Reply.Message = "Previous refusal";
+        var previous = session.Reply;
+        var errors = new ValidationMessageStore(previous.Context);
+        errors.Add(previous.Context.Field(nameof(previous.Model.MessageBody)), "Previous validation");
         session.ClearReply(session.Target!, session.Reply);
         Assert.Equal(CollaborationMessageKind.Escalation, session.Reply.Model.MessageKind);
         Assert.Empty(session.Reply.Model.MessageBody);
+        Assert.Empty(session.Reply.Context.GetValidationMessages());
+        Assert.Null(session.Reply.Message);
+        Assert.NotEqual(previous.SubmissionId, session.Reply.SubmissionId);
         await session.SelectAsync(B);
         Assert.Equal(CollaborationMessageKind.Standard, session.Reply.Model.MessageKind);
         Assert.Same(create, session.NewThread);
@@ -582,7 +747,8 @@ public sealed class CollaborationWorkspaceSessionTests {
     }
 
     private sealed class Owner : ICollaborationWorkspaceOwner {
-        public int Reads { get; private set; }
+        public List<CollaborationListWindow> Windows { get; } = [];
+        public int Reads => Windows.Count;
         public int Creates { get; private set; }
         public List<CollaborationMessageWriteRequest> Replies { get; } = [];
         public List<Guid> Marked { get; } = [];
@@ -593,7 +759,7 @@ public sealed class CollaborationWorkspaceSessionTests {
 
         public Task<CollaborationWorkspaceModel> GetWorkspaceAsync(Guid? selectedThreadId = null, CancellationToken cancellationToken = default,
             CollaborationListWindow window = default) {
-            Reads++;
+            Windows.Add(window);
             return Read(selectedThreadId, cancellationToken);
         }
 

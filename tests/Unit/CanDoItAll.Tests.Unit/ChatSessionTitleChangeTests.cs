@@ -39,7 +39,7 @@ public sealed class ChatSessionTitleChangeTests {
         var current = CreateSession();
         var change = Change(current, "New");
         change = differentAgent ? change with { AgentId = Guid.NewGuid() } : change with { SessionId = Guid.NewGuid() };
-        Assert.Throws<InvalidOperationException>(() => change.Apply(current));
+        Assert.Throws<ChatSessionNotFoundException>(() => change.Apply(current));
     }
 
     [Theory]

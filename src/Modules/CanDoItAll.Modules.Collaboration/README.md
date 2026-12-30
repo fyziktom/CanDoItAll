@@ -26,10 +26,13 @@ This module owns product semantics for its bounded area. Keep business behavior 
 
 `CollaborationWorkspaceSession` is owned by one routed page. It owns desired selection,
 accepted aggregate reads, draft/EditContext lifetimes, command admission and reconciliation.
-Its owner port resolves the same scoped `CollaborationService` that the shell observes.
+Its owner port resolves the scoped `CollaborationService` directly in personal mode and
+through `AccountCollaborationWorkspace` in shared mode.
 The renderer never calls persistence or performs navigation. Same-target refresh preserves
-drafts; switching targets discards the reply; quick-create stays independent. A saving form
-is disabled. A saved write followed by a failed read remains saved with a read-only retry.
+drafts. The page restores unsent replies by thread identity and keeps quick-create
+independent. Clear starts a fresh reply of the same kind. Closed threads allow reading
+and copying a retained draft. A saved write followed by a failed read remains saved
+with a read-only retry.
 
 Changed observers are isolated and logged individually after the owner operation, so one
 observer cannot conceal a successful save or prevent other observers from being notified.
@@ -40,7 +43,11 @@ restricted to local application routes; message content remains escaped text.
 which maps only threads, participants, messages, and inbox items. Its per-operation
 factory uses the host's immutable canonical database profile. GUID token stamping,
 activity mirroring, notifications, and existing table/identifier shapes are retained.
-The current mappings do not enforce optimistic concurrency on those tokens.
+The mappings do not enforce optimistic concurrency on those tokens. Writes coordinate
+by thread and submission ID. `CollaborationWriteValidation` checks request values
+before acquiring the database context. `CollaborationSubmissions` distinguishes a
+replay from a conflicting reuse of an identity. List and detail reads share a single
+PostgreSQL snapshot.
 
 The complete application migration model reuses the same four mapping configurations;
 the runtime context does not create or migrate the database. The transfer-residue

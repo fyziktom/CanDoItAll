@@ -6,6 +6,9 @@
     var replyEditor = reply.Model;
     var target = View.Target;
     var workspace = View.Workspace ?? EmptyWorkspace;
+    var items = View.VisibleItems(workspace);
+    var count = View.Section == CollaborationSection.Threads ? workspace.Threads.Count : items.Count;
+    var resultText = View.Workspace is null ? "Unavailable" : FormatItemCount(count);
 }
 
 @if (Interactive && KeepsEditor is not null) {
@@ -27,11 +30,11 @@
                              Value="@(View.Workspace is null ? "—" : workspace.ShellState.UnreadCount.ToString())"
                              TooltipText="Unread collaboration items waiting for review."
                              Tone="info" />
-                <CompactStat Label="escalations"
+                <CompactStat Label="@(workspace.Totals.Escalations == 1 ? "escalation" : "escalations")"
                              Value="@(View.Workspace is null ? "—" : workspace.Totals.Escalations.ToString())"
                              TooltipText="Threads flagged for explicit human attention."
                              Tone="warning" />
-                <CompactStat Label="threads"
+                <CompactStat Label="@(workspace.Totals.Threads == 1 ? "thread" : "threads")"
                              Value="@(View.Workspace is null ? "—" : workspace.Totals.Threads.ToString())"
                              TooltipText="Durable collaboration threads stored in the app database." />
                 <CompactStat Label="transport"
@@ -98,10 +101,10 @@
                 <ListHeader>
                     <ListPanelHeader Title="@ResolveListTitle()"
                                      Description="@ResolveListDescription()"
-                                     Count="@(View.Workspace is null ? "Unavailable" : $"{ResolveCurrentListCount()} item(s)")">
+                                     Count="@resultText">
                         <Filters>
-                            <FilterBar ResultText="@(View.Workspace is null ? "Unavailable" : $"{ResolveCurrentListCount()} item(s)")">
-                                @if (SelectedIndex != 1) {
+                            <FilterBar ResultText="@resultText">
+                                @if (View.Section != CollaborationSection.Threads) {
                                     <Button Text="Unread only"
                                             Tone="@(View.UnreadOnly ? ButtonTone.Info : ButtonTone.Default)"
                                             Size="ButtonSize.Small"
@@ -205,15 +208,15 @@
                     @if (View.Workspace is null) {
                         <EmptyState Title="Workspace unavailable" Description="Wait for the current read or use Refresh to retry. No empty result has been accepted." />
                     }
-                    else if (SelectedIndex == 0) {
-                        @if (VisibleInboxItems.Count == 0) {
+                    else if (View.Section == CollaborationSection.Inbox) {
+                        @if (items.Count == 0) {
                             <div class="mt-5">
                                 <EmptyState Eyebrow="Inbox is empty" Title="No collaboration items yet" Description="Create a notification or escalation to start the canonical collaboration trail." />
                             </div>
                         }
                         else {
                             <Stack GapScale="LayoutGap.Medium" Class="mt-5">
-                                @foreach (var item in VisibleInboxItems) {
+                                @foreach (var item in items) {
                                     <div @key="item.ThreadId" data-testid="collaboration-inbox-item">
                                         <SelectionListItem Title="@item.Title" Eyebrow="@ResolveItemEyebrow(item)" Summary="@item.PreviewText" Meta="@(item.UpdatedAtUtc.LocalDateTime.ToString("g"))" IsSelected="@(workspace.SelectedThread?.ThreadId == item.ThreadId)" OnSelect="@(() => View.SelectAsync(item.ThreadId))">
                                             <Status>
@@ -230,7 +233,7 @@
                             </Stack>
                         }
                     }
-                    else if (SelectedIndex == 1) {
+                    else if (View.Section == CollaborationSection.Threads) {
                         @if (workspace.Threads.Count == 0) {
                             <EmptyState Eyebrow="No threads" Title="Create the first collaboration thread" Description="Threads collect participants, messages, context links, and unread state in one durable model." />
                         }
@@ -252,12 +255,12 @@
                         }
                     }
                     else {
-                        @if (VisibleEscalations.Count == 0) {
+                        @if (items.Count == 0) {
                             <EmptyState Eyebrow="No escalations" Title="Escalations will appear here" Description="Use the inbox quick-create form or project automation ingress to raise explicit human work." />
                         }
                         else {
                             <Stack GapScale="LayoutGap.Medium">
-                                @foreach (var item in VisibleEscalations) {
+                                @foreach (var item in items) {
                                     <div @key="item.ThreadId" data-testid="collaboration-escalation-item">
                                         <SelectionListItem Title="@item.Title" Eyebrow="Escalation" Summary="@item.PreviewText" Meta="@(item.UpdatedAtUtc.LocalDateTime.ToString("g"))" IsSelected="@(workspace.SelectedThread?.ThreadId == item.ThreadId)" OnSelect="@(() => View.SelectAsync(item.ThreadId))">
                                             <Status>
@@ -280,7 +283,7 @@
                             <Button Text="Previous" Size="ButtonSize.Small" Tone="ButtonTone.Default" data-testid="collaboration-page-previous"
                                     Disabled="@(View.PageOffset == 0 || View.ReadState == CollaborationReadState.Refreshing)"
                                     Click="@(() => View.SetPageAsync(View.PageOffset - CollaborationListWindow.Size))" />
-                            <SmallText Text="@($"Page {View.PageOffset / CollaborationListWindow.Size + 1} · {total} item(s)")" />
+                            <SmallText Text="@($"Page {View.PageOffset / CollaborationListWindow.Size + 1} · {FormatItemCount(total)}")" />
                             <Button Text="Next" Size="ButtonSize.Small" Tone="ButtonTone.Default" data-testid="collaboration-page-next"
                                     Disabled="@(total - View.PageOffset <= CollaborationListWindow.Size || View.ReadState == CollaborationReadState.Refreshing)"
                                     Click="@(() => View.SetPageAsync(View.PageOffset + CollaborationListWindow.Size))" />
@@ -316,6 +319,7 @@
                         <EmptyState Eyebrow="No selection" Title="@(View.IsMissing ? "The requested thread does not exist" : "Choose a thread to continue")" Description="The detail surface shows context, transcript, and reply actions for the selected collaboration thread." />
                     }
                     else {
+                        var closed = workspace.SelectedThread.State != CollaborationThreadState.Open;
                         <Stack GapScale="LayoutGap.Large">
                             <Grid Gap="LayoutGap.Medium" ColumnsMd="3">
                                 <div class="rounded-[1.2rem] border border-chrome-200 bg-chrome-50/80 px-4 py-4">
@@ -357,13 +361,13 @@
                                     </Stack>
                                 }
                             </SectionCard>
-                            <SectionCard Title="Reply" Description="Record another collaboration message on the selected thread.">
+                            <SectionCard Title="Reply" Description="@(closed ? "This thread is closed. You can copy or clear an existing draft." : "Record another collaboration message on the selected thread.")">
                                 <EditForm EditContext="reply.Context" @key="reply" OnSubmit="@(() => View.ReplyAsync(target!, reply))" data-testid="collaboration-reply-form">
                                     <fieldset disabled="@reply.IsLocked">
                                     <DataAnnotationsValidator />
                                     <Grid Gap="LayoutGap.Medium" ColumnsMd="2">
                                         <FormField Text="Message kind">
-                                            <SelectInput @bind-Value="replyEditor.MessageKind" data-testid="collaboration-reply-kind">
+                                            <SelectInput @bind-Value="replyEditor.MessageKind" disabled="@closed" data-testid="collaboration-reply-kind">
                                                 @foreach (var kind in Enum.GetValues<CollaborationMessageKind>()) {
                                                     <option value="@kind">@kind</option>
                                                 }
@@ -377,12 +381,12 @@
                                     </Grid>
                                     <div class="mt-4">
                                         <FormField Text="Reply">
-                                            <TextAreaInput @bind-Value="replyEditor.MessageBody" @oninput="@(args => HandleReplyInput(reply, args))" class="form-input ui-input ui-input--outlined ui-input--textarea min-h-[6rem]" data-testid="collaboration-reply-message" />
+                                            <TextAreaInput @bind-Value="replyEditor.MessageBody" ReadOnly="@closed" @oninput="@(args => HandleReplyInput(reply, args))" class="form-input ui-input ui-input--outlined ui-input--textarea min-h-[6rem]" data-testid="collaboration-reply-message" />
                                         </FormField>
                                         <ValidationMessage For="@(() => replyEditor.MessageBody)" />
                                     </div>
                                     <Cluster Gap="LayoutGap.Small" Class="mt-4">
-                                        <Button Text="Add reply" Type="submit" data-testid="collaboration-reply-submit" />
+                                        <Button Text="Add reply" Type="submit" Disabled="@closed" data-testid="collaboration-reply-submit" />
                                         <Button Text="Clear" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => View.ClearReply(target!, reply))" />
                                     </Cluster>
                                     </fieldset>
@@ -391,7 +395,7 @@
                                     <p role="status" data-testid="collaboration-reply-message-status">@reply.Message</p>
                                 }
                                 @if (reply.OutcomeUnknown) {
-                                    <Button Text="Start a new reply after reviewing the transcript" Click="@(() => View.ClearReply(target!, reply))" />
+                                    <Button Text="@(closed ? "Clear the draft after reviewing the transcript" : "Start a new reply after reviewing the transcript")" Click="@(() => View.ClearReply(target!, reply))" />
                                 }
                             </SectionCard>
                         </Stack>

@@ -144,6 +144,16 @@ public sealed class CollaborationSandboxBrowserTests {
             await CollaborationBrowserTests.ReadyAsync(page);
             await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync("Approval needed");
             await Assertions.Expect(page.GetByTestId("collaboration-reply-message")).ToHaveValueAsync(string.Empty);
+            await SelectScenarioAsync(page, "ClosedThread");
+            var closedReply = page.GetByTestId("collaboration-reply-message");
+            await Assertions.Expect(closedReply).ToHaveValueAsync("Unsent reply");
+            await Assertions.Expect(closedReply).Not.ToBeEditableAsync();
+            await Assertions.Expect(page.GetByTestId("collaboration-reply-submit")).ToBeDisabledAsync();
+            await Assertions.Expect(page.GetByTestId("collaboration-open-context")).ToBeEnabledAsync();
+            await closedReply.ScrollIntoViewIfNeededAsync();
+            await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "sandbox-closed.png") });
+            await page.GetByRole(AriaRole.Button, new() { Name = "Clear", Exact = true }).ClickAsync();
+            await Assertions.Expect(closedReply).ToHaveValueAsync(string.Empty);
             await SelectScenarioAsync(page, "LongTranscript");
             await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item")).ToHaveCountAsync(60);
             await page.GetByTestId("collaboration-workspace").EvaluateAsync("element => element.scrollTop = 0");

@@ -2,6 +2,7 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Workflows.UI;
 using CanDoItAll.AppComponents.Navigation;
 using CanDoItAll.Modules.AgentFramework.Pages.Navigation;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Modules.AgentFramework;
 
@@ -220,7 +221,7 @@ public static class AgentFrameworkWorkflowsChatContextBuilder
             selectedEntities.Add(new AgentChatContextEntityReference(
                 "project",
                 project.ProjectId.ToString("D"),
-                BuildProjectDisplayName(project)));
+                DisplayName(string.IsNullOrWhiteSpace(project.Name) ? $"Project {project.ProjectId:D}" : project.Name)));
         }
 
         if (run is not null)
@@ -286,18 +287,8 @@ public static class AgentFrameworkWorkflowsChatContextBuilder
         return tab == WorkflowTab.Editor ? WorkflowsUrlCodec.NewPath : WorkflowsUrlCodec.Instance.Href(Route, state);
     }
 
-    private static string BuildProjectDisplayName(WorkflowAgentChatProjectSelection project)
-    {
-        if (string.IsNullOrWhiteSpace(project.Name))
-        {
-            return $"Project {project.ProjectId:D}";
-        }
-
-        var trimmed = project.Name.Trim();
-        return trimmed.Length <= AgentChatPositionLimits.MaximumLabelLength
-            ? trimmed
-            : trimmed[..AgentChatPositionLimits.MaximumLabelLength].TrimEnd();
-    }
+    private static string DisplayName(string name)
+        => TextBounds.Prefix(name.Trim(), AgentChatPositionLimits.MaximumLabelLength).TrimEnd();
 
     private static AgentChatContextEntityReference BuildDefinitionReference(
         WorkflowId definitionId,
@@ -305,7 +296,7 @@ public static class AgentFrameworkWorkflowsChatContextBuilder
         => new(
             "workflow-definition",
             definitionId.Value.ToString("D"),
-            BuildDefinitionDisplayName(definitionId, name));
+            DisplayName(string.IsNullOrWhiteSpace(name) ? $"Workflow {definitionId.Value:D}" : name));
 
     private static AgentChatContextEntityReference BuildRunReference(WorkflowRunSnapshot run)
         => new(
@@ -317,22 +308,7 @@ public static class AgentFrameworkWorkflowsChatContextBuilder
         => new(
             "workflow-node",
             node.NodeId.Value,
-            string.IsNullOrWhiteSpace(node.Name) ? node.NodeId.Value : node.Name.Trim());
-
-    private static string BuildDefinitionDisplayName(
-        WorkflowId definitionId,
-        string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return $"Workflow {definitionId.Value:D}";
-        }
-
-        var trimmed = name.Trim();
-        return trimmed.Length <= AgentChatPositionLimits.MaximumLabelLength
-            ? trimmed
-            : trimmed[..AgentChatPositionLimits.MaximumLabelLength].TrimEnd();
-    }
+            DisplayName(string.IsNullOrWhiteSpace(node.Name) ? node.NodeId.Value : node.Name));
 
     private static bool SupportsRunSelection(AgentFrameworkWorkflowsChatView view)
         => view is AgentFrameworkWorkflowsChatView.Dashboard or AgentFrameworkWorkflowsChatView.History;

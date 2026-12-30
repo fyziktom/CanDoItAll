@@ -1,16 +1,18 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace CanDoItAll.Modules.Collaboration;
 
-public sealed partial class CollaborationService
-{
+public sealed partial class CollaborationService {
     public async Task<CollaborationWorkspaceModel> GetWorkspaceAsync(
         Guid? selectedThreadId = null,
         CancellationToken cancellationToken = default,
-        CollaborationListWindow window = default)
-    {
+        CollaborationListWindow window = default) {
         ArgumentOutOfRangeException.ThrowIfNegative(window.Offset);
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        await using var snapshot = dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
+            : null;
         var inbox = dbContext.Set<CollaborationInboxItemRecord>().AsNoTracking();
         var threads = dbContext.Set<CollaborationThreadRecord>().AsNoTracking();
         var messages = dbContext.Set<CollaborationMessageRecord>().AsNoTracking();
@@ -47,25 +49,44 @@ public sealed partial class CollaborationService
             CollaborationSection.Escalations => escalations.FirstOrDefault()?.ThreadId,
             _ => inboxSummaries.FirstOrDefault()?.ThreadId ?? (window.UnreadOnly ? null : threadSummaries.FirstOrDefault()?.ThreadId)
         });
-        CollaborationThreadDetailModel? selectedThread = null;
-        if (effectiveThreadId is { } id) {
-            var selected = await (from thread in threads
-                                  join item in inbox on thread.Id equals item.ThreadId
-                                  where thread.Id == id
-                                  select new { Thread = thread, Item = item }).SingleOrDefaultAsync(cancellationToken);
-            if (selected is not null) {
-                var transcript = await messages.Where(message => message.ThreadId == id).OrderBy(message => message.CreatedAtUtc)
-                    .ThenBy(message => message.Id).ToArrayAsync(cancellationToken);
-                var participants = await dbContext.Set<CollaborationParticipantRecord>().AsNoTracking()
-                    .Where(participant => participant.ThreadId == id).ToArrayAsync(cancellationToken);
-                selectedThread = BuildThreadDetail(selected.Thread, selected.Item, transcript, participants);
-            }
+        var selectedThread = effectiveThreadId is { } id ? await ReadThreadAsync(dbContext, id, cancellationToken) : null;
+        if (snapshot is not null) {
+            await snapshot.CommitAsync(cancellationToken);
         }
 
         return new CollaborationWorkspaceModel(inboxSummaries, threadSummaries, escalations, selectedThread,
             new(counts?.UnreadMessages ?? 0, counts?.UnreadEscalations ?? 0)) {
             Totals = new(counts?.Total ?? 0, threadCount, counts?.Escalations ?? 0, counts?.UnreadItems ?? 0, counts?.UnreadEscalations ?? 0)
         };
+    }
+
+    private static async Task<CollaborationThreadDetailModel?> ReadThreadAsync(CollaborationDbContext db, Guid id, CancellationToken token) {
+        var header = await (from thread in db.Set<CollaborationThreadRecord>()
+                            join item in db.Set<CollaborationInboxItemRecord>() on thread.Id equals item.ThreadId
+                            where thread.Id == id
+                            select new {
+                                thread.Subject, thread.ContextKind, thread.ContextId, thread.ProjectId, thread.ContextLabel, thread.ContextRoute,
+                                item.ItemKind, thread.State, item.IsUnread, item.UnreadCount, thread.CreatedAtUtc, thread.LastActivityAtUtc
+                            }).SingleOrDefaultAsync(token);
+        if (header is null) {
+            return null;
+        }
+
+        var participants = await db.Set<CollaborationParticipantRecord>()
+            .Where(participant => participant.ThreadId == id)
+            .OrderBy(participant => participant.AddedAtUtc).ThenBy(participant => participant.Id)
+            .Select(participant => new CollaborationParticipantSummary(participant.Id, participant.ParticipantKey,
+                participant.DisplayName, participant.ParticipantKind, participant.RoleLabel))
+            .ToArrayAsync(token);
+        var messages = await db.Set<CollaborationMessageRecord>()
+            .Where(message => message.ThreadId == id)
+            .OrderBy(message => message.CreatedAtUtc).ThenBy(message => message.Id)
+            .Select(message => new CollaborationMessageSummary(message.Id, message.Kind, message.AuthorKind,
+                message.AuthorName, message.Body, message.RaisesEscalation, message.CreatedAtUtc))
+            .ToArrayAsync(token);
+        return new(id, header.Subject, header.ContextKind, header.ContextId, header.ProjectId, header.ContextLabel,
+            header.ContextRoute, header.ItemKind, header.State, header.IsUnread, header.UnreadCount,
+            header.CreatedAtUtc, header.LastActivityAtUtc, participants, messages);
     }
 
     private static Task<CollaborationInboxItemSummary[]> ReadInboxAsync(IQueryable<CollaborationInboxItemRecord> source,
@@ -83,8 +104,7 @@ public sealed partial class CollaborationService
                 item.UpdatedAtUtc))
             .ToArrayAsync(cancellationToken);
 
-    public async Task<CollaborationShellState> GetShellStateAsync(CancellationToken cancellationToken = default)
-    {
+    public async Task<CollaborationShellState> GetShellStateAsync(CancellationToken cancellationToken = default) {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         return await dbContext.Set<CollaborationInboxItemRecord>()
             .AsNoTracking()

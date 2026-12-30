@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.AgentFramework.Core;
 
@@ -85,7 +86,7 @@ internal static class WorkspaceChatProjectionBuilder
         var preview = lastMessage?.Content ?? "No messages yet.";
         if (preview.Length > 180)
         {
-            preview = $"{preview[..177].TrimEnd()}...";
+            preview = $"{TextBounds.Prefix(preview, 177).TrimEnd()}...";
         }
 
         return new ChatSessionSummaryRecord(
@@ -250,7 +251,7 @@ internal static class WorkspaceChatProjectionBuilder
             return preview;
         }
 
-        return $"{preview[..(maximumLength - 3)].TrimEnd()}...";
+        return $"{TextBounds.Prefix(preview, maximumLength - 3).TrimEnd()}...";
     }
 
     private static TimeSpan? ResolveWallClockDuration(ExecutionRunRecord run)

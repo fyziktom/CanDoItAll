@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Components.Forms;
 namespace CanDoItAll.Collaboration.UI;
 
 public sealed class CollaborationDraft<T>(T model) where T : class {
+    private bool validating;
+
     public Guid SubmissionId { get; } = Guid.NewGuid();
     public T Model { get; } = model;
     public EditContext Context { get; } = new(model);
@@ -14,14 +16,24 @@ public sealed class CollaborationDraft<T>(T model) where T : class {
     public string? Message { get; set; }
     public Guid? SavedThreadId { get; set; }
 
-    public async Task<bool> TryBeginAsync() {
-        if (IsLocked || !await Context.ValidateAsync() || IsLocked || !Validator.TryValidateObject(Model, new ValidationContext(Model), [], true)) {
+    public Task<bool> TryBeginAsync() => TryBeginAsync(static () => true);
+
+    public async Task<bool> TryBeginAsync(Func<bool> isCurrent) {
+        if (IsLocked || validating || !isCurrent()) {
             return false;
         }
 
-        IsSaving = true;
-        Message = null;
-        return true;
+        validating = true;
+        try {
+            if (!await Context.ValidateAsync() || !isCurrent() || !Validator.TryValidateObject(Model, new ValidationContext(Model), [], true)) {
+                return false;
+            }
+            IsSaving = true;
+            Message = null;
+            return true;
+        } finally {
+            validating = false;
+        }
     }
 
     public void Complete(bool unknown = false) {
@@ -38,6 +50,10 @@ public sealed class CollaborationTarget(Guid threadId) {
 }
 
 public static class CollaborationReplyPolicy {
+    public static bool CanEditReply(this ICollaborationWorkspaceView view, CollaborationDraft<CollaborationReplyEditorModel> draft) =>
+        ReferenceEquals(view.Reply, draft) && !draft.IsLocked &&
+        view.Workspace?.SelectedThread is { State: CollaborationThreadState.Open } thread && view.Target?.ThreadId == thread.ThreadId;
+
     public static bool MustRetain(CollaborationDraft<CollaborationReplyEditorModel> draft) =>
         draft.IsLocked || draft.Context.IsModified() || !string.IsNullOrEmpty(draft.Model.MessageBody);
 }

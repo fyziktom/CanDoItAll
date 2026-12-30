@@ -259,6 +259,34 @@ public sealed class AgentFrameworkModuleChatContextBuilderTests
             surface.Position.PrimarySelection?.DisplayName.Length);
     }
 
+    [Fact]
+    public void Workflows_editor_bounds_all_labels_without_changing_selection_or_splitting_emoji() {
+        var workflowId = WorkflowId.New();
+        var projectId = Guid.NewGuid();
+        var prefix = new string('x', AgentChatPositionLimits.MaximumLabelLength - 1);
+        var label = $"  {prefix}📎 notes  ";
+        var summary = new WorkflowCatalogItem(workflowId, WorkflowVersionId.New(), label, string.Empty,
+            WorkflowLifecycleStatus.Active, WorkflowRuntimeBackendKind.InProcess, DateTimeOffset.UtcNow);
+
+        var surface = AgentFrameworkWorkflowsChatContextBuilder.Build(
+            AgentFrameworkWorkflowsChatView.Editor, 1, workflowId, summary, null, null,
+            historyLoaded: false, historyRunTotalCount: 0, pendingRequestCount: 0, artifactCount: 0, validationIssueCount: 0,
+            selectedNode: new(workflowId, new WorkflowNodeId("review"), label, WorkflowNodeKind.Executor),
+            selectedProject: new(projectId, label));
+
+        Assert.Equal(workflowId.Value.ToString("D"), surface.Position.PrimarySelection?.Id);
+        Assert.Equal(prefix, surface.Position.PrimarySelection?.DisplayName);
+        Assert.Collection(surface.Position.SelectedEntities,
+            project => {
+                Assert.Equal(projectId.ToString("D"), project.Id);
+                Assert.Equal(prefix, project.DisplayName);
+            },
+            node => {
+                Assert.Equal("review", node.Id);
+                Assert.Equal(prefix, node.DisplayName);
+            });
+    }
+
     private static AgentChatContextSurface BuildEditorSurface(
         WorkflowId workflowId,
         WorkflowAgentChatNodeSelection selection)

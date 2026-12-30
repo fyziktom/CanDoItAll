@@ -42,9 +42,31 @@ public sealed class CollaborationSurfaceTests : BunitContext {
     }
 
     [Fact]
+    public async Task Closed_thread_allows_review_navigation_and_discard_but_no_reply() {
+        var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.ClosedThread)));
+        var view = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View;
+        Assert.Contains("This thread is closed", cut.Markup);
+        Assert.True(cut.Find("[data-testid=collaboration-reply-kind]").HasAttribute("disabled"));
+        Assert.True(cut.Find("[data-testid=collaboration-reply-message]").HasAttribute("readonly"));
+        Assert.True(cut.Find("[data-testid=collaboration-reply-submit]").HasAttribute("disabled"));
+        Assert.False(cut.Find("[data-testid=collaboration-reply-form] fieldset").HasAttribute("disabled"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-reply-form]").SubmitAsync());
+        Assert.Single(view.Workspace!.SelectedThread!.Messages);
+        Assert.Equal("Unsent reply", view.Reply.Model.MessageBody);
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-open-context]").ClickAsync(new MouseEventArgs()));
+        Assert.Contains("/scheduler", cut.Find("[data-testid=collaboration-sandbox-navigation]").TextContent);
+        await cut.InvokeAsync(() => cut.FindAll("[data-testid=collaboration-reply-form] button")
+            .Single(button => button.TextContent.Trim() == "Clear").ClickAsync(new MouseEventArgs()));
+        Assert.Empty(view.Reply.Model.MessageBody);
+        Assert.Equal(CollaborationDraftStatus.Clean, view.DraftStatus);
+    }
+
+    [Fact]
     public async Task Both_forms_validate_required_and_bounded_fields_through_real_edit_forms() {
-        using var view = new CollaborationScenarioWorkspace(CollaborationScenario.InvalidDraft, () => { });
-        var cut = Render<CollaborationWorkspaceSurface>(parameters => parameters.Add(item => item.View, view));
+        var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.InvalidDraft)));
+        var view = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View;
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
         Assert.Contains("The Subject field is required.", cut.Markup);
         Assert.Contains("The MessageBody field is required.", cut.Markup);
@@ -57,6 +79,16 @@ public sealed class CollaborationSurfaceTests : BunitContext {
         Assert.True(cut.FindAll(".validation-message").Count(message => !string.IsNullOrWhiteSpace(message.TextContent)) >= 4);
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-reply-form]").SubmitAsync());
         Assert.Contains("The MessageBody field is required.", cut.Find("[data-testid=collaboration-reply-form]").TextContent);
+        var invalidContext = view.Reply.Context;
+        Assert.NotEmpty(invalidContext.GetValidationMessages());
+        await cut.InvokeAsync(() => cut.FindAll("[data-testid=collaboration-reply-form] button")
+            .Single(button => button.TextContent.Trim() == "Clear").ClickAsync(new MouseEventArgs()));
+        Assert.NotSame(invalidContext, view.Reply.Context);
+        Assert.Empty(view.Reply.Context.GetValidationMessages());
+        Assert.DoesNotContain("The MessageBody field is required.", cut.Find("[data-testid=collaboration-reply-form]").TextContent);
+        Assert.All(cut.FindAll("[data-testid=collaboration-reply-form] .validation-message"),
+            message => Assert.True(string.IsNullOrWhiteSpace(message.TextContent), message.TextContent));
+        Assert.False(view.Reply.Context.IsModified());
         Assert.Equal(3, view.Workspace!.Threads.Count);
     }
 
