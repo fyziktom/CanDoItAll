@@ -155,7 +155,7 @@ public sealed class CollaborationSandboxBrowserTests {
             await page.GetByRole(AriaRole.Button, new() { Name = "Clear", Exact = true }).ClickAsync();
             await Assertions.Expect(closedReply).ToHaveValueAsync(string.Empty);
             await SelectScenarioAsync(page, "LongTranscript");
-            await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item")).ToHaveCountAsync(60);
+            await ExerciseHistoryAsync(page);
             await page.GetByTestId("collaboration-workspace").EvaluateAsync("element => element.scrollTop = 0");
             await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToBeInViewportAsync();
             await page.GetByTestId("collaboration-thread-message-item").Last.ScrollIntoViewIfNeededAsync();
@@ -172,6 +172,55 @@ public sealed class CollaborationSandboxBrowserTests {
                 server.Kill(entireProcessTree: true);
                 await server.WaitForExitAsync();
             }
+        }
+    }
+
+    private static async Task ExerciseHistoryAsync(IPage page) {
+        var history = page.GetByTestId("collaboration-transcript");
+        var messages = page.GetByTestId("collaboration-thread-message-item");
+        await Assertions.Expect(history).ToHaveAttributeAsync("data-scroll-ready", "true");
+        await Assertions.Expect(messages).ToHaveCountAsync(50);
+        await Assertions.Expect(messages.First).ToHaveAttributeAsync("data-sequence", "251");
+        await AssertAtLatestAsync();
+
+        await history.EvaluateAsync("element => element.scrollTop = 0");
+        await Assertions.Expect(history).ToHaveAttributeAsync("data-first-sequence", "201");
+        await AssertAnchorAsync();
+
+        // Delay the intrinsic image size until after the prepended page has settled.
+        await messages.First.EvaluateAsync("""
+            async element => {
+                const image = new Image();
+                element.append(image);
+                await new Promise(requestAnimationFrame);
+                image.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="192"/>');
+                await image.decode();
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            }
+            """);
+        await AssertAnchorAsync();
+        await page.GetByTestId("collaboration-history-older").PressAsync("Enter");
+        await Assertions.Expect(history).ToHaveAttributeAsync("data-first-sequence", "151");
+        await AssertAnchorAsync();
+
+        await page.GetByTestId("collaboration-reply-message").FillAsync("New message while reading earlier history");
+        await page.GetByTestId("collaboration-reply-submit").ClickAsync();
+        await Assertions.Expect(history).ToHaveAttributeAsync("data-last-sequence", "301");
+        await Assertions.Expect(page.GetByTestId("collaboration-history-new")).ToBeVisibleAsync();
+        await AssertAnchorAsync();
+        await page.GetByTestId("collaboration-history-latest").PressAsync("Enter");
+        await Assertions.Expect(messages).ToHaveCountAsync(50);
+        await Assertions.Expect(page.GetByTestId("collaboration-history-new")).ToBeHiddenAsync();
+        await AssertAtLatestAsync();
+
+        async Task AssertAnchorAsync() {
+            var gap = await history.EvaluateAsync<double>("element => element.querySelector('[data-sequence=\"251\"]').getBoundingClientRect().top - element.getBoundingClientRect().top");
+            Assert.InRange(gap, -2, 2);
+        }
+
+        async Task AssertAtLatestAsync() {
+            var gap = await history.EvaluateAsync<double>("element => element.scrollHeight - element.clientHeight - element.scrollTop");
+            Assert.InRange(gap, -2, 2);
         }
     }
 

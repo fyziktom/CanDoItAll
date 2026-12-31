@@ -16,12 +16,23 @@ public sealed class CollaborationUrlCodecTests {
     [InlineData("?threadId=6f1f0a51-6a3d-4a8f-9f0e-0c2d6f7a4b11", "?threadId=6f1f0a51-6a3d-4a8f-9f0e-0c2d6f7a4b11")]
     [InlineData("?view=inbox&threadId=6F1F0A51-6A3D-4A8F-9F0E-0C2D6F7A4B11", "?view=inbox&threadId=6f1f0a51-6a3d-4a8f-9f0e-0c2d6f7a4b11")]
     [InlineData("?view=escalations&threadId=not-a-guid", "?view=escalations")]
+    [InlineData("?messageId=6f1f0a51-6a3d-4a8f-9f0e-0c2d6f7a4b11", "")]
+    [InlineData("?threadId=6f1f0a51-6a3d-4a8f-9f0e-0c2d6f7a4b11&messageId=bad", "?threadId=6f1f0a51-6a3d-4a8f-9f0e-0c2d6f7a4b11")]
     public void Locations_have_one_stable_canonical_form(string query, string canonical) {
         var state = Codec.Read(UrlQuery.Parse(query));
 
         Assert.Equal(canonical, Codec.Format(state));
         Assert.Equal(state, Codec.Normalize(state));
         Assert.Equal(canonical, Codec.Format(Codec.Read(UrlQuery.Parse(canonical))));
+    }
+
+    [Fact]
+    public void A_message_link_round_trips_only_inside_its_thread() {
+        var message = Guid.NewGuid();
+        var state = new CollaborationUrlState(ThreadId: Thread, MessageId: message);
+        Assert.Equal($"?threadId={Thread}&messageId={message}", Codec.Format(state));
+        Assert.Equal(state, Codec.Normalize(state));
+        Assert.Equal(string.Empty, Codec.Format(state with { ThreadId = null }));
     }
 
     [Fact]

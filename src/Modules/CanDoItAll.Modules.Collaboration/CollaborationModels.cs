@@ -28,6 +28,8 @@ public sealed class CollaborationThreadRecord : IHasConcurrencyToken
 
     public DateTimeOffset LastActivityAtUtc { get; set; }
 
+    public long LastSequence { get; set; }
+
     public Guid ConcurrencyToken { get; set; }
 }
 
@@ -53,6 +55,8 @@ public sealed class CollaborationMessageRecord
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public Guid ThreadId { get; set; }
+
+    public long Sequence { get; set; }
 
     public CollaborationMessageKind Kind { get; set; } = CollaborationMessageKind.Standard;
 
@@ -130,7 +134,8 @@ internal sealed class CollaborationMessageRecordConfiguration : IEntityTypeConfi
 {
     public void Configure(EntityTypeBuilder<CollaborationMessageRecord> builder)
     {
-        builder.ToTable("Collaboration_Messages");
+        builder.ToTable("Collaboration_Messages", table =>
+            table.HasCheckConstraint("CK_Collaboration_Messages_Sequence", "\"Sequence\" > 0"));
         builder.HasKey(message => message.Id);
         builder.Property(message => message.Kind).HasConversion<string>().HasMaxLength(40).IsRequired();
         builder.Property(message => message.AuthorKind).HasConversion<string>().HasMaxLength(40).IsRequired();
@@ -138,6 +143,7 @@ internal sealed class CollaborationMessageRecordConfiguration : IEntityTypeConfi
         builder.Property(message => message.AuthorName).HasMaxLength(CollaborationTextLimits.DisplayName).IsRequired();
         builder.Property(message => message.Body).HasColumnType("TEXT");
         builder.HasIndex(message => new { message.ThreadId, message.CreatedAtUtc });
+        builder.HasIndex(message => new { message.ThreadId, message.Sequence }).IsUnique();
     }
 }
 

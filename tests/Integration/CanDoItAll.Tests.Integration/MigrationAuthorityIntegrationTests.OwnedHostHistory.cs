@@ -88,18 +88,10 @@ public sealed partial class MigrationAuthorityIntegrationTests {
         Assert.Equal(queuedProjection.Entry!.Price, persistedProjection.Entry!.Price);
         Assert.Equal(HashOwnedHostValue(JsonSerializer.Serialize(queuedProjection)), HashOwnedHostValue(JsonSerializer.Serialize(persistedProjection)));
         Assert.Equal(1, await services.GetRequiredService<HistoryOutboxProcessor>().ProcessAsync(partition, 1, cancellationToken));
-        var collaboration = services.GetRequiredService<CollaborationService>();
-        var threadId = OwnedHostValue(await collaboration.CreateThreadAsync(new(
-            $"Synthetic retained collaboration {tag}", CollaborationContextKind.ProcessRun, graph.ProcessRunId, graph.ProjectId,
-            "Synthetic retained process discussion", null, CollaborationInboxItemKind.Notification,
-            $"synthetic-h:{tag}:first", "Synthetic first participant", CollaborationParticipantKind.User,
-            "Synthetic retained opening message.", CollaborationMessageKind.Standard), cancellationToken));
-        Assert.True((await collaboration.AppendMessageAsync(new(threadId, $"synthetic-h:{tag}:second",
-            "Synthetic second participant", CollaborationMessageAuthorKind.User, "Synthetic retained reply.",
-            CollaborationMessageKind.Standard), cancellationToken)).IsSuccess);
+        var baseline = await SeedBaselineCollaborationAsync(context, graph, tag, cancellationToken);
         var identity = new OwnedHostHistoryIdentity(first.Definition.Id.Value, conversation.Conversation.Id.Value,
-            operationId.Value, threadId, partition, historyId.Value);
-        var readback = await ReadOwnedHostHistoryAsync(services, identity, cancellationToken);
+            operationId.Value, baseline.Thread.ThreadId, partition, historyId.Value);
+        var readback = await ReadOwnedHostHistoryAsync(services, identity, cancellationToken, baseline);
         Assert.Equal([LlmMessageRole.System, LlmMessageRole.User, LlmMessageRole.Assistant], readback.Transcript.Entries.Select(entry => entry.Role));
         Assert.Equal(first.Revision.SystemPrompt, readback.Transcript.Entries[0].Text);
         Assert.Equal(userText, readback.Transcript.Entries[1].Text);
@@ -138,8 +130,64 @@ public sealed partial class MigrationAuthorityIntegrationTests {
         return result.Value!;
     }
 
+    private sealed record RetainedCollaboration(CollaborationThreadDetailModel Thread, CollaborationInboxItemSummary Inbox);
+
+    private static async Task<RetainedCollaboration> SeedBaselineCollaborationAsync(AppDbContext context,
+        RetainedGraph graph, string tag, CancellationToken token) {
+        // The beta schema predates both sequence columns. Keep its rows independent of the current writer.
+        var id = Guid.NewGuid();
+        var subject = $"Synthetic retained collaboration {tag}";
+        const string label = "Synthetic retained process discussion";
+        var last = SavedAt.AddSeconds(1);
+        var inbox = new CollaborationInboxItemSummary(Guid.NewGuid(), id, CollaborationInboxItemKind.Notification,
+            subject, "Synthetic retained reply.", $"/collaboration?threadId={id:D}", true, 2, last);
+        CollaborationParticipantSummary[] participants = [
+            new(Guid.NewGuid(), $"synthetic-h:{tag}:first", "Synthetic first participant", CollaborationParticipantKind.User, string.Empty),
+            new(Guid.NewGuid(), $"synthetic-h:{tag}:second", "Synthetic second participant", CollaborationParticipantKind.User, string.Empty)
+        ];
+        CollaborationMessageSummary[] messages = [
+            new(id, CollaborationMessageKind.Standard, CollaborationMessageAuthorKind.User, participants[0].DisplayName,
+                "Synthetic retained opening message.", false, SavedAt, 1),
+            new(Guid.NewGuid(), CollaborationMessageKind.Standard, CollaborationMessageAuthorKind.User, participants[1].DisplayName,
+                inbox.PreviewText, false, last, 2)
+        ];
+        await context.Database.ExecuteSqlAsync($"""
+            INSERT INTO "Collaboration_Threads"
+                ("Id", "Subject", "ContextKind", "ContextId", "ProjectId", "ContextLabel", "PrimaryItemKind",
+                 "State", "CreatedAtUtc", "LastActivityAtUtc", "ConcurrencyToken")
+            VALUES ({id}, {subject}, 'ProcessRun', {graph.ProcessRunId}, {graph.ProjectId}, {label}, 'Notification',
+                    'Open', {SavedAt}, {last}, {Guid.NewGuid()});
+            INSERT INTO "Collaboration_InboxItems"
+                ("Id", "ThreadId", "ItemKind", "Title", "PreviewText", "Route", "IsUnread", "UnreadCount",
+                 "CreatedAtUtc", "UpdatedAtUtc", "ConcurrencyToken")
+            VALUES ({inbox.ItemId}, {id}, 'Notification', {subject}, {inbox.PreviewText}, {inbox.Route}, true, 2,
+                    {SavedAt}, {last}, {Guid.NewGuid()});
+            """, token);
+        foreach (var (participant, message) in participants.Zip(messages)) {
+            await context.Database.ExecuteSqlAsync($"""
+                INSERT INTO "Collaboration_Participants"
+                    ("Id", "ThreadId", "ParticipantKind", "ParticipantKey", "DisplayName", "RoleLabel", "AddedAtUtc")
+                VALUES ({participant.ParticipantId}, {id}, 'User', {participant.ParticipantKey}, {participant.DisplayName}, '',
+                        {message.CreatedAtUtc});
+                INSERT INTO "Collaboration_Messages"
+                    ("Id", "ThreadId", "Kind", "AuthorKind", "AuthorKey", "AuthorName", "Body", "RaisesEscalation", "CreatedAtUtc")
+                VALUES ({message.MessageId}, {id}, 'Standard', 'User', {participant.ParticipantKey}, {message.AuthorName},
+                        {message.Body}, false, {message.CreatedAtUtc});
+                """, token);
+        }
+        return new(new(id, subject, CollaborationContextKind.ProcessRun, graph.ProcessRunId, graph.ProjectId, label, null,
+            inbox.ItemKind, CollaborationThreadState.Open, true, 2, SavedAt, last, participants, messages, 2), inbox);
+    }
+
+    private static async Task<RetainedCollaboration> ReadMigratedCollaborationAsync(IServiceProvider services,
+        Guid threadId, CancellationToken cancellationToken) {
+        var workspace = await services.GetRequiredService<CollaborationService>().GetWorkspaceAsync(threadId, cancellationToken);
+        return new(Assert.IsType<CollaborationThreadDetailModel>(workspace.SelectedThread),
+            Assert.Single(workspace.InboxItems, item => item.ThreadId == threadId));
+    }
+
     private static async Task<OwnedHostHistoryReadback> ReadOwnedHostHistoryAsync(IServiceProvider services,
-        OwnedHostHistoryIdentity identity, CancellationToken cancellationToken) {
+        OwnedHostHistoryIdentity identity, CancellationToken cancellationToken, RetainedCollaboration? baseline = null) {
         var definitions = services.GetRequiredService<ILlmChatDefinitionApplicationService>();
         var head = OwnedHostValue(await definitions.GetAsync(new(identity.DefinitionId), cancellationToken));
         var first = OwnedHostValue(await definitions.GetRevisionAsync(new(identity.DefinitionId), new(1), cancellationToken));
@@ -159,11 +207,10 @@ public sealed partial class MigrationAuthorityIntegrationTests {
         Assert.Equal(LlmChatOperationStatus.Succeeded, operation.Operation.Status);
         Assert.Equal(identity.ConversationId, operation.Operation.ConversationId.Value);
         Assert.Equal(2, conversation.TranscriptMessages.Count);
-        var workspace = await services.GetRequiredService<CollaborationService>().GetWorkspaceAsync(identity.CollaborationThreadId, cancellationToken);
-        var thread = Assert.IsType<CollaborationThreadDetailModel>(workspace.SelectedThread);
-        var inbox = Assert.Single(workspace.InboxItems, item => item.ThreadId == identity.CollaborationThreadId);
+        var (thread, inbox) = baseline ?? await ReadMigratedCollaborationAsync(services, identity.CollaborationThreadId, cancellationToken);
         Assert.Equal(2, thread.Participants.Count);
-        Assert.Equal(2, thread.Messages.Count);
+        Assert.Equal(2, thread.LastSequence);
+        Assert.Equal(new long[] { 1, 2 }, thread.Messages.Select(item => item.Sequence));
         Assert.Equal(CollaborationThreadState.Open, thread.State);
         Assert.True(inbox.IsUnread);
         Assert.Equal(2, inbox.UnreadCount);
@@ -196,9 +243,9 @@ public sealed partial class MigrationAuthorityIntegrationTests {
             UNION ALL SELECT 'invocation:' || to_jsonb(row)::text FROM "LlmChats_InvocationRecords" row WHERE "OperationId" = {identity.OperationId}
             """).OrderBy(value => value).ToArrayAsync(cancellationToken);
         var collaboration = await context.Database.SqlQuery<string>($"""
-            SELECT 'thread:' || to_jsonb(row)::text AS "Value" FROM "Collaboration_Threads" row WHERE "Id" = {identity.CollaborationThreadId}
+            SELECT 'thread:' || (to_jsonb(row) - 'LastSequence')::text AS "Value" FROM "Collaboration_Threads" row WHERE "Id" = {identity.CollaborationThreadId}
             UNION ALL SELECT 'participant:' || to_jsonb(row)::text FROM "Collaboration_Participants" row WHERE "ThreadId" = {identity.CollaborationThreadId}
-            UNION ALL SELECT 'message:' || to_jsonb(row)::text FROM "Collaboration_Messages" row WHERE "ThreadId" = {identity.CollaborationThreadId}
+            UNION ALL SELECT 'message:' || (to_jsonb(row) - 'Sequence')::text FROM "Collaboration_Messages" row WHERE "ThreadId" = {identity.CollaborationThreadId}
             UNION ALL SELECT 'inbox:' || to_jsonb(row)::text FROM "Collaboration_InboxItems" row WHERE "ThreadId" = {identity.CollaborationThreadId}
             """).OrderBy(value => value).ToArrayAsync(cancellationToken);
         var history = await context.Database.SqlQuery<string>($"""

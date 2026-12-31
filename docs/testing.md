@@ -408,10 +408,10 @@ component CI shards. They do not depend on a running production host.
 
 | Project | Bounded filter | Purpose |
 |---|---|---|
-| `tests/Unit/CanDoItAll.Collaboration.Tests/CanDoItAll.Collaboration.Tests.csproj` | `FullyQualifiedName~CanDoItAll.Tests.Unit.Collaboration.` | Scripted read/write races, drafts, selection and navigation policy |
+| `tests/Unit/CanDoItAll.Collaboration.Tests/CanDoItAll.Collaboration.Tests.csproj` | `FullyQualifiedName~CanDoItAll.Tests.Unit.Collaboration.` | Scripted read/write races, drafts, bounded transcript paging, selection and message links |
 | `tests/Components/CanDoItAll.Collaboration.UI.Tests/CanDoItAll.Collaboration.UI.Tests.csproj` | `FullyQualifiedName~CanDoItAll.Tests.Components.Collaboration.` | Real renderer, scenarios, validation and dependency guards |
 | `tests/Components/CanDoItAll.Tests.Components/CanDoItAll.Tests.Components.csproj` | `FullyQualifiedName~CollaborationHostTests\|FullyQualifiedName~MainLayoutCollaborationTests\|FullyQualifiedName~CollaborationReconciliationTests` | Real page, owner and shell over PostgreSQL; controlled real-form draft retention and accepted mark-read completion |
-| `tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj` | `FullyQualifiedName~CollaborationIntegrationTests\|FullyQualifiedName~CollaborationSnapshotTests` | Save boundary, submission collisions, observers, schema, restart and a concurrent append between workspace queries |
+| `tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj` | `FullyQualifiedName~CollaborationIntegrationTests\|FullyQualifiedName~CollaborationSnapshotTests` | Save boundary, submission collisions, observers, history upgrade, restart, bounded SQL and concurrent appends |
 | `tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj` | `FullyQualifiedName~CollaborationBrowserTests\|FullyQualifiedName~CollaborationSandboxBrowserTests` | Production writes/read-back and independent sandbox journeys at 1600 × 1000 |
 
 Use `--list-tests` and compare source-derived counts before each new filter, then execute
@@ -419,6 +419,14 @@ the same filter on current assemblies. The existing `CollaborationDbContextTests
 five-case mapping/token compatibility baseline. PostgreSQL lanes use only the isolated
 server described above. The browser fixture owns its random port and disposable database;
 leave `CANDOITALL_PLAYWRIGHT_BASEURL` unset to prevent attaching to another application.
+
+The production history journey seeds 10,000 messages in the fixture's database, opens
+the last 50 and inserts a new message between two backward requests. Check the exact
+151 rows, retained position, unsent draft, linked and missing messages and explicit
+read-back. The sandbox separately exercises keyboard paging and a late image resize.
+For a history schema change, also verify
+`FullyQualifiedName~MigrationBootstrapIntegrationTests|FullyQualifiedName~MigrationAuthorityIntegrationTests`
+in the integration project and run the complete migration model check.
 
 When an owned developer app locks the output, stop it, rebuild the same Debug/Release
 outputs and restart it. Set `CANDOITALL_TEST_CONFIGURATION` to match the chosen standard

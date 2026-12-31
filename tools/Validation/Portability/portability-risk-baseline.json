@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-30T18:39:56.960626+00:00",
+  "generated_utc": "2026-12-31T15:27:07.203520+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16694,
+  "allowance_count": 16702,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -15095,6 +15095,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261228015458_AddSimpleChatVoiceSettings.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "e6b23021d082f80820043f233218676d8ef3cfafa9113aef83f0c5c9bcb40620",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231151719_PageCollaborationHistory.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "6a52b1a0d2fcacf49881df8460d0fc9a041777428e3e63ce90e5eedc6e64714b",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231151719_PageCollaborationHistory.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "ceaec2331705f9d1efcf5b6bb11e23d1f6b28fb07e6f1d8731f2976ae426f749",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231151719_PageCollaborationHistory.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "d63b36782b696bd3701d772e03c7cb11fd52fa3837948aa904704fb9c2165a18",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231151719_PageCollaborationHistory.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "e8ff5e1d9b69bdb8dce00ca3ef98c6c7039e9c938f1bd35ba8f5293f62df3d8b",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231151719_PageCollaborationHistory.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "1aaa5b4015b42d30d9379a6f532941d4327a0ec3e4e41f5da22291fb1405e01e",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231151719_PageCollaborationHistory.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "e892bea77c3dfedd1175c924e9e4d7d45eb14f12feeef5e9f64b3c400bd519d4",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231151719_PageCollaborationHistory.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "fb74fc12bfcf60e1d6b4a898958ae6b4ad85ff181b5cc892fc6adb359076ab22",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231151719_PageCollaborationHistory.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "fe134b80da565be4932e1eaff0751cff9ce2b177c8b48c097b06c8c4d5524ab3",
       "count": 1
     },
     {
@@ -51712,6 +51760,12 @@
     {
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Queries.cs",
       "category": "process-domain",
+      "source_fingerprint": "63805b5a326cbc5aac09b964ad0a300234d1e3b8aee6a2069fc9cbcaf4e775ba",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Queries.cs",
+      "category": "process-domain",
       "source_fingerprint": "83d9539ee7df665d1d5fe818299ffda1f6fd20007b495a62477a25207c402bdc",
       "count": 1
     },
@@ -51749,12 +51803,6 @@
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Queries.cs",
       "category": "process-domain",
       "source_fingerprint": "f12e3ea675426ed41a89c3cbd786e44e3c2471cecb618d20e35a4817d6be5365",
-      "count": 1
-    },
-    {
-      "path": "src/Modules/CanDoItAll.Modules.Collaboration/CollaborationService.Queries.cs",
-      "category": "process-domain",
-      "source_fingerprint": "f61e5fd4fe6ddb2791ab2a0d57d0a5e2be9ef35ee602329f493c3cd12d5a6957",
       "count": 1
     },
     {
@@ -78154,13 +78202,7 @@
     {
       "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/CollaborationScenarioWorkspace.cs",
       "category": "process-domain",
-      "source_fingerprint": "4f195a6482f0ef545bd09c8876f79eb855fe08aa83c4084c043f85e10a65e583",
-      "count": 1
-    },
-    {
-      "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/CollaborationScenarioWorkspace.cs",
-      "category": "process-domain",
-      "source_fingerprint": "8a0d3174d827c15c49c8cdca6da7a2b0d8ff0f93618768f29de4676fcb80d5fc",
+      "source_fingerprint": "5ce20e8a42fd486ab5000c2c23958a15944282772ece358b726bb9c42a371542",
       "count": 1
     },
     {
@@ -78172,13 +78214,19 @@
     {
       "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/CollaborationScenarioWorkspace.cs",
       "category": "process-domain",
-      "source_fingerprint": "b4460a4c1bc0ca8306c4dd9751765c485a489c3da6b9f3ace9859025bc1a8ab1",
+      "source_fingerprint": "9c8c82e36371446dd27b6851b8cb336fac9fe177136b035f6ab609dbdb1dc95d",
       "count": 1
     },
     {
       "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/CollaborationScenarioWorkspace.cs",
       "category": "process-domain",
-      "source_fingerprint": "eacba54a43f6083dc277b0ec57c9502c60c729339fe34da687e9432bca4f1f36",
+      "source_fingerprint": "9d26f28f889d32be51009d968d3979291515e3bde660c858c18496025c5c2fb5",
+      "count": 1
+    },
+    {
+      "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/CollaborationScenarioWorkspace.cs",
+      "category": "process-domain",
+      "source_fingerprint": "b4460a4c1bc0ca8306c4dd9751765c485a489c3da6b9f3ace9859025bc1a8ab1",
       "count": 1
     },
     {
@@ -81770,6 +81818,18 @@
       "count": 1
     },
     {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor",
+      "category": "process-domain",
+      "source_fingerprint": "68724ce521cb94615a7e9022d231056ec229a55e4803bc6d34e06c590ee65373",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor",
+      "category": "process-domain",
+      "source_fingerprint": "abd5b6ee2cb7688cb55b9623eadfe792e3e9d1ed14ed424d5e094c42826897a6",
+      "count": 1
+    },
+    {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "category": "manager-discovery",
       "source_fingerprint": "201c55121c542f26a8f4bb3d76036f8964b99cb0b4f5cf1b13dfe5a881d72fd8",
@@ -81797,18 +81857,12 @@
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "category": "process-domain",
       "source_fingerprint": "5c6d9c2e1ed7f20a9453fedc351ab9a6f641d0354175889eb564ac3c3524ae06",
-      "count": 2
-    },
-    {
-      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
-      "category": "process-domain",
-      "source_fingerprint": "6d3b89a48bcccc1d4edeae8630a5e4f00db3f2ae987327ab8c41d559b691790d",
       "count": 1
     },
     {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "category": "process-domain",
-      "source_fingerprint": "6f39eedc60dcc691601c88d4966ca508edc7740db5bc4ed0ba262eae7c5bf0ff",
+      "source_fingerprint": "6d3b89a48bcccc1d4edeae8630a5e4f00db3f2ae987327ab8c41d559b691790d",
       "count": 1
     },
     {

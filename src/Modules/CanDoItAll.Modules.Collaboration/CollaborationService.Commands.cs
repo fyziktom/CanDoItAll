@@ -28,6 +28,7 @@ public sealed partial class CollaborationService {
             PrimaryItemKind = request.MessageKind == CollaborationMessageKind.Escalation
                 ? CollaborationInboxItemKind.Escalation : request.ItemKind,
             State = CollaborationThreadState.Open,
+            LastSequence = 1,
             CreatedAtUtc = now,
             LastActivityAtUtc = now
         };
@@ -42,6 +43,7 @@ public sealed partial class CollaborationService {
         var message = new CollaborationMessageRecord {
             Id = id,
             ThreadId = thread.Id,
+            Sequence = thread.LastSequence,
             Kind = request.MessageKind,
             AuthorKind = ResolveAuthorKind(request.ParticipantKind),
             AuthorKey = participant.ParticipantKey,
@@ -146,7 +148,9 @@ public sealed partial class CollaborationService {
         }
 
         var markObservedAsRead = !request.MarkAsUnread && request.ReadObservation is { } expected &&
-            expected.ThreadId == request.ThreadId && await MatchesMessagesAsync(dbContext, expected, cancellationToken);
+            expected.ThreadId == request.ThreadId && expected.LastSequence == thread.LastSequence;
+        thread.LastSequence = checked(thread.LastSequence + 1);
+        message.Sequence = thread.LastSequence;
         dbContext.Add(message);
         thread.LastActivityAtUtc = message.CreatedAtUtc;
         if (message.RaisesEscalation) {
@@ -195,7 +199,8 @@ public sealed partial class CollaborationService {
             return Result.Success();
         }
 
-        if (!await MatchesMessagesAsync(dbContext, expected, cancellationToken)) {
+        if (!await dbContext.Set<CollaborationThreadRecord>().AnyAsync(
+                thread => thread.Id == expected.ThreadId && thread.LastSequence == expected.LastSequence, cancellationToken)) {
             return Result.Failure(Error.Failure("The thread has newer messages. Review them before marking it as read.",
                 CollaborationWriteConflict.ReadObservationChanged));
         }
@@ -211,9 +216,6 @@ public sealed partial class CollaborationService {
         return Result.Success();
     }
 
-    private static async Task<bool> MatchesMessagesAsync(CollaborationDbContext database, CollaborationReadObservation expected, CancellationToken cancellationToken)
-        => await database.Set<CollaborationMessageRecord>().CountAsync(message => message.ThreadId == expected.ThreadId, cancellationToken) == expected.MessageCount;
-
     private static async Task<SerializableMutationScope?> EnterThreadMutationAsync(CollaborationDbContext database, Guid threadId,
         CancellationToken token, Guid? submissionId = null) {
         static string Key(Guid keyId) => $"collaboration-thread:{keyId:D}";
@@ -226,7 +228,8 @@ public sealed partial class CollaborationService {
     }
 
     private static readonly HashSet<string> SubmissionConstraints = new(StringComparer.Ordinal) {
-        "PK_Collaboration_Threads", "PK_Collaboration_Messages", "IX_Collaboration_Participants_ThreadId_ParticipantKey"
+        "PK_Collaboration_Threads", "PK_Collaboration_Messages", "IX_Collaboration_Participants_ThreadId_ParticipantKey",
+        "IX_Collaboration_Messages_ThreadId_Sequence"
     };
 
     private static async Task<Error?> SaveMutationAsync(CollaborationDbContext database, SerializableMutationScope? mutation, CancellationToken token) {

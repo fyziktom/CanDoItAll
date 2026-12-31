@@ -15,6 +15,9 @@ public partial class CollaborationHomePage {
     [SupplyParameterFromQuery(Name = CollaborationUrlCodec.ThreadKey)]
     public string? ThreadIdQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = CollaborationUrlCodec.MessageKey)]
+    public string? MessageIdQuery { get; set; }
+
     [Inject]
     private ICollaborationWorkspaceOwner Owner { get; set; } = default!;
 

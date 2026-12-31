@@ -3,7 +3,7 @@
   "state": "COMPONENTS_DECOUPLING_COMPLETE",
   "entry_commit": "663fb1391e4acb12439173f1cb1d287fb1f24685",
   "implementation_checkpoint": "7d392a42a3cde07da968ea2fee90a03530dc17ef",
-  "coverage": "1418 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
+  "coverage": "1423 current rendering inputs. Remote definition publishing, multi-selection and nested provider review are covered by native component and two-instance browser tests. UI refactoring control migration, shell/header ownership, avatar defaults and asset inputs reviewed; see docs/architecture/ui-refactoring-v2.md. Workbench node comparison, retained view/control lifetime, bounded status and existing native orchestration reviewed; remaining Workbench surfaces and final R2 runtime gates stay open. Windows instance manager ownership and native-shell proof are described in docs/operations/windows-instance-manager.md.",
   "limitations": [
     "Route declarations and reviewed source activations are complemented by evaluated consumer closure and actual compiled/native/browser proof. Excluded generic-type/name matches are retained explicitly; arbitrary reflection cannot be inferred from lexical callers.",
     "Assets/scenario/evidence fields refer to family entries; execution outcomes are recorded by dimension in the closure document.",
@@ -4928,7 +4928,9 @@
       ],
       "evaluated": true,
       "proof": "docs/architecture/components-decoupling-evidence.json",
-      "asset_inputs": [],
+      "asset_inputs": [
+        "src/UI/CanDoItAll.Collaboration.UI/wwwroot/transcript.js"
+      ],
       "evaluated_evidence": "2cd76cb328f6aec7f827ed33f3f1f9b80cf27b464cf315078f053b01075f55ad",
       "evaluated_project_references": [
         "src/Modules/CanDoItAll.Modules.Collaboration.Contracts/CanDoItAll.Modules.Collaboration.Contracts.csproj",
@@ -13575,7 +13577,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/CollaborationHomePage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/CollaborationHomePage.razor.cs",
-      "sha256_lf": "60419bb4eac65d72898a731c9ab65cbedf2f5e5b10e74277ab68371ba2d607e8",
+      "sha256_lf": "c0c9cbfe1ca58a9891a6d362f1f4898604487e47d7fb14b29646ced51e2fe0d7",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Collaboration.Pages.CollaborationHomePage",
@@ -13590,7 +13592,7 @@
       "assets": "CanDoItAll.Modules.Collaboration",
       "scenario": "CanDoItAll.Modules.Collaboration",
       "evidence": "CanDoItAll.Modules.Collaboration",
-      "rationale": "The host treats Collaboration query navigation as the same workspace and keeps the draft guard active for departures."
+      "rationale": "The native route binds the thread and optional message query to its session, which owns reads, writes and navigation. Draft protection stays active on departure."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Collaboration/_Imports.razor",
@@ -31361,9 +31363,38 @@
       "rationale": "The renderer depends on Editing.UI for the shared navigation guard. The Collaboration boundary test verifies the permitted dependency."
     },
     {
+      "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor",
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor",
+      "sha256_lf": "ee76262477b920062c5756af30f68140c594666976920510bda067a6ba122901",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Collaboration.UI.CollaborationTranscript",
+      "project": "src/UI/CanDoItAll.Collaboration.UI/CanDoItAll.Collaboration.UI.csproj",
+      "classification": "EXTRACTED_RENDERER",
+      "caller": [
+        "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor"
+      ],
+      "native_owner": "CollaborationWorkspaceSession or CollaborationScenarioWorkspace",
+      "visual_owner": "CanDoItAll.Collaboration.UI",
+      "descendants": [
+        "SectionCard",
+        "Button",
+        "StatusBadge",
+        "Stack",
+        "Cluster",
+        "SmallText",
+        "Split",
+        "EmptyState"
+      ],
+      "assets": "CanDoItAll.Collaboration.UI",
+      "scenario": "CanDoItAll.Collaboration.UI",
+      "evidence": "CanDoItAll.Collaboration.UI",
+      "rationale": "The transcript renders keyed message rows and accessible paging controls. The captured target goes to the host for paging. The component loads its browser module for scroll position."
+    },
+    {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
-      "sha256_lf": "b54ece4bb6465ddc3b1cc4b41739321ccf59c9b29773daa656918099096f2c2e",
+      "sha256_lf": "329b06b0f0731f4fb58f2892322691de635eff45f0622c515c1ce863c2796f98",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.CollaborationWorkspaceSurface",
@@ -31376,12 +31407,13 @@
       "native_owner": "Native caller owns data/effects; leaf owns local render/draft lifecycle",
       "visual_owner": "CanDoItAll.Collaboration.UI",
       "descendants": [
-        "DraftNavigationGuard"
+        "DraftNavigationGuard",
+        "CollaborationTranscript"
       ],
       "assets": "CanDoItAll.Collaboration.UI",
       "scenario": "CanDoItAll.Collaboration.UI",
       "evidence": "CanDoItAll.Collaboration.UI",
-      "rationale": "The shared draft exit guard uses current and retained draft status from the host. List paging renders the bounded owner response and canonical aggregate counts."
+      "rationale": "The workspace uses host-owned drafts, list totals and the bounded thread snapshot. Marking all messages as read is disabled while newer history is missing."
     },
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
@@ -31422,6 +31454,26 @@
       "scenario": "CanDoItAll.Collaboration.UI",
       "evidence": "CanDoItAll.Collaboration.UI",
       "rationale": "Razor compile imports only; no component body."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Collaboration.UI/wwwroot/transcript.js",
+      "path": "src/UI/CanDoItAll.Collaboration.UI/wwwroot/transcript.js",
+      "sha256_lf": "24262883d0c36a16c9533adbdf2788859a6fb6138ba0cd7576ccf435daa8f2e6",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Collaboration.UI/CanDoItAll.Collaboration.UI.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor"
+      ],
+      "native_owner": "CollaborationTranscript controls the lifetime of the scroll region",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Collaboration.UI",
+      "scenario": "CanDoItAll.Collaboration.UI",
+      "evidence": "CanDoItAll.Collaboration.UI",
+      "rationale": "This browser asset preserves the visible row across paging and layout changes and activates the same older-history control used by keyboard navigation. The host owns all message reads."
     },
     {
       "identity": "src/UI/CanDoItAll.Components.Git/CanDoItAll.Components.Git.csproj",

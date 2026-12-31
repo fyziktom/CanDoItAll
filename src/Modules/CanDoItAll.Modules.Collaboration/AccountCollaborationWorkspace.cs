@@ -14,10 +14,17 @@ public delegate Task<CollaborationAccount> RequireCollaborationAccount(Cancellat
 
 internal sealed class AccountCollaborationWorkspace(CollaborationService service, RequireCollaborationAccount requireAccount)
     : ICollaborationWorkspaceOwner {
-    public async Task<CollaborationWorkspaceModel> GetWorkspaceAsync(Guid? selectedThreadId = null,
-        CancellationToken cancellationToken = default, CollaborationListWindow window = default) {
+    public Task<CollaborationWorkspaceModel> GetWorkspaceAsync(Guid? selectedThreadId = null,
+        CancellationToken cancellationToken = default, CollaborationListWindow window = default) =>
+        ReadAsync(() => service.GetWorkspaceAsync(selectedThreadId, cancellationToken, window), cancellationToken);
+
+    public Task<CollaborationMessagePage?> ReadMessagesAsync(Guid threadId, CollaborationMessageWindow window,
+        CancellationToken cancellationToken = default) =>
+        ReadAsync(() => service.ReadMessagesAsync(threadId, window, cancellationToken), cancellationToken);
+
+    private async Task<T> ReadAsync<T>(Func<Task<T>> read, CancellationToken cancellationToken) {
         var account = await requireAccount(cancellationToken);
-        var result = await service.GetWorkspaceAsync(selectedThreadId, cancellationToken, window);
+        var result = await read();
         if ((await requireAccount(cancellationToken)).Key != account.Key) {
             throw new UnauthorizedAccessException("The collaboration account changed while loading the workspace.");
         }

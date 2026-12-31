@@ -49,10 +49,10 @@
                                         TooltipText="Open scheduler planning."
                                         Click="View.OpenScheduler" />
                 <PageHeaderActionButton Icon="done_all"
-                                        Label="Mark selected read"
-                                        TooltipText="Mark the selected collaboration thread as read."
+                                        Label="@(workspace.SelectedThread is { LastSequence: > 1 } ? "Mark all as read" : "Mark selected read")"
+                                        TooltipText="@(workspace.SelectedThread is { HasNewer: true } ? "Go to the latest messages before marking this thread as read." : "Mark all messages in the selected thread as read.")"
                                         Tone="ButtonTone.Primary"
-                                        Disabled="@(workspace.SelectedThread is null || !workspace.SelectedThread.IsUnread || target is null || target.IsMarkingRead || target.OutcomeUnknown)"
+                                        Disabled="@(workspace.SelectedThread is not { IsUnread: true, HasNewer: false } || target is null || target.IsMarkingRead || target.OutcomeUnknown)"
                                         Click="@(() => View.MarkReadAsync(target!))"
                                         data-testid="collaboration-mark-read" />
             </Actions>
@@ -328,39 +328,14 @@
                                 </div>
                                 <div class="rounded-[1.2rem] border border-chrome-200 bg-chrome-50/80 px-4 py-4">
                                     <p class="text-xs uppercase tracking-[0.18em] text-[var(--tone-text-muted)]">Messages</p>
-                                    <p class="mt-1 text-sm font-medium text-chrome-950">@workspace.SelectedThread.Messages.Count</p>
+                                    <p class="mt-1 text-sm font-medium text-chrome-950">@workspace.SelectedThread.LastSequence</p>
                                 </div>
                                 <div class="rounded-[1.2rem] border border-chrome-200 bg-chrome-50/80 px-4 py-4">
                                     <p class="text-xs uppercase tracking-[0.18em] text-[var(--tone-text-muted)]">Participants</p>
                                     <p class="mt-1 text-sm font-medium text-chrome-950">@workspace.SelectedThread.Participants.Count</p>
                                 </div>
                             </Grid>
-                            <SectionCard Title="Transcript" Description="Durable message history with preserved author and timestamp state.">
-                                @if (workspace.SelectedThread.Messages.Count == 0) {
-                                    <EmptyState Eyebrow="No messages" Title="This thread has no messages" Description="Messages appear here after the first collaboration post is saved." />
-                                }
-                                else {
-                                    <Stack GapScale="LayoutGap.Medium">
-                                        @foreach (var collaborationMessage in workspace.SelectedThread.Messages) {
-                                            <div class="cda-panel-card--soft" data-testid="collaboration-thread-message-item">
-                                                <Split Gap="LayoutGap.Medium" AlignItems="AlignItems.Start" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
-                                                    <div>
-                                                        <p class="text-sm font-semibold text-chrome-900">@collaborationMessage.AuthorName</p>
-                                                        <p class="mt-1 text-xs text-[var(--tone-text-muted)]">@collaborationMessage.AuthorKind / @collaborationMessage.MessageKind</p>
-                                                    </div>
-                                                    <Cluster Gap="LayoutGap.Small">
-                                                        @if (collaborationMessage.RaisesEscalation) {
-                                                            <StatusBadge Tone="warning" Text="Escalation" />
-                                                        }
-                                                        <StatusBadge Tone="neutral" Text="@(collaborationMessage.CreatedAtUtc.LocalDateTime.ToString("g"))" />
-                                                    </Cluster>
-                                                </Split>
-                                                <p class="mt-3 text-sm leading-6 text-chrome-700">@collaborationMessage.Body</p>
-                                            </div>
-                                        }
-                                    </Stack>
-                                }
-                            </SectionCard>
+                            <CollaborationTranscript @key="target" View="View" Thread="workspace.SelectedThread" />
                             <SectionCard Title="Reply" Description="@(closed ? "This thread is closed. You can copy or clear an existing draft." : "Record another collaboration message on the selected thread.")">
                                 <EditForm EditContext="reply.Context" @key="reply" OnSubmit="@(() => View.ReplyAsync(target!, reply))" data-testid="collaboration-reply-form">
                                     <fieldset disabled="@reply.IsLocked">

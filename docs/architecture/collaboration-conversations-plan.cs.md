@@ -1061,6 +1061,8 @@ U agentní zprávy je potřeba odlišit původní privátní odpověď a schvál
 
 Zveřejněný příspěvek má proto vlastní identitu, zdrojovou vazbu a přesně vymezený obsah. Neukládá se automatická kopie celého agentního přepisu.
 
+<a id="datovy-model"></a>
+
 ## 4.4 Konceptuální datový model
 
 Doporučuji ponechat stávající čtyři tabulky pro původní organizační funkce a nový privátní model zavést aditivně.
@@ -1138,6 +1140,8 @@ Bez implementačního kódu doporučuji následující odpovědnosti.
 Nezaváděl bych pro každou položku samostatné rozhraní. Tyto operace se mají seskupit podle skutečných aplikačních hranic.
 
 Současný `ICollaborationWorkspaceOwner` bych zachoval pro dnešní pracovní plochu. Rozšiřování o nové oblasti má probíhat postupně, aby se z něj nestalo rozhraní řídící celou aplikaci.
+
+<a id="sdileni"></a>
 
 ## 4.6 Co sdílet a co ponechat vlastníkům
 
@@ -2480,6 +2484,8 @@ Diktování a předčítání zůstávají samostatné funkce s podstatně jedno
 
 K realizaci bych se vrátil po zavedení spolehlivé uživatelské komunikace a po doložení potřeby synchronních hovorů.
 
+<a id="externi"></a>
+
 ## 5.5 Výhled M08–M09 · Externí zprávy přes plugin connection
 
 Stávající produkt již zná pluginy, jejich oprávnění a connections.
@@ -2531,6 +2537,8 @@ Konektor nesmí zapisovat přímo do tabulek Collaboration.
 Příchozí externí text je uživatelský obsah s jasným původem. Ani případná žádost adresovaná agentovi nesmí sama získat právo zahájit interní práci.
 
 V této fázi bych nevybíral konkrétní platformu.
+
+<a id="tajne"></a>
 
 ## 5.6 Výhled M45–M46 · Tajné konverzace
 
@@ -3112,16 +3120,16 @@ Důkazy jsou zkrácené názvy symbolů nebo souborů, jejichž umístění a v�
 | M05 | Využít hlasové zadávání a čtení | Z | Existuje `ChatDictationServices`, `IAgentVoiceService` | Sdílet hlasové jádro a přidat autorizaci lidského chatu | E7 | Přepis do správného konceptu a zastavení čtení | [4.16](#hlas) |
 | M06 | Budoucí individuální a skupinové audio/video hovory | V | Konverzační Shell existuje, živou službu jsem nepotvrdil | Oddělit identitu hovoru od konverzace | Výhled | Nová živá relace nepotřebuje změnu identity chatu | [5.4](#vyhled) |
 | M07 | Hlavní komunikační scénáře | Větev | Oddělené Collaboration, Agent Chat a Simple Chat | Jednotný přístup ke všem podporovaným scénářům | E2–E8 | Všech šest kombinací a budoucí příjem mají vlastní průchod | [4.1](#architektura) |
-| M08 | Příjem zpráv přes plugin connection | V | `PluginConnectionContracts`, `PluginsApi` | Samostatný autorizovaný příjem s mapováním vlákna | Výhled | Opakovaná externí zpráva má jediný záznam | [5.5](#vyhled) |
-| M09 | Obava ze spamu a útoků | Z omezení, V funkce | Správa pluginů existuje, chatový příjem chybí | Karanténa, limity, blokace, oddělená důvěra | Výhled | Externí obsah sám nevyvolá agenta ani interní zápis | [5.5](#vyhled) |
+| M08 | Příjem zpráv přes plugin connection | V | `PluginConnectionContracts`, `PluginsApi` | Samostatný autorizovaný příjem s mapováním vlákna | Výhled | Opakovaná externí zpráva má jediný záznam | [5.5](#externi) |
+| M09 | Obava ze spamu a útoků | Z omezení, V funkce | Správa pluginů existuje, chatový příjem chybí | Karanténa, limity, blokace, oddělená důvěra | Výhled | Externí obsah sám nevyvolá agenta ani interní zápis | [5.5](#externi) |
 | M10 | Jeden uživatel a více agentů | Z | Jednotlivé běhy podporuje `AgentChatExecutionOrchestrator` | Samostatné žádosti nad společným výběrem | E8 | Selhání jednoho agenta zachová ostatní výsledky | [4.9](#agenti) |
 | M11 | Přímý chat dvou lidí | Z | `AccountCollaborationWorkspace` řeší organizační přístup | Soukromá dvojice a osobní stav | E2 | C bez členství nezíská ani náhled | [3.2](#scenare) |
 | M12 | Více lidí a jeden agent | Z | `SharedResourceAuthorization` kontroluje dostupnost agenta | Oddělit čtení odpovědi, vykonání a zdroje | E8 | B nepoužije oprávnění A | [4.9](#agenti) |
-| M13 | Skupina uživatelů | Z | `CollaborationParticipantRecord` eviduje přispěvatele | Členství s platností a pravidly historie | E2 | D vidí správnou minulost, B po odchodu ztratí přístup | [4.4](#architektura) |
+| M13 | Skupina uživatelů | Z | `CollaborationParticipantRecord` eviduje přispěvatele | Členství s platností a pravidly historie | E2 | D vidí správnou minulost, B po odchodu ztratí přístup | [4.4](#datovy-model) |
 | M14 | Jeden uživatel a agent | Z | `FloatingAgentChatCoordinator`, `SharedAgentHistory` | Otevřít existující vlastní relaci | E6 | Zachovat kontext, historii a čekající schválení | [4.11](#odkazy) |
 | M15 | Více uživatelů a více agentů | Z | Samostatní vykonavatelé existují | Řízené přizvání, souběh a oddělené identity | E8 | Dvě lidské zprávy, více agentů, žádná nekonečná reakce | [4.9](#agenti) |
 | M16 | Vazby mezi moduly | Větev | Modulové hranice jsou zavedené | Typované propojení vlastníků | E1–E9 | Ověření směru závislostí | [4.1](#architektura) |
-| M17 | Oddělení modulů s rozumným sdílením | Z+B | `ui-component-seams.md`, konverzační boundary | Sdílet doložené společné funkce | Průřezově | Lidský chat bez závislosti na spuštění MAF | [4.6](#architektura) |
+| M17 | Oddělení modulů s rozumným sdílením | Z+B | `ui-component-seams.md`, konverzační boundary | Sdílet doložené společné funkce | Průřezově | Lidský chat bez závislosti na spuštění MAF | [4.6](#sdileni) |
 | M18 | Sdílení historie, ukládání, trasování a nákladů | Z+B | Více vlastníků historie a evidence | Sdílet kontrakty, UI a korelace, zachovat autority | E1, E6–E8 | Žádný dvojí agentní běh ani dvojí účtování | [4.8](#operace) |
 | M19 | Načítání | Větev | `CollaborationService.Queries` | Samostatná strategie stránkování | E1 | Omezený dotaz pro seznam i detail | [4.7](#historie) |
 | M20 | Nenačítat všechny konverzace a zprávy najednou | Z | Seznamy po 50, celé přepisy a některé úplné agentní seznamy | Omezené dotazy u každého vlastníka | E1, E6 | Přenesené řádky nezávisí přímo na celé historii | [4.7](#historie) |
@@ -3149,8 +3157,8 @@ Důkazy jsou zkrácené názvy symbolů nebo souborů, jejichž umístění a v�
 | M42 | Sumarizace diskuse do uzlu | Z, větev | Existuje `transcript:summarize` pro jiný kontext | Výslovná příprava obsahu Project Structure | E7 | Souhrn skončí v určeném projektu | [4.14](#souhrny) |
 | M43 | Začít v Project Structure, nový blok, picker diskuse, agent nebo Simple Chat, připravená instrukce | Z | `ProjectStructureNodeCreateInput`, `CreateNodeAsync` | Průvodce od rodiče k návrhu a potvrzenému zápisu | E7 | Správný rodič, typ bloku, obsah, rozsah a původ | [4.14](#souhrny) |
 | M44 | Možná vhodnější sumarizace přes workflow | B | Workflow má vlastní běhy a obnovu | Použít pro standardizovaný vícekrokový postup | Experiment po E7 | Prokázat přínos kontroly a obnovy proti jednodušší cestě | [4.14](#souhrny) |
-| M45 | Šifrování | Větev | Privátní E2E doména v Collaboration nepotvrzena | Oddělit dostupnost obsahu od identity zprávy | Výhled | Čtecí model nevyžaduje vždy serverový text | [5.6](#vyhled) |
-| M46 | Volitelné E2E a komplikace s agenty či hledáním | V+B | Existující služby pracují se čitelným obsahem | Budoucí samostatný režim a matice funkcí | Výhled | Tajný režim může odmítnout serverové zpracování | [5.6](#vyhled) |
+| M45 | Šifrování | Větev | Privátní E2E doména v Collaboration nepotvrzena | Oddělit dostupnost obsahu od identity zprávy | Výhled | Čtecí model nevyžaduje vždy serverový text | [5.6](#tajne) |
+| M46 | Volitelné E2E a komplikace s agenty či hledáním | V+B | Existující služby pracují se čitelným obsahem | Budoucí samostatný režim a matice funkcí | Výhled | Tajný režim může odmítnout serverové zpracování | [5.6](#tajne) |
 | M47 | Eskalace | Větev | `CollaborationInboxItemKind.Escalation`, procesní události | Provázat požadavek s autoritativním během | E5 | Správná položka inboxu a eskalačního seznamu | [4.15](#eskalace) |
 | M48 | Manažer procesu založí vlákno konkrétního běhu, vysvětlí důvody a vyžádá radu | Z | Manager chat a `RecordAutomationSignalAsync` jsou oddělené | Potvrzená eskalační událost a korelovaná odpověď | E5 | Dvě spuštění mají dvě správné vazby, odpověď neobejde schválení | [4.15](#eskalace) |
 | M49 | Konverzace s více agenty | Větev | Existující agentní vykonavatelé a Shell | Koordinace samostatných příspěvků | E8 | Více agentů v jedné lidské diskusi | [4.9](#agenti) |

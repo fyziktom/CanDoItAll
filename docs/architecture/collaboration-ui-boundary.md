@@ -8,11 +8,12 @@ workspace rendering over a cohesive view contract. The host owns a per-page sess
 not a circuit-scoped workspace service. The sandbox implements the same contract with
 deterministic scenario state and renders the same components.
 
-Plain requests, snapshots, annotated editor models and the six existing enums move to
+Plain requests, snapshots, annotated editor models and enums live in
 `CanDoItAll.Modules.Collaboration.Contracts`, retaining their CLR namespace, member
 names and enum values. Persistence records, mapping configurations, the bounded context,
-transfer participant and activity mirroring remain in the module. No schema migration,
-HTTP control plane or optimistic concurrency protocol is introduced.
+transfer participant and activity mirroring remain in the module. The original UI
+extraction preserved the schema. [Conversation plan E1](collaboration-conversations-plan.cs.md#plan)
+adds ordered history to the existing organizational inbox without adding an HTTP API.
 
 The view contract is justified by the two live forms and their shared selection. A
 presentation copy per render would duplicate mutable drafts; a generic command bus or
@@ -37,8 +38,10 @@ transcript, linked context and any draft for copying or clearing.
 Quick-create has its own lifetime. Both forms check the current editor before and after
 asynchronous validation. An accepted page, tab or filter change supersedes navigation
 from a pending create. A shrinking result set reloads the last valid page. Local replies
-use `MarkAsUnread: false` and carry the observed message count, so a newer incoming
-message stays unread. Mark-read rejects a stale observation and reloads the thread.
+use `MarkAsUnread: false`. The session supplies a read observation only when it has
+the complete transcript. For a partial transcript the operator must explicitly mark
+the thread read at the end of history. A stale observation cannot clear a later
+incoming message. A conflict on explicit mark-read reloads the thread.
 
 Successful writes retain their identity even if reconciliation fails. Retry performs only
 a read. Unexpected exceptions from a dispatched command leave its submission locked with
@@ -63,9 +66,90 @@ Simple Chat have separate owners, access checks and HTTP contracts.
 
 One PostgreSQL repeatable-read transaction covers the three lists, counters, selected
 header, participants and transcript. Each list uses a stable order and a 50-row window.
-The selected detail can be outside that window. The full transcript is projected directly
-into message summaries. Its count is the read observation, so future transcript paging
-will need an independent observation of the full thread.
+The selected detail can be outside that window. The initial transcript contains at
+most 50 messages in ascending sequence order. Each additional page gets a fresh
+repeatable-read snapshot and repeats the host's access check. A thread-scoped
+`messageId` query parameter opens a window around that message. A missing or
+foreign message yields an explicit unavailable state with a way back to Latest.
+
+Each append assigns the next sequence under the existing thread write coordination.
+The unique index on `(ThreadId, Sequence)` supports both cursor directions. The
+append-only sequence starts at one, so the header's `LastSequence` and the two
+edges of a page determine whether earlier and later messages exist without reading
+an extra row. The read observation uses the last **loaded** sequence. The owner
+compares it with the durable tail in the mutation transaction.
+
+The session accepts only adjacent pages and retains up to 250 messages. It trims
+the opposite end and leaves its cursor available. Refresh updates the header and
+merges a contiguous tail only when it fits. A gap or a full window leaves the
+reader in place with Load newer and Latest
+available. Switching targets, refreshing and disposal retire the in-flight page.
+The transcript tracks the first visible message and its pixel offset through
+prepends and late height changes. Incoming messages follow the end only when the
+reader was already there. E1 detects appends on reads, with no push subscription.
+
+### Upgrading an existing PostgreSQL profile
+
+Use the [baseline procedure](../operations/postgresql-beta-baseline.md) first where
+applicable. Back up the database and rehearse the upgrade on a copy. Stop all
+writers and allow a maintenance window for the table updates and index creation.
+`20261231151719_PageCollaborationHistory` numbers historical messages per thread
+by `CreatedAtUtc, Id`, stores each thread's tail, then removes transitional defaults.
+Verify the message totals, per-thread sequences, inbox state and a new append on the
+copy. Start only upgraded writers after migration. An old binary cannot supply the
+new required columns. For rollback, stop writers and restore the verified backup
+with its matching host. Rehearse recovery separately if any writes have occurred
+since the backup.
+
+### E1 rehearsal evidence
+
+The isolated PostgreSQL 18.6 rehearsal started at `20261228015458_AddSimpleChatVoiceSettings`.
+Two threads held 10,000 and 200 synthetic messages with timestamp ties in groups
+of 200 and a combined unread count of 27. Upgrade, downgrade and a second upgrade
+preserved the original fields, participants and inbox. Each upgrade matched the
+expected rank of every message and the correct tail for each thread. EF reported
+no pending model changes.
+
+On the first upgrade the message backfill took 185 ms and the thread update
+took 3.4 ms. The observed exclusive locks lasted at least 321 ms on both tables.
+These are single observations on a temporary in-memory filesystem. Rehearse with
+the installation's actual database size and storage before scheduling downtime.
+
+The EF message queries were replayed with
+`EXPLAIN (ANALYZE, BUFFERS, SERIALIZE BINARY)`. The tail, two backward pages,
+the linked window and the forward page each scanned and returned 50 rows through
+`IX_Collaboration_Messages_ThreadId_Sequence`. Increasing the long thread to
+100,000 messages left the tail query at 50 rows and 13 KiB of serialized
+PostgreSQL results for the same payload sizes. This excludes the other workspace
+queries, Blazor render batches and network overhead.
+
+### E1 validation on the branch from `aff3bfaf0`
+
+The Release builds covered contracts, UI, the module, Web, the sandbox and the
+complete migrations project. The [focused test commands](../testing.md#collaboration-ui-slice)
+discovered and passed 139 cases on Windows.
+
+| Suite | Passed |
+|---|---:|
+| Session and URL policy | 65 |
+| Renderer and sandbox components | 29 |
+| Context mapping and tokens | 5 |
+| Routed host, reconciliation and shell | 8 |
+| Collaboration persistence and snapshots | 17 |
+| Bootstrap and migration authority | 12 |
+| Playwright with Web and the sandbox | 3 |
+
+At 1600 × 1000 the Web journey opened messages 9,951–10,000, prepended twice
+with a concurrent append and checked all 151 displayed sequences. The linked
+message was centered in the 4,975–5,024 window. The sandbox checked keyboard
+paging, late image layout and return to the latest message. The component suite
+caught a refresh evicting the first 50 messages from a full window. The corrected
+candidate preserves that range until explicit navigation.
+
+The rendering register passed for 1,423 inputs. The reviewed portability changes
+covered EF snapshot metadata and moved escalation display and projection code.
+Final enforcement passed with 16,702 reviewed findings. This is local focused
+evidence. Full repository CI and live installations are outside this run.
 
 An explicit submission ID identifies one operation. Creation reserves it for the thread
 and opening message. Reply admission coordinates the thread and submission keys. A

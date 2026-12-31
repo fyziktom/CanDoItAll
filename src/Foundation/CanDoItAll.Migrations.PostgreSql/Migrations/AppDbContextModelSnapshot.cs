@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261228015458_AddSimpleChatVoiceSettings";
+        public override string LastMigrationId => "20261231151719_PageCollaborationHistory";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -4185,6 +4185,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<bool>("RaisesEscalation")
                         .HasColumnType("boolean");
 
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
                     b.Property<Guid>("ThreadId")
                         .HasColumnType("uuid");
 
@@ -4192,7 +4195,13 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
                     b.HasIndex("ThreadId", "CreatedAtUtc");
 
-                    b.ToTable("Collaboration_Messages", (string)null);
+                    b.HasIndex("ThreadId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("Collaboration_Messages", t =>
+                        {
+                            t.HasCheckConstraint("CK_Collaboration_Messages_Sequence", "\"Sequence\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.CollaborationParticipantRecord", b =>
@@ -4267,6 +4276,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<DateTimeOffset>("LastActivityAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("LastSequence")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("PrimaryItemKind")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -4293,7 +4305,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
                     b.HasIndex("ContextKind", "ContextId");
 
-                    b.ToTable("Collaboration_Threads", (string)null);
+                    b.ToTable("Collaboration_Threads");
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.CrmHr.AiAgentProfile", b =>

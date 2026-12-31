@@ -32,12 +32,73 @@ public sealed class CollaborationSurfaceTests : BunitContext {
             Assert.Contains("Thread not found", cut.Markup);
         }
         if (scenario == CollaborationScenario.LongTranscript) {
-            Assert.Equal(60, cut.FindAll("[data-testid=collaboration-thread-message-item]").Count);
+            Assert.Equal(CollaborationMessageWindow.Size, cut.FindAll("[data-testid=collaboration-thread-message-item]").Count);
+            Assert.Contains("Messages 251–300 of 300", cut.Markup);
             Assert.Empty(cut.FindAll("script"));
             Assert.Contains("&lt;script&gt;", cut.Markup);
         }
         if (scenario is CollaborationScenario.Loading or CollaborationScenario.FailedLoad) {
             Assert.DoesNotContain("Inbox is empty", cut.Markup);
+        }
+    }
+
+    [Fact]
+    public async Task Paging_both_ways_limits_rendered_messages_and_preserves_the_reply() {
+        var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.LongTranscript)));
+        var view = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View;
+        var draft = view.Reply;
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-reply-message]").Input("Reply in progress"));
+        for (var page = 0; page < 5; ++page) {
+            await ClickAsync("collaboration-history-older");
+        }
+        Assert.Empty(cut.FindAll("[data-testid=collaboration-history-older]"));
+        Assert.True(cut.Find("[data-testid=collaboration-mark-read]").HasAttribute("disabled"));
+        Assert.Equal("Mark all as read", cut.Find("[data-testid=collaboration-mark-read]").GetAttribute("aria-label"));
+        AssertRange(1, CollaborationHistory.VisibleHistoryLimit);
+        await ClickAsync("collaboration-refresh");
+        AssertRange(1, CollaborationHistory.VisibleHistoryLimit);
+        await ClickAsync("collaboration-history-newer");
+        AssertRange(51, CollaborationHistory.VisibleHistoryLimit);
+        Assert.Empty(cut.FindAll("[data-testid=collaboration-history-newer]"));
+        Assert.False(cut.Find("[data-testid=collaboration-mark-read]").HasAttribute("disabled"));
+        await ClickAsync("collaboration-history-older");
+        await ClickAsync("collaboration-history-latest");
+        AssertRange(251, CollaborationMessageWindow.Size);
+        Assert.Same(draft, view.Reply);
+        Assert.Equal("Reply in progress", draft.Model.MessageBody);
+        Assert.True(view.Workspace!.SelectedThread!.IsUnread);
+
+        Task ClickAsync(string testId) => cut.InvokeAsync(() => cut.Find($"[data-testid={testId}]").ClickAsync(new MouseEventArgs()));
+
+        void AssertRange(int first, int count) {
+            var rows = cut.FindAll("[data-testid=collaboration-thread-message-item]");
+            Assert.Equal(Enumerable.Range(first, count).Select(index => index.ToString()), rows.Select(row => row.GetAttribute("data-sequence")));
+            Assert.Equal(count, rows.Select(row => row.GetAttribute("data-message-id")).Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public async Task Delayed_history_failure_keeps_the_transcript_and_supports_retry() {
+        var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.DelayedHistory)));
+        var view = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View;
+        var initial = view.Workspace!.SelectedThread;
+
+        await RequestPageAsync();
+        Assert.Same(initial, view.Workspace.SelectedThread);
+        Assert.Contains("page load failed", cut.Find("[data-testid=collaboration-history-error]").TextContent);
+        await RequestPageAsync();
+        Assert.Empty(cut.FindAll("[data-testid=collaboration-history-error]"));
+        Assert.Equal(2 * CollaborationMessageWindow.Size, view.Workspace.SelectedThread!.Messages.Count);
+
+        async Task RequestPageAsync() {
+            var pending = cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-history-older]").ClickAsync(new MouseEventArgs()));
+            cut.WaitForAssertion(() => Assert.True(cut.Find("[data-testid=collaboration-history-older]").HasAttribute("disabled")));
+            Assert.True(cut.Find("[data-testid=collaboration-history-latest]").HasAttribute("disabled"));
+            Assert.Equal(CollaborationReadState.Ready, view.ReadState);
+            await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-complete-pending]").ClickAsync(new MouseEventArgs()));
+            await pending;
         }
     }
 

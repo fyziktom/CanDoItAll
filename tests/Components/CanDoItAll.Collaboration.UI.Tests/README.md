@@ -13,7 +13,10 @@ dotnet test tests/Components/CanDoItAll.Collaboration.UI.Tests/CanDoItAll.Collab
 
 Controlled scenario tests cover retired admitted replies, independently pending successor
 writes, section/filter intent, delayed reconciliation with empty/remaining unread results,
-and disposal of writes and reads. They use the real scenario store and no production owner.
+and disposal of writes and reads. The long-history scenario checks both directions,
+the display limit, read eligibility, refresh and draft retention. They use the real
+scenario store and no production owner. `CollaborationSandboxBrowserTests` checks the
+scroll position across a prepend, a delayed image load, a new reply and a jump to latest.
 
 The existing Components project separately exercises the real routed host and shell over
 PostgreSQL. Its `CollaborationReconciliationTests` bind the real renderer to the production

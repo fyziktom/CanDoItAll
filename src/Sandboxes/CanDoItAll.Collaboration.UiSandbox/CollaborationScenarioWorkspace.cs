@@ -18,17 +18,20 @@ public enum CollaborationScenario {
     SavedWithRefreshWarning,
     DelayedTarget,
     DelayedReconciliation,
+    DelayedHistory,
     ClosedThread
 }
 
 public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView, IDisposable {
+    private const int LongHistorySize = CollaborationHistory.VisibleHistoryLimit + CollaborationMessageWindow.Size;
     private static readonly DateTimeOffset Epoch = new(2026, 9, 28, 10, 0, 0, TimeSpan.Zero);
     private readonly CollaborationScenario scenario;
     private readonly Action changed;
     private readonly List<CollaborationThreadDetailModel> threads = [];
     private readonly Queue<TaskCompletionSource> pending = [];
     private bool disposed;
-    private int nextId = 100;
+    private bool historyFailureShown;
+    private int nextId = LongHistorySize + 1;
     private int selectionGeneration;
     private int readGeneration;
 
@@ -40,6 +43,9 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     public bool IsMissing => Target is not null && Workspace is { SelectedThread: null };
     public bool IsReplyRetained => this.HasRetainedReplyOutsideList();
     public string? ReadError { get; private set; }
+    public bool IsLoadingHistory { get; private set; }
+    public string? HistoryError { get; private set; }
+    public Guid? HistoryAnchorMessageId => null;
     public CollaborationDraft<CollaborationThreadEditorModel> NewThread { get; private set; } = new(new());
     public CollaborationDraft<CollaborationReplyEditorModel> Reply { get; private set; } = new(new());
     public CollaborationTarget? Target { get; private set; }
@@ -59,10 +65,13 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
             threads[0] = threads[0] with { State = CollaborationThreadState.Closed };
             Reply.Model.MessageBody = "Unsent reply";
         }
-        if (scenario == CollaborationScenario.LongTranscript) {
+        if (scenario is CollaborationScenario.LongTranscript or CollaborationScenario.DelayedHistory) {
+            var paragraph = string.Join(" ", Enumerable.Repeat("Transcript text with escaped <script> markup.", 12));
             threads[0] = threads[0] with {
                 Subject = string.Join(" ", Enumerable.Repeat("A long but readable collaboration subject", 5)),
-                Messages = Enumerable.Range(1, 60).Select(index => Message(index, $"Message {index}: " + string.Join(" ", Enumerable.Repeat("Transcript text with escaped <script> markup.", 12)))).ToArray()
+                Messages = Enumerable.Range(1, LongHistorySize).Select(index =>
+                    Message(index, $"Message {index} · Příspěvek do diskuse\n\n{paragraph}", index)).ToArray(),
+                LastSequence = LongHistorySize
             };
         }
 
@@ -87,11 +96,59 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
 
     public Task RefreshAsync() => ReadAsync(scenario == CollaborationScenario.DelayedReconciliation);
 
+    public Task LoadOlderAsync(CollaborationTarget target) => LoadHistoryAsync(target, CollaborationMessageDirection.Before);
+    public Task LoadNewerAsync(CollaborationTarget target) => LoadHistoryAsync(target, CollaborationMessageDirection.After);
+    public Task JumpToLatestAsync(CollaborationTarget target) => LoadHistoryAsync(target, CollaborationMessageDirection.Latest);
+
+    private async Task LoadHistoryAsync(CollaborationTarget target, CollaborationMessageDirection direction) {
+        if (!Current(target) || IsLoadingHistory || ReadState != CollaborationReadState.Ready || Workspace?.SelectedThread is not { } current) {
+            return;
+        }
+        HistoryError = null;
+        if (scenario == CollaborationScenario.DelayedHistory && direction != CollaborationMessageDirection.Latest) {
+            var generation = readGeneration;
+            IsLoadingHistory = true;
+            changed();
+            await WaitAsync();
+            if (!Current(target) || generation != readGeneration) {
+                return;
+            }
+            IsLoadingHistory = false;
+            if (!historyFailureShown) {
+                historyFailureShown = true;
+                HistoryError = "Scenario page load failed. Try loading the messages again.";
+                changed();
+                return;
+            }
+        }
+        var thread = threads.Single(item => item.ThreadId == target.ThreadId);
+        var selected = direction switch {
+            CollaborationMessageDirection.Before when current.HasOlder => Merge(thread.Messages.Where(item => item.Sequence < current.Messages[0].Sequence).TakeLast(CollaborationMessageWindow.Size)),
+            CollaborationMessageDirection.After when current.HasNewer => Merge(thread.Messages.Where(item => item.Sequence > current.Messages[^1].Sequence).Take(CollaborationMessageWindow.Size)),
+            CollaborationMessageDirection.Latest => Latest(thread),
+            _ => current
+        };
+        Workspace = Workspace with { SelectedThread = selected };
+        changed();
+
+        CollaborationThreadDetailModel Merge(IEnumerable<CollaborationMessageSummary> messages) {
+            var page = messages.ToArray();
+            return CollaborationHistory.Merge(current, new(thread.ThreadId, page, thread.LastSequence, page[0].Sequence > 1, page[^1].Sequence < thread.LastSequence), direction);
+        }
+    }
+
+    private static CollaborationThreadDetailModel Latest(CollaborationThreadDetailModel thread) => thread with {
+        Messages = thread.Messages.TakeLast(CollaborationMessageWindow.Size).ToArray(),
+        HasOlder = thread.Messages.Count > CollaborationMessageWindow.Size
+    };
+
     private async Task ReadAsync(bool delayed, bool realign = true) {
         if (disposed) {
             return;
         }
         var generation = ++readGeneration;
+        IsLoadingHistory = false;
+        HistoryError = null;
         ReadState = Workspace is null ? CollaborationReadState.Loading : CollaborationReadState.Refreshing;
         ReadError = null;
         changed();
@@ -169,6 +226,8 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
             } else {
                 ++selectionGeneration;
                 ++readGeneration;
+                IsLoadingHistory = false;
+                HistoryError = null;
                 Target = null;
                 Reply = new(new());
                 Workspace = Workspace with { SelectedThread = null };
@@ -232,6 +291,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
         }
         var body = origin.Model.MessageBody;
         var kind = origin.Model.MessageKind;
+        var partialHistory = Workspace?.SelectedThread is { HasOlder: true } or { HasNewer: true };
         changed();
         if (scenario == CollaborationScenario.AdmittedSave) {
             await WaitAsync();
@@ -248,10 +308,12 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
             return;
         }
         var index = threads.FindIndex(item => item.ThreadId == target.ThreadId);
+        var sequence = threads[index].LastSequence + 1;
         threads[index] = threads[index] with {
-            Messages = [..threads[index].Messages, Message(nextId++, body) with { MessageKind = kind, RaisesEscalation = kind == CollaborationMessageKind.Escalation }],
-            IsUnread = false,
-            UnreadCount = 0,
+            Messages = [..threads[index].Messages, Message(nextId++, body, sequence) with { MessageKind = kind, RaisesEscalation = kind == CollaborationMessageKind.Escalation }],
+            LastSequence = sequence,
+            IsUnread = partialHistory && threads[index].IsUnread,
+            UnreadCount = partialHistory ? threads[index].UnreadCount : 0,
             ItemKind = kind == CollaborationMessageKind.Escalation ? CollaborationInboxItemKind.Escalation : threads[index].ItemKind
         };
         if (!Current(target) || !ReferenceEquals(origin, Reply)) {
@@ -262,7 +324,7 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     }
 
     public async Task MarkReadAsync(CollaborationTarget target) {
-        if (!Current(target) || target.IsMarkingRead || Workspace?.SelectedThread is not { IsUnread: true }) {
+        if (!Current(target) || target.IsMarkingRead || Workspace?.SelectedThread is not { IsUnread: true, HasNewer: false }) {
             return;
         }
         var index = threads.FindIndex(item => item.ThreadId == target.ThreadId);
@@ -330,9 +392,14 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     private bool Current(CollaborationTarget target) => !disposed && ReferenceEquals(Target, target);
 
     private void Rebuild() {
+        var selected = threads.Find(item => item.ThreadId == Target?.ThreadId);
+        if (selected is not null) {
+            var latest = Latest(selected);
+            selected = Workspace?.SelectedThread is { } current ? CollaborationHistory.Refresh(current, latest) : latest;
+        }
         var inbox = threads.Select(item => new CollaborationInboxItemSummary(item.ThreadId, item.ThreadId, item.ItemKind, item.Subject, item.Messages.LastOrDefault()?.Body ?? string.Empty, $"/collaboration?threadId={item.ThreadId:D}", item.IsUnread, item.UnreadCount, item.LastActivityAtUtc)).ToArray();
         Workspace = new(inbox, threads.Select(item => new CollaborationThreadSummary(item.ThreadId, item.Subject, item.ContextKind, item.ContextLabel, item.ItemKind, item.State, item.LastActivityAtUtc, item.Messages.Count)).ToArray(),
-            inbox.Where(item => item.ItemKind == CollaborationInboxItemKind.Escalation).ToArray(), threads.Find(item => item.ThreadId == Target?.ThreadId),
+            inbox.Where(item => item.ItemKind == CollaborationInboxItemKind.Escalation).ToArray(), selected,
             new(inbox.Sum(item => item.UnreadCount), inbox.Count(item => item.IsUnread && item.ItemKind == CollaborationInboxItemKind.Escalation)));
         PageOffset = Math.Min(PageOffset, this.LastPageOffset(Workspace.Totals));
         var window = new CollaborationListWindow(Section, UnreadOnly, PageOffset);
@@ -345,10 +412,10 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     }
 
     private static Guid Id(int value) => new(value, 0, 0, new byte[8]);
-    private static CollaborationMessageSummary Message(int id, string body) => new(Id(id), CollaborationMessageKind.Standard, CollaborationMessageAuthorKind.User, "Local operator", body, false, Epoch.AddMinutes(id));
+    private static CollaborationMessageSummary Message(int id, string body, long sequence = 1) => new(Id(id), CollaborationMessageKind.Standard, CollaborationMessageAuthorKind.User, "Local operator", body, false, Epoch.AddMinutes(id), sequence);
     private static CollaborationThreadDetailModel Thread(int id, string subject, CollaborationInboxItemKind kind, bool unread) => new(Id(id), subject, CollaborationContextKind.Manual, null, null, "Release planning", "/scheduler", kind, CollaborationThreadState.Open, unread, unread ? 1 : 0, Epoch, Epoch.AddMinutes(id),
         [new(Id(id), "local-user", "Local operator", CollaborationParticipantKind.User, "")],
-        [Message(id, $"Deterministic message for {subject}.") with { MessageKind = id == 3 ? CollaborationMessageKind.System : kind == CollaborationInboxItemKind.Escalation ? CollaborationMessageKind.Escalation : CollaborationMessageKind.Standard, RaisesEscalation = kind == CollaborationInboxItemKind.Escalation }]);
+        [Message(id, $"Deterministic message for {subject}.") with { MessageKind = id == 3 ? CollaborationMessageKind.System : kind == CollaborationInboxItemKind.Escalation ? CollaborationMessageKind.Escalation : CollaborationMessageKind.Standard, RaisesEscalation = kind == CollaborationInboxItemKind.Escalation }], LastSequence: 1);
 
     public void Dispose() {
         disposed = true;
