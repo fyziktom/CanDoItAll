@@ -126,12 +126,12 @@ public sealed class CollaborationBrowserTests(PlaywrightAppFixture fixture) {
         };
         page.Response += (_, response) => {
             if (response.Status >= 400 && response.Request.ResourceType is "stylesheet" or "script" or "font") {
-                failedAssets.Add(response.Url);
+                failedAssets.Add($"{response.Status} {new Uri(response.Url).AbsolutePath}");
             }
         };
         page.RequestFailed += (_, request) => {
             if (request.ResourceType is "stylesheet" or "script" or "font") {
-                failedAssets.Add(request.Url);
+                failedAssets.Add(new Uri(request.Url).AbsolutePath);
             }
         };
 
@@ -251,8 +251,8 @@ public sealed class CollaborationBrowserTests(PlaywrightAppFixture fixture) {
         await page.GotoAsync($"{fixture.BaseUrl}/collaboration?threadId={Guid.NewGuid():D}");
         await ReadyAsync(page);
         await Assertions.Expect(page.GetByText("Thread not found", new() { Exact = true })).ToBeVisibleAsync();
+        Assert.True(failedAssets.Count == 0, string.Join(Environment.NewLine, failedAssets.Distinct()));
         Assert.Empty(errors);
-        Assert.Empty(failedAssets);
         var serverLog = fixture.GetLogSnapshot(1000);
         await File.WriteAllTextAsync(Path.Combine(artifacts, "production-server.log"), serverLog);
         Assert.DoesNotContain("Unhandled exception", serverLog, StringComparison.OrdinalIgnoreCase);

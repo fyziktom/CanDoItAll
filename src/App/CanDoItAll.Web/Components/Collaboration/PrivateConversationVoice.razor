@@ -10,73 +10,82 @@
 @inject IJSRuntime JS
 @inject ILogger<PrivateConversationVoice> Log
 
-<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
-    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-        <Button Text="@(expanded ? "Close voice" : "Voice")" Icon="mic" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                Disabled="loading" Click="ToggleAsync" data-testid="private-voice" />
-        @if (expanded && !loading && agents.Count == 0) {
-            <SmallText>No available agent voice profiles.</SmallText>
-        }
-        @if (notice is not null) {
-            <SmallText role="status" data-testid="private-voice-status">@notice</SmallText>
-        }
-    </Cluster>
-    @if (expanded && agents.Count > 0) {
-        <FormField Text="Use voice settings from">
-            <SelectInput @bind-Value="agentId" @bind-Value:after="ChooseAsync" disabled="@(loading || active is not null)" data-testid="private-voice-agent">
-                <option value="">Select an agent…</option>
-                @foreach (var agent in agents) {
-                    <option value="@agent.Id">@agent.Name</option>
-                }
-            </SelectInput>
-        </FormField>
-        @if (access is { } profile) {
-            <SmallText>Audio or the selected text will go to the configured voice service, which may be external and may charge for use.</SmallText>
-            @if (active is { } run) {
-                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                    @if (recording) {
-                        <Button Text="Stop and add to draft" Size="ButtonSize.Small" Click="@(() => FinishAsync(run))" data-testid="private-voice-finish" />
-                    }
-                    <Button Text="@(run.Message is null ? "Cancel recording" : "Stop playback")" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                            Click="CancelAsync" data-testid="private-voice-cancel" />
-                </Cluster>
-                @if (!string.IsNullOrWhiteSpace(partialText)) {
-                    <SmallText role="status">@partialText</SmallText>
-                }
+<Button Text="Voice" Icon="mic" Size="ButtonSize.Small" Tone="ButtonTone.Default" title="Dictate or read aloud"
+        aria-expanded="@(expanded ? "true" : "false")" Disabled="@(loading || Disabled)" Click="ToggleAsync" data-testid="private-voice" />
+@if (expanded) {
+    <aside class="private-tool-pane" aria-label="Voice" data-testid="private-tool-pane">
+        <div class="private-tool-heading">
+            <strong>Voice</strong>
+            <Button Icon="close" aria-label="Close voice" title="Close voice" Disabled="loading" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="ToggleAsync" />
+        </div>
+        <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+            @if (!loading && agents.Count == 0) {
+                <SmallText>No available agent voice profiles.</SmallText>
             }
-            else {
-                @if (profile.Microphone is not null && AppendDraft.HasDelegate) {
-                    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                        <Button Text="Start dictation" Icon="mic" Size="ButtonSize.Small" Disabled="releasing" Click="@(() => BeginAsync(profile, null))" data-testid="private-voice-start" />
-                        <SmallText>@profile.Microphone · Review the draft before sending.</SmallText>
-                    </Cluster>
-                }
-                @if (profile.Speech is not null && Detail.Messages.Count > 0) {
-                    <FormField Text="Message to read aloud">
-                        <SelectInput @bind-Value="messageId" data-testid="private-voice-message">
-                            <option value="">Select a message…</option>
-                            @foreach (var entry in Detail.Messages.Reverse()) {
-                                <option value="@entry.MessageId">@entry.Author.DisplayName · @entry.CreatedAtUtc.LocalDateTime.ToString("g") · @Preview(entry.Body)</option>
-                            }
-                        </SelectInput>
-                    </FormField>
-                    @if (Detail.Messages.FirstOrDefault(item => item.MessageId == messageId) is { } selected) {
-                        <SmallText Style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:9rem;overflow:auto" data-testid="private-voice-preview">@selected.Body</SmallText>
+            @if (notice is not null) {
+                <SmallText role="status" data-testid="private-voice-status">@notice</SmallText>
+            }
+            @if (agents.Count > 0) {
+                <FormField Text="Use voice settings from">
+                    <SelectInput @bind-Value="agentId" @bind-Value:after="ChooseAsync" disabled="@(loading || active is not null)" data-testid="private-voice-agent">
+                        <option value="">Select an agent…</option>
+                        @foreach (var agent in agents) {
+                            <option value="@agent.Id">@agent.Name</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                @if (access is { } profile) {
+                    <SmallText>Audio or the selected text will go to the configured voice service, which may be external and may charge for use.</SmallText>
+                    @if (active is { } run) {
                         <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                            <Button Text="Read aloud" Icon="volume_up" Size="ButtonSize.Small" Disabled="releasing" Click="@(() => BeginAsync(profile, selected))" data-testid="private-voice-read" />
-                            <SmallText>@profile.Speech</SmallText>
+                            @if (recording) {
+                                <Button Text="Stop and add to draft" Size="ButtonSize.Small" Click="@(() => FinishAsync(run))" data-testid="private-voice-finish" />
+                            }
+                            <Button Text="@(run.Message is null ? "Cancel recording" : "Stop playback")" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                    Click="CancelAsync" data-testid="private-voice-cancel" />
                         </Cluster>
+                        @if (!string.IsNullOrWhiteSpace(partialText)) {
+                            <SmallText role="status">@partialText</SmallText>
+                        }
+                    }
+                    else {
+                        @if (profile.Microphone is not null && AppendDraft.HasDelegate) {
+                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                <Button Text="Start dictation" Icon="mic" Size="ButtonSize.Small" Disabled="releasing" Click="@(() => BeginAsync(profile, null))" data-testid="private-voice-start" />
+                                <SmallText>@profile.Microphone · Review the draft before sending.</SmallText>
+                            </Cluster>
+                        }
+                        @if (profile.Speech is not null && Detail.Messages.Count > 0) {
+                            <FormField Text="Message to read aloud">
+                                <SelectInput @bind-Value="messageId" data-testid="private-voice-message">
+                                    <option value="">Select a message…</option>
+                                    @foreach (var entry in Detail.Messages.Reverse()) {
+                                        <option value="@entry.MessageId">@entry.Author.DisplayName · @entry.CreatedAtUtc.LocalDateTime.ToString("g") · @Preview(entry.Body)</option>
+                                    }
+                                </SelectInput>
+                            </FormField>
+                            @if (Detail.Messages.FirstOrDefault(item => item.MessageId == messageId) is { } selected) {
+                                <SmallText Style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:9rem;overflow:auto" data-testid="private-voice-preview">@selected.Body</SmallText>
+                                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                    <Button Text="Read aloud" Icon="volume_up" Size="ButtonSize.Small" Disabled="releasing" Click="@(() => BeginAsync(profile, selected))" data-testid="private-voice-read" />
+                                    <SmallText>@profile.Speech</SmallText>
+                                </Cluster>
+                            }
+                        }
+                        @if (profile.Microphone is null && profile.Speech is null) {
+                            <SmallText>Voice services are disabled in this profile.</SmallText>
+                        }
                     }
                 }
-                @if (profile.Microphone is null && profile.Speech is null) {
-                    <SmallText>Voice services are disabled in this profile.</SmallText>
-                }
             }
-        }
-    }
-</Stack>
+        </Stack>
+    </aside>
+}
 
 @code {
+    [Parameter] public bool Visible { get; set; } = true;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<bool> ExpandedChanged { get; set; }
     [Parameter, EditorRequired] public ConversationDetail Detail { get; set; } = default!;
     [Parameter, EditorRequired] public EventCallback<string> AppendDraft { get; set; }
 
@@ -106,6 +115,11 @@
     private string? partialText;
 
     protected override async Task OnParametersSetAsync() {
+        if (!Visible && expanded) {
+            expanded = false;
+            access = null;
+            await CancelAsync();
+        }
         if (ReferenceEquals(previous, Detail)) {
             return;
         }
@@ -132,6 +146,7 @@
         }
         await CancelAsync();
         expanded = !expanded;
+        await ExpandedChanged.InvokeAsync(expanded);
         agentId = null;
         access = null;
         messageId = null;

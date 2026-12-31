@@ -29,6 +29,10 @@ class CollaborationTranscript extends HTMLElement {
     capture() {
         this.previousTop = this.scrollTop;
         this.atLatest = this.dataset.hasNewer !== "true" && this.scrollHeight - this.clientHeight - this.scrollTop <= 2;
+        const latest = this.parentElement.querySelector("[data-latest]");
+        if (latest) {
+            latest.hidden = this.atLatest;
+        }
         const tail = BigInt(this.dataset.tailSequence);
         if (this.atLatest || this.seenTail === undefined) {
             this.seenTail = tail;

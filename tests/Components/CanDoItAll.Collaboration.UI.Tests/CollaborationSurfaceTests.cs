@@ -43,6 +43,38 @@ public sealed class CollaborationSurfaceTests : BunitContext {
     }
 
     [Fact]
+    public async Task Discussion_keeps_sender_time_message_kind_and_accessible_controls_together() {
+        var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
+        var history = cut.Find("[data-testid=collaboration-transcript]");
+        Assert.Equal("Message history", history.GetAttribute("aria-label"));
+        Assert.Equal("0", history.GetAttribute("tabindex"));
+        Assert.Equal("Message kind", cut.Find("[data-testid=collaboration-reply-kind]").GetAttribute("aria-label"));
+        Assert.Equal("Reply", cut.Find("[data-testid=collaboration-reply-message]").GetAttribute("aria-label"));
+        Assert.Equal("false", cut.Find("[data-testid=collaboration-filter-unread]").GetAttribute("aria-pressed"));
+        var initials = cut.FindComponents<Avatar>().Select(avatar => avatar.Instance.FallbackText).Distinct().ToArray();
+        Assert.Equal(new string?[] { "AM", "EN", "Lo" }, initials);
+        Assert.Empty(cut.FindAll("article img"));
+        var thread = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View.Workspace!.SelectedThread!;
+        var days = thread.Messages.Select(message => message.CreatedAtUtc.LocalDateTime.Date).Distinct().Count();
+        Assert.Equal(days, cut.FindAll("[data-testid=collaboration-day]").Count);
+        Assert.DoesNotContain("Messages 1–8 of 8", cut.Markup);
+        Assert.True(cut.Find("[data-latest]").HasAttribute("hidden"));
+        Assert.All(cut.FindAll("article time"), time => {
+            Assert.False(string.IsNullOrWhiteSpace(time.GetAttribute("title")));
+            Assert.Equal(time.GetAttribute("title"), time.GetAttribute("aria-label"));
+        });
+
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-filter-unread]").ClickAsync(new MouseEventArgs()));
+        Assert.Equal("true", cut.Find("[data-testid=collaboration-filter-unread]").GetAttribute("aria-pressed"));
+        await cut.InvokeAsync(() => cut.FindAll("[data-testid=collaboration-inbox-item] button")
+            .Single(button => button.TextContent.Contains("Approval needed", StringComparison.Ordinal)).ClickAsync(new MouseEventArgs()));
+        var message = cut.Find("article[data-testid=collaboration-thread-message-item]");
+        Assert.Contains("Local operator", message.TextContent);
+        Assert.Contains("Escalation", message.TextContent);
+        Assert.NotNull(message.QuerySelector("time[datetime]"));
+    }
+
+    [Fact]
     public async Task Paging_both_ways_limits_rendered_messages_and_preserves_the_reply() {
         var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.LongTranscript)));

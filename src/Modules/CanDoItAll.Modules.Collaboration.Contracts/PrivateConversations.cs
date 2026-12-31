@@ -25,6 +25,27 @@ public enum ConversationTargetKind {
 public sealed record ConversationReference(ConversationTargetKind Kind, Guid Id, Guid? ProjectId = null, Guid? LifetimeId = null);
 public sealed record ConversationLink(ConversationReference Reference, string Label, string Route);
 
+public static class ConversationLinkSearch {
+    public static IReadOnlyDictionary<string, ConversationTargetKind> Sources { get; } = new Dictionary<string, ConversationTargetKind>(StringComparer.OrdinalIgnoreCase) {
+        ["contact"] = ConversationTargetKind.Contact,
+        ["account"] = ConversationTargetKind.CrmAccount,
+        ["opportunity"] = ConversationTargetKind.CrmOpportunity,
+        ["interaction"] = ConversationTargetKind.CrmInteraction,
+        ["workflow"] = ConversationTargetKind.WorkflowDefinition,
+        ["process"] = ConversationTargetKind.ProcessDefinition,
+        ["workflow-run"] = ConversationTargetKind.WorkflowExecution,
+        ["process-run"] = ConversationTargetKind.ProcessExecution
+    }.AsReadOnly();
+
+    public static string Format(ConversationTargetKind kind, string term) {
+        if (kind == ConversationTargetKind.Project) {
+            return term;
+        }
+        var prefix = Sources.Single(source => source.Value == kind).Key;
+        return $"{prefix}:{term}";
+    }
+}
+
 public interface IConversationLinks {
     Task<IReadOnlyList<ConversationLink>> SearchAsync(string query, CancellationToken token = default);
     Task<ConversationLink?> ResolveAsync(ConversationReference reference, CancellationToken token = default);

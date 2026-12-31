@@ -45,7 +45,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
                     """
                 : $"Private suggestion {calls.Count}";
             return Results.Json(new {
-                id = "chatcmpl-private", @object = "chat.completion", created = 1000, model = "gpt-4.1-mini",
+                id = "chatcmpl-private", @object = "chat.completion", created = 1000, model = SharedChatModel,
                 choices = new[] { new { index = 0, message = new { role = "assistant", content = answer }, finish_reason = "stop" } },
                 usage = new { prompt_tokens = 10, completion_tokens = 2, total_tokens = 12 }
             });
@@ -75,7 +75,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var provider = await catalog.SaveProviderAsync(new ProviderProfileEditorModel {
             Name = "Conversation test", Kind = ProviderKind.OpenAi, Transport = ProviderTransportKind.ChatCompletions,
             BaseUrl = address + "/v1", ApiKeyEnvironmentVariable = $"secret:{secret.Value:D}",
-            DefaultModel = "gpt-4.1-mini", SuggestedModels = ["gpt-4.1-mini"], IsEnabled = true, ModelPrices = TestPrices()
+            DefaultModel = SharedChatModel, SuggestedModels = [SharedChatModel], IsEnabled = true, ModelPrices = TestPrices()
         });
         var voice = scope.ServiceProvider.GetRequiredService<IAgentVoiceService>();
         var audio = await voice.GetSettingsAsync();
@@ -85,7 +85,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var agents = new List<Guid>();
         foreach (var name in new[] { "Alpha writer", "Beta reviewer" }) {
             agents.Add(await catalog.SaveAgentAsync(new AgentEditorModel {
-                Name = name, Instructions = "Respond in plain text.", ProviderProfileId = provider, Model = "gpt-4.1-mini",
+                Name = name, Instructions = "Respond in plain text.", ProviderProfileId = provider, Model = SharedChatModel,
                 Status = AgentLifecycleStatus.Active, VoiceAccess = new() { CanUseVoiceMode = true }
             }));
         }
@@ -117,6 +117,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByTestId("private-agent-confirm").ClickAsync();
         var toDraft = page.GetByRole(AriaRole.Button, new() { Name = "Add suggestion to draft" });
         await Assertions.Expect(toDraft).ToHaveCountAsync(2, new() { Timeout = 30000 });
+        await VerifyConversationLayoutAsync(page, "agents", pane: true);
         Assert.Equal(2, calls.Count);
         Assert.All(calls, sent => {
             Assert.Contains(selected, sent);
@@ -127,6 +128,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(draft).ToHaveValueAsync("Alpha writer — Private suggestion 1");
         await page.GetByTestId("private-voice").ClickAsync();
         await page.GetByTestId("private-voice-agent").SelectOptionAsync(agents[0].ToString());
+        await Assertions.Expect(page.GetByTestId("private-agent")).ToHaveCountAsync(0);
+        await VerifyConversationLayoutAsync(page, "voice", pane: true);
         var start = page.GetByTestId("private-voice-start");
         var stop = page.GetByTestId("private-voice-finish");
         await start.ClickAsync();
@@ -221,7 +224,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             IsEnabled = true, SupportsStreaming = false, SupportsTools = false
         });
         var agents = new List<Guid>();
-        foreach (var (name, provider, model) in new[] { ("Cloud reviewer", cloud, "gpt-4.1-mini"), ("Local reviewer", local, localModel) }) {
+        foreach (var (name, provider, model) in new[] { ("Cloud reviewer", cloud, SharedChatModel), ("Local reviewer", local, localModel) }) {
             agents.Add(await catalog.SaveAgentAsync(new AgentEditorModel {
                 Name = name, Instructions = "Extract the exact delivery code from the supplied text. Answer with only that code." +
                     (provider == local ? " /no_think" : string.Empty),
@@ -274,7 +277,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Assert.Equal(account, record.AccountId);
             Assert.Equal(agent == agents[0] ? cloud : local, record.ProviderId);
             Assert.Equal(agent == agents[0] ? ProviderKind.OpenAi : ProviderKind.Ollama, record.ProviderKind);
-            Assert.StartsWith(agent == agents[0] ? "gpt-4.1-mini" : localModel, record.Model, StringComparison.Ordinal);
+            Assert.StartsWith(agent == agents[0] ? SharedChatModel : localModel, record.Model, StringComparison.Ordinal);
             Assert.True(record.InputTokens > 0);
             Assert.True(record.OutputTokens > 0);
             billed.Add(new { Provider = record.ProviderKind.ToString(), record.Model, record.InputTokens, record.OutputTokens, record.CompletedAtUtc });

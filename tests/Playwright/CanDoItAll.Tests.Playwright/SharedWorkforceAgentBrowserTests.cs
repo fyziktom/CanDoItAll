@@ -86,12 +86,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var provider = await catalog.SaveProviderAsync(new ProviderProfileEditorModel {
             Name = "Workforce model", Kind = ProviderKind.OpenAi, Transport = ProviderTransportKind.ChatCompletions,
             BaseUrl = "http://127.0.0.1:1/v1", ApiKeyEnvironmentVariable = $"secret:{secret.Value:D}",
-            DefaultModel = "gpt-4.1-mini", SuggestedModels = ["gpt-4.1-mini"], IsEnabled = true,
-            ModelPrices = [new() { Model = "gpt-4.1-mini", TariffKind = ProviderTariffKind.ExplicitFree }]
+            DefaultModel = SharedChatModel, SuggestedModels = [SharedChatModel], IsEnabled = true,
+            ModelPrices = [new() { Model = SharedChatModel, TariffKind = ProviderTariffKind.ExplicitFree }]
         });
         Task<Guid> AgentAsync(string name) => catalog.SaveAgentAsync(new AgentEditorModel {
             Name = name, Instructions = "Review the project brief.", Status = AgentLifecycleStatus.Active,
-            ProviderProfileId = provider, Model = "gpt-4.1-mini", AvatarImageUrl = AgentAvatarImageCatalog.BundledAvatarUrls[4]
+            ProviderProfileId = provider, Model = SharedChatModel, AvatarImageUrl = AgentAvatarImageCatalog.BundledAvatarUrls[4]
         });
         const string assignedName = "Brief reviewer";
         const string excludedName = "Contract reviewer";

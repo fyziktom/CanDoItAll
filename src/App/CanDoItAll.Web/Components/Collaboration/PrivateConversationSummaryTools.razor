@@ -7,16 +7,19 @@
 @inject ILogger<PrivateConversationSummaryTools> Logger
 
 @if (Context.Detail.Messages.Count > 0 || open) {
-    <Cluster Gap="LayoutGap.Small">
-        <Button Text="@(open ? "Close review" : "Review messages")" Icon="summarize" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                Disabled="busy" Click="Toggle" data-testid="private-review" />
-    </Cluster>
+    <Button Text="Review" Icon="summarize" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+            title="Review messages and prepare a summary, tag or task" aria-expanded="@(open && Visible ? "true" : "false")"
+            Disabled="@(busy || Disabled)" Click="ToggleAsync" data-testid="private-review" />
 }
-@if (open) {
-    <SectionCard Title="Review messages">
+@if (open && Visible) {
+    <aside class="private-tool-pane" aria-label="Review messages" data-testid="private-tool-pane">
+        <div class="private-tool-heading">
+            <strong>Review messages</strong>
+            <Button Icon="close" aria-label="Close review" title="Close review" Disabled="busy" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="ToggleAsync" />
+        </div>
         <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
             @if (source is null) {
-                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
                     <FormField Text="First message">
                         <SelectInput @bind-Value="first" data-testid="private-review-first">@Options</SelectInput>
                     </FormField>
@@ -31,12 +34,13 @@
                         </SelectInput>
                     </FormField>
                     @if (kind == ConversationReviewKind.Summary) {
-                        <FormField Text="Earlier starting message number (optional)">
-                            <InputNumber TValue="long?" @bind-Value="earlier" min="1" disabled="@busy" data-testid="private-review-earlier" />
+                        <FormField Text="Earlier message # (optional)">
+                            <NumberInput TValue="long?" @bind-Value="earlier" min="1" step="1" disabled="@busy"
+                                         placeholder="Use the first message selected above" data-testid="private-review-earlier" />
                         </FormField>
                     }
                     <Button Text="Preview selection" Disabled="busy" Click="@(() => RunAsync(CaptureAsync))" data-testid="private-review-preview" />
-                </Cluster>
+                </Stack>
             } else {
                 @if (sections.Length > 1) {
                     <SmallText role="status" data-testid="private-review-coverage">
@@ -130,13 +134,13 @@
                 <SmallText role="status" data-testid="private-review-status">@status</SmallText>
             }
         </Stack>
-    </SectionCard>
+    </aside>
 }
 
 @code {
     private RenderFragment Options => @<text>
         @foreach (var message in Context.Detail.Messages) {
-            <option value="@message.MessageId">#@message.Sequence · @message.Author.DisplayName · @message.CreatedAtUtc.ToString("u")</option>
+            <option value="@message.MessageId">#@message.Sequence · @message.Author.DisplayName · @message.CreatedAtUtc.LocalDateTime.ToString("g")</option>
         }
     </text>;
 }

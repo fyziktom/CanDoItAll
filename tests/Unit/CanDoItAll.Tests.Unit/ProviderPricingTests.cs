@@ -15,6 +15,7 @@ public sealed class ProviderPricingTests
 {
     public static TheoryData<string, decimal, decimal, decimal, decimal> CurrentRateCases => new() {
         { OpenAiModelIds.Gpt62Sol, 2m, 0.1m, 2.5m, 10m },
+        { OpenAiModelIds.Gpt63Astra, 8m, 0.4m, 10m, 40m },
         { OpenAiModelIds.Gpt62Astra, 8m, 0.4m, 10m, 40m },
         { OpenAiModelIds.Gpt61Terra, 1m, 0.05m, 1.25m, 5m },
         { OpenAiModelIds.Gpt61Sol, 2m, 0.1m, 2.5m, 10m },
@@ -791,7 +792,7 @@ public sealed class ProviderPricingTests
     [InlineData("Custom provider", "https://api.openai.com/v1", false)]
     [InlineData("OpenAI default", "https://example.test/api.openai.com/v1", false)]
     public async Task Pricing_refresh_filters_retired_families_only_in_managed_chat(string name, string url, bool managed) {
-        string[] active = [OpenAiModelIds.Gpt6Luna, OpenAiModelIds.Gpt62Sol, "gpt-5.5", "gpt-5.10"];
+        string[] active = [OpenAiModelIds.Gpt6Luna, OpenAiModelIds.Gpt62Sol, OpenAiModelIds.Gpt63Astra, "gpt-5.5", "gpt-5.10"];
         string[] retired = ["gpt-5.4-preview", "gpt-5.4-mini-2026-03-17", "gpt-5", "gpt-4-turbo", "gpt-3.5-turbo", "chatgpt-4o-latest", "o3-pro"];
         var payload = System.Text.Json.JsonSerializer.Serialize(new { data = active.Concat(retired).Select(id => new { id }) });
         var connector = new OpenAiProviderAdministrationConnector(new FakeHttpClientFactory(_ =>

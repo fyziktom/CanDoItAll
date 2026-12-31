@@ -36,6 +36,15 @@ public sealed class ManagedSeedProviderFallbacksTests
     }
 
     [Fact]
+    public void Managed_openai_prefers_luna_for_new_chat_and_the_latest_available_astra_for_flagship_accounts() {
+        string[] astra = [OpenAiModelIds.Gpt62Astra, OpenAiModelIds.Gpt63Astra];
+        Assert.Equal(OpenAiModelIds.Gpt63Astra, OpenAiStarterServices.RecommendChat(astra));
+        Assert.Equal(OpenAiModelIds.Gpt6Luna, OpenAiStarterServices.RecommendChat([.. astra, OpenAiModelIds.Gpt6Luna]));
+        Assert.DoesNotContain(ManagedSeedProviderFallbacks.OpenAiSuggestedModels, OpenAiModelSuggestions.IsRetiredChatModel);
+        Assert.Null(OpenAiStarterServices.RecommendChat(["gpt-4.1", "gpt-4.1-mini", "gpt-4.1-nano"]));
+    }
+
+    [Fact]
     public void Managed_seed_openai_suggestions_include_real_gpt_5_6_variants_without_a_family_alias()
     {
         Assert.Equal(OpenAiModelIds.Gpt6Luna, ManagedSeedProviderFallbacks.OpenAiDefaultModel);

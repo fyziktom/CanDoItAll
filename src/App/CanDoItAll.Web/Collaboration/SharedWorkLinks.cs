@@ -19,24 +19,13 @@ internal sealed class SharedWorkLinks(SharedProjectWebSession session, IConversa
     IPartyRecordQueryService directory, CrmService crm, SharedAutomationReader automation, SharedAutomationActivity activity) {
     private const string DirectoryPath = "/crm-hr/directory";
     private const string CrmPath = "/crm-hr/crm";
-    private static readonly Dictionary<string, ConversationTargetKind> Sources = new(StringComparer.OrdinalIgnoreCase) {
-        ["contact"] = ConversationTargetKind.Contact,
-        ["account"] = ConversationTargetKind.CrmAccount,
-        ["opportunity"] = ConversationTargetKind.CrmOpportunity,
-        ["interaction"] = ConversationTargetKind.CrmInteraction,
-        ["workflow"] = ConversationTargetKind.WorkflowDefinition,
-        ["process"] = ConversationTargetKind.ProcessDefinition,
-        ["workflow-run"] = ConversationTargetKind.WorkflowExecution,
-        ["process-run"] = ConversationTargetKind.ProcessExecution
-    };
-
     internal static WorkSearch? Parse(string text) {
         var colon = text.IndexOf(':');
-        return colon > 0 && Sources.TryGetValue(text[..colon].Trim(), out var kind)
+        return colon > 0 && ConversationLinkSearch.Sources.TryGetValue(text[..colon].Trim(), out var kind)
             ? new(kind, text[(colon + 1)..].Trim()) : null;
     }
 
-    internal static bool Supports(ConversationTargetKind kind) => Sources.ContainsValue(kind);
+    internal static bool Supports(ConversationTargetKind kind) => ConversationLinkSearch.Sources.Values.Contains(kind);
 
     private async Task<ApiSessionIdentity> RequireViewerAsync(Guid user, CancellationToken token) {
         var (_, account) = await session.RequireBrowserSessionAsync(token);

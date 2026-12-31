@@ -34,6 +34,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await guest.GetByTestId("private-compose").FillAsync(topic);
         await guest.GetByTestId("private-send").ClickAsync();
         await Assertions.Expect(page.GetByTestId("private-message").Last).ToContainTextAsync(topic, new() { Timeout = 20000 });
+        await VerifyConversationLayoutAsync(page, "incoming", pane: true);
         await page.GetByTestId("private-tools-toggle").ClickAsync();
         await page.GetByTestId("private-agent").SelectOptionAsync(agent.ToString());
         await page.GetByTestId("private-agent-participate").ClickAsync();

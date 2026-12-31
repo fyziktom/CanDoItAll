@@ -194,7 +194,9 @@ release/merge closure, a frozen checkpoint, or a named invalidation trigger.
 
 ## OpenAI catalog, December 2026
 
-GPT-6 Luna is the default for new chat providers. The installer and managed model pickers include GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra. The model picker and API pricing refresh omit GPT-5.4 and earlier chat families from the managed catalog. Custom OpenAI-compatible providers can list the model IDs served by their own endpoint. Startup refreshes the managed catalog. Deployments with `AgentFramework:Providers:SeedDefaults=false` supply their own provider bindings for every agent. Existing agents can continue to request an explicitly configured older model. Completed executions retain their recorded price snapshots.
+GPT-6 Luna is the default for new chat providers and the shared workspace browser tests. The installer and managed model pickers include [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra), GPT-6.2 Sol, GPT-6.2 Astra and GPT-6.1 Terra. When an account offers both Astra versions, setup recommends 6.3 ahead of 6.2. GPT-6.3 Astra supports Responses and Chat Completions with fixed reasoning efforts from `low` through `max`.
+
+The model picker and API pricing refresh omit GPT-5.4 and earlier chat families from the managed catalog. Custom OpenAI-compatible providers can list the model IDs served by their own endpoint. Startup refreshes the managed catalog. Deployments with `AgentFramework:Providers:SeedDefaults=false` supply their own provider bindings for every agent. Review explicit GPT-4.1 and GPT-4.1 mini bindings before [OpenAI retires them on January 14, 2027](https://developers.openai.com/api/docs/deprecations). Test the replacement with the same tools and transport. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) requires `reasoning_effort=none` for function calls on Chat Completions. Completed executions retain their recorded price snapshots.
 
 Standard USD prices per million tokens are listed below. For requests with more than 272,000 input tokens, input and cache rates double and output rates increase by 50% across the whole request. The cache-write column applies to the default 30-minute retention. [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
 
@@ -202,6 +204,7 @@ Standard USD prices per million tokens are listed below. For requests with more 
 | --- | ---: | ---: | ---: | ---: |
 | GPT-6 Luna | 0.10 | 0.01 | 0.125 | 0.50 |
 | GPT-6.2 Sol | 2 | 0.10 | 2.50 | 10 |
+| GPT-6.3 Astra | 8 | 0.40 | 10 | 40 |
 | GPT-6.2 Astra | 8 | 0.40 | 10 | 40 |
 | GPT-6.1 Terra | 1 | 0.05 | 1.25 | 5 |
 | GPT-5.6 Sol | 5 | 0.50 | 6.25 | 30 |

@@ -32,10 +32,42 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         Assert.Equal("Unsent reply", view.Sent!.Body);
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag]").ClickAsync(new MouseEventArgs()));
         Assert.Same(Assert.Single(view.Detail.Messages), view.Picker.Entry);
+        cut.Render();
+        Assert.Single(cut.FindAll("[data-testid=private-picker]"));
+        Assert.Equal("Unsent reply", view.Composer.Body);
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-name]").Input("Review"));
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-save]").ClickAsync(new MouseEventArgs()));
         Assert.Same(view.Picker, view.Tagged);
         Assert.Equal("Review", view.Tagged!.Query);
+    }
+
+    [Fact]
+    public async Task Topic_chip_searches_the_exact_tag_without_replacing_the_current_draft() {
+        var view = new Workspace();
+        var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-compose]").Input("Local draft"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-topic]").ClickAsync(new MouseEventArgs()));
+        Assert.Equal(ConversationPanel.Search, view.Picker.Panel);
+        Assert.Same(view.Picker, view.Searched);
+        Assert.Equal("Release review", view.Searched!.Query);
+        Assert.Equal("Local draft", view.Composer.Body);
+    }
+
+    [Fact]
+    public async Task Switching_link_source_invalidates_a_matching_term_and_preserves_the_original_query() {
+        var view = new Workspace();
+        await view.ShowAsync(ConversationPanel.Link);
+        view.Picker.Query = "Meridian";
+        view.Picker.AppliedQuery = "Meridian";
+        view.Picker.Searched = true;
+        view.Picker.Links = [new(new(ConversationTargetKind.Project, Guid.NewGuid(), LifetimeId: Guid.NewGuid()), "Meridian", "/projects")];
+        var cut = Render<PrivateConversationPicker>(parameters => parameters.Add(picker => picker.View, view));
+        Assert.Single(cut.FindAll("[data-testid=private-link-result]"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-link-source]").Change(nameof(ConversationTargetKind.Contact)));
+        Assert.Empty(cut.FindAll("[data-testid=private-link-result]"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-link-search]").ClickAsync(new MouseEventArgs()));
+        Assert.Equal("contact:Meridian", view.Searched!.SearchQuery);
+        Assert.Equal("Meridian", view.Picker.Query);
     }
 
     [Fact]
@@ -71,6 +103,27 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         Assert.Equal("Recipient", Assert.Single(view.Started.Recipients).DisplayName);
     }
 
+    [Fact]
+    public async Task Dismiss_during_creation_keeps_the_pending_submission_and_ignores_a_stale_dialog() {
+        var view = new Workspace { Saving = true };
+        await view.ShowAsync(ConversationPanel.New);
+        var pending = view.Picker;
+        var cut = Render<PrivateConversationPicker>(parameters => parameters.Add(picker => picker.View, view));
+        var dialog = cut.FindComponent<Dialog>().Instance;
+        var previous = dialog.OnClose;
+        await cut.InvokeAsync(dialog.OnDialogDismissRequested);
+        Assert.Same(pending, view.Picker);
+
+        view.Saving = false;
+        await view.ShowAsync(ConversationPanel.Link);
+        var current = view.Picker;
+        await cut.InvokeAsync(() => previous.InvokeAsync());
+        Assert.Same(current, view.Picker);
+        cut.Render();
+        await cut.InvokeAsync(cut.FindComponent<Dialog>().Instance.OnDialogDismissRequested);
+        Assert.Equal(ConversationPanel.None, view.Picker.Panel);
+    }
+
     private sealed class Workspace : IPrivateConversationsView {
         public ConversationPerson Actor { get; } = new(Guid.NewGuid(), "Author");
         public IReadOnlyList<ConversationSummary> Items => [Detail.Summary];
@@ -84,18 +137,19 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         public bool Archived => false;
         public int Offset => 0;
         public bool Loading => false;
-        public bool Saving => false;
+        public bool Saving { get; set; }
         public bool Dirty => Composer.IsDirty;
         public string? Error => null;
         public ConversationComposer? Sent { get; private set; }
         public ConversationPicker? Started { get; private set; }
+        public ConversationPicker? Searched { get; private set; }
         public ConversationPicker? Tagged { get; private set; }
         public CollaborationMessageWindow Page { get; private set; }
 
         public Workspace() {
             var summary = new ConversationSummary(Guid.NewGuid(), ConversationKind.Direct, "Sample", ConversationMembership.Active,
                 false, false, 1, DateTimeOffset.UnixEpoch, Guid.NewGuid());
-            Detail = new(summary, [], [new(Guid.NewGuid(), 20, Actor, "<script>body</script>", DateTimeOffset.UnixEpoch, [], null)], true, true);
+            Detail = new(summary, [], [new(Guid.NewGuid(), 20, Actor, "<script>body</script>", DateTimeOffset.UnixEpoch, ["Release review"], null)], true, true);
             Composer = new(summary.MembershipId);
         }
 
@@ -128,7 +182,11 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         public Task RefreshAsync() => throw new NotSupportedException();
         public Task SelectAsync(Guid? conversationId, Guid? messageId = null) => throw new NotSupportedException();
         public Task ListAsync(bool archived, int offset) => throw new NotSupportedException();
-        public Task FindAsync(ConversationPicker picker) => throw new NotSupportedException();
+        public Task FindAsync(ConversationPicker picker) {
+            Searched = picker;
+            return Task.CompletedTask;
+        }
+
         public Task ChangeAsync(ConversationSummary summary, ConversationMembershipChange change, Guid? userId = null, Guid? targetMembershipId = null) => throw new NotSupportedException();
         public Task MarkReadAsync(ConversationDetail detail) => throw new NotSupportedException();
         public Task ArchiveAsync(ConversationSummary summary) => throw new NotSupportedException();

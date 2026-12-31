@@ -6,7 +6,7 @@
 @inject IJSRuntime Browser
 @inject ILogger<PrivateConversationArchive> Log
 
-<Button Text="Export or import" Tone="ButtonTone.Default" Icon="download" Click="Open" data-testid="private-transfer" />
+<Button Text="@(Detail is null ? "Export or import" : "Transfer")" title="Export or import private copies" Tone="ButtonTone.Default" Icon="import_export" Size="ButtonSize.Small" Click="Open" data-testid="private-transfer" />
 <Dialog IsOpen="@open" DenseChrome="true" Size="ModalSize.Medium" Title="Conversation archive"
         Eyebrow="Personal copies" CloseOnBackdrop="false" OnClose="Close" TestId="private-transfer-dialog">
     <ChildContent>

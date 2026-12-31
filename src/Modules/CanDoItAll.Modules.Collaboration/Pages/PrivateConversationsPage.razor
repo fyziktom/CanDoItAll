@@ -7,10 +7,7 @@
     <EmptyState Eyebrow="Conversations" Title="Private conversations are unavailable" Description="Use a shared workspace with a signed-in account." />
 }
 else {
-    <PrivateConversationsSurface View="session" Interactive="interactive" KeepsEditor="KeepsEditor" Tools="RenderTools" />
-    @if (session.Actor is not null && session.Detail is null) {
-        @ConversationArchive
-    }
+    <PrivateConversationsSurface View="session" Interactive="interactive" KeepsEditor="KeepsEditor" Tools="RenderTools" Archive="ConversationArchive" />
 }
 
 @code {

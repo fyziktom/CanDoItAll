@@ -61,6 +61,15 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
             threads.Add(Thread(3, "System checkpoint", CollaborationInboxItemKind.Notification, false));
         }
 
+        if (scenario == CollaborationScenario.Representative) {
+            threads[0] = ReleaseDiscussion(threads[0]);
+            threads[1] = threads[1] with {
+                Messages = [threads[1].Messages[0] with { Body = "Please approve the revised maintenance window." }]
+            };
+            threads[2] = threads[2] with {
+                Messages = [threads[2].Messages[0] with { Body = "Staging backup completed successfully." }]
+            };
+        }
         if (scenario == CollaborationScenario.ClosedThread) {
             threads[0] = threads[0] with { State = CollaborationThreadState.Closed };
             Reply.Model.MessageBody = "Unsent reply";
@@ -409,6 +418,31 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
             Threads = Page(Workspace.Threads, CollaborationSection.Threads)
         };
         T[] Page<T>(IEnumerable<T> items, CollaborationSection section) => items.Skip(window.OffsetFor(section)).Take(CollaborationListWindow.Size).ToArray();
+    }
+
+    private static CollaborationThreadDetailModel ReleaseDiscussion(CollaborationThreadDetailModel thread) {
+        var lead = new CollaborationParticipantSummary(Id(20), "lead", "Alex Morgan", CollaborationParticipantKind.User, "Release lead");
+        var tester = new CollaborationParticipantSummary(Id(21), "tester", "Eva Nováková", CollaborationParticipantKind.User, "QA");
+        var local = thread.Participants[0];
+        CollaborationMessageSummary[] messages = [
+            Post(1, lead, "Can we move the release to Thursday? That gives us one more day to test the upgrade."),
+            Post(2, tester, "Thursday works. Both test databases are ready."),
+            Post(3, local, "I moved the maintenance window to 14:00. The updated schedule is linked here."),
+            Post(4, tester, "I’ll run the upgrade and check that we can restore the backup.\nI can share the results by noon."),
+            Post(5, lead, "Thanks, Eva. Who can check the release notes?"),
+            Post(6, local, "I’ll review the notes this morning."),
+            Post(7, tester, "Upgrade and restore passed. Both databases are back online."),
+            Post(8, lead, "Ready for Thursday. Please confirm the new window in Scheduler.")
+        ];
+        return thread with {
+            Participants = [local, lead, tester],
+            Messages = messages,
+            LastSequence = messages.Length,
+            LastActivityAtUtc = messages[^1].CreatedAtUtc
+        };
+
+        static CollaborationMessageSummary Post(int sequence, CollaborationParticipantSummary author, string body) =>
+            Message(10 + sequence, body, sequence) with { AuthorName = author.DisplayName };
     }
 
     private static Guid Id(int value) => new(value, 0, 0, new byte[8]);

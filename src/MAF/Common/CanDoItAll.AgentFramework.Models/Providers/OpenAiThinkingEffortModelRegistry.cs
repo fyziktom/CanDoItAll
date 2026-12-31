@@ -82,6 +82,7 @@ internal static class OpenAiThinkingEffortModelRegistry
 
     private static readonly OpenAiThinkingEffortModelDefinition[] Definitions =
     [
+        Supported(OpenAiModelIds.Gpt63Astra, LowThroughMax),
         Supported(OpenAiModelIds.Gpt62Astra, LowThroughMax),
         Supported(OpenAiModelIds.Gpt62Sol, LowThroughMax),
         Supported(OpenAiModelIds.Gpt61Terra, NoneThroughMax),

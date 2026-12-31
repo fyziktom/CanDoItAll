@@ -5,15 +5,20 @@
     }
     var busy = View.Loading || View.Saving;
     var locked = View.Saving || picker.Unconfirmed;
+    Task CloseAsync() => View.Saving || View.Picker != picker
+        ? Task.CompletedTask : View.ShowAsync(ConversationPanel.None);
 }
 
-<SurfaceCard>
+@{
+    RenderFragment Content = @<text>
     <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
-        <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween">
-            <strong>@Title(picker.Panel)</strong>
-            <Button Text="Close" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="View.Saving"
-                    Click="@(() => View.ShowAsync(ConversationPanel.None))" data-testid="private-close" />
-        </Split>
+        @if (picker.Panel == ConversationPanel.Search) {
+            <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween">
+                <strong>@Title(picker.Panel)</strong>
+                <Button Text="Close" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="View.Saving"
+                        Click="CloseAsync" data-testid="private-close" />
+            </Split>
+        }
         @if (picker.Panel == ConversationPanel.Members && View.Detail is { } detail) {
             var summary = detail.Summary;
             @foreach (var member in detail.Members) {
@@ -98,14 +103,28 @@
             }
         }
         else if (picker.Panel == ConversationPanel.Link && View.Composer is { } composer) {
-            <SmallText>Search projects, or enter “project name / item” to find tasks, files and nodes.</SmallText>
-            <SmallText>For contacts and CRM, start with contact:, account:, opportunity: or interaction: followed by a name. For automation, use workflow:, process:, workflow-run: or process-run:. Runs cover the last 30 days.</SmallText>
-            <FormField Text="Find an item">
-                <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="100" data-testid="private-link-query" />
+            <FormField Text="Look in">
+                <SelectInput @bind-Value="picker.LinkSource" data-testid="private-link-source" disabled="@busy">
+                    <option value="@ConversationTargetKind.Project">Projects and project items</option>
+                    @foreach (var kind in ConversationLinkSearch.Sources.Values) {
+                        <option value="@kind">@KindLabel(kind)</option>
+                    }
+                </SelectInput>
             </FormField>
-            <Button Text="Search" Size="ButtonSize.Small" Disabled="busy" Click="@(() => View.FindAsync(picker))" data-testid="private-link-search" />
+            <FormField Text="Find an item">
+                <ChildContent>
+                    <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="100" data-testid="private-link-query"
+                               placeholder="@(picker.LinkSource == ConversationTargetKind.Project ? "Project name or project / item" : "Search by name")" />
+                </ChildContent>
+                <End>
+                    <Button Text="Search" Size="ButtonSize.Small" Disabled="busy" Click="@(() => View.FindAsync(picker))" data-testid="private-link-search" />
+                </End>
+            </FormField>
+            @if (picker.LinkSource is ConversationTargetKind.ProcessExecution or ConversationTargetKind.WorkflowExecution) {
+                <SmallText>Runs are available for the past 30 days.</SmallText>
+            }
             <SmallText>Only people who already have access can open a link.</SmallText>
-            @if (picker.Searched && picker.AppliedQuery == (picker.Query?.Trim() ?? string.Empty)) {
+            @if (picker.Searched && picker.AppliedQuery == picker.SearchQuery) {
                 @foreach (var link in picker.Links) {
                     <Button @key="link.Reference" Text="@($"{KindLabel(link.Reference.Kind)} · {link.Label}")" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
                             Click="@(() => AttachAsync(picker, composer, link))" data-testid="private-link-result" />
@@ -138,6 +157,9 @@
                     <Button Text="@suggestion" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => picker.Query = suggestion)" />
                 }
             </Cluster>
+            @if (picker.Entry is { } target) {
+                <SmallText>Through #@target.Sequence · @target.Author.DisplayName · @target.CreatedAtUtc.LocalDateTime.ToString("g")</SmallText>
+            }
             <FormField Text="Number of messages ending here">
                 <NumberInput @bind-Value="picker.TagCount" min="1" max="@CollaborationMessageWindow.Size" step="1" data-testid="private-tag-count" />
             </FormField>
@@ -145,7 +167,20 @@
                     Click="@(() => View.TagAsync(picker))" data-testid="private-tag-save" />
         }
     </Stack>
-</SurfaceCard>
+    </text>;
+}
+@if (picker.Panel == ConversationPanel.Search) {
+    @Content
+} else {
+    <Dialog IsOpen="true" DenseChrome="true" Size="ModalSize.Medium" CloseOnBackdrop="false" ShowCloseButton="@(!View.Saving)"
+            Title="@Title(picker.Panel)" OnClose="CloseAsync" TestId="private-picker">
+        @if (View.Error is { } error) {
+            <Alert>@error</Alert>
+        }
+        @Content
+    </Dialog>
+}
+
 
 @code {
     [Parameter, EditorRequired] public IPrivateConversationsView View { get; set; } = default!;
@@ -159,11 +194,11 @@
         ConversationTargetKind.CrmAccount => "CRM account",
         ConversationTargetKind.CrmOpportunity => "CRM opportunity",
         ConversationTargetKind.CrmInteraction => "CRM interaction",
-        ConversationTargetKind.WorkflowDefinition => "workflow definition",
-        ConversationTargetKind.ProcessDefinition => "process definition",
-        ConversationTargetKind.WorkflowExecution => "workflow run",
-        ConversationTargetKind.ProcessExecution => "process run",
-        ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation => "process run",
+        ConversationTargetKind.WorkflowDefinition => "Workflow definition",
+        ConversationTargetKind.ProcessDefinition => "Process definition",
+        ConversationTargetKind.WorkflowExecution => "Workflow run",
+        ConversationTargetKind.ProcessExecution => "Process run",
+        ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation => "Process run",
         _ => kind.ToString()
     };
 
@@ -194,7 +229,7 @@
 
     private Task AttachAsync(ConversationPicker picker, ConversationComposer composer, ConversationLink link) {
         if (View.Picker != picker || View.Composer != composer || composer.Unconfirmed || !picker.Links.Contains(link) ||
-            picker.AppliedQuery != (picker.Query?.Trim() ?? string.Empty)) {
+            picker.AppliedQuery != picker.SearchQuery) {
             return Task.CompletedTask;
         }
         composer.Reference = link.Reference;

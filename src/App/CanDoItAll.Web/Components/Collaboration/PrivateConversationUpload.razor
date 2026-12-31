@@ -9,7 +9,7 @@
 @inject IConversationLinks Links
 @inject ILogger<PrivateConversationUpload> Logger
 
-<Button Text="Upload file" Icon="upload_file" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+<Button Text="Upload" title="Upload a file to a project" Icon="upload_file" Tone="ButtonTone.Default" Size="ButtonSize.Small"
         Disabled="@busy" Click="OpenAsync" data-testid="private-upload" />
 <Dialog IsOpen="@open" DenseChrome="true" Size="ModalSize.Medium" Title="Upload to a project" CloseOnBackdrop="false"
         ShowCloseButton="@(!busy)" OnClose="Close" TestId="private-upload-dialog">

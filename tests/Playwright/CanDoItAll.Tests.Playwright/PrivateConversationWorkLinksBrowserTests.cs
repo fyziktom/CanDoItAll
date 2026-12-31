@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.CrmHr;
 using CanDoItAll.Modules.Projects;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var chooser = await author.RunAndWaitForFileChooserAsync(() => author.GetByTestId("private-upload-input").ClickAsync());
         await chooser.SetFilesAsync(new FilePayload { Name = name, MimeType = "text/plain", Buffer = bytes });
         await Assertions.Expect(author.GetByTestId("private-upload-dialog")).ToContainTextAsync(name);
+        await CaptureConversationAsync(author, "upload");
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var scan = scanner.VerifyScanAsync(Convert.ToHexString(SHA256.HashData(bytes)), true, deadline.Token);
         await author.GetByTestId("private-upload-save").ClickAsync();
@@ -30,7 +32,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await author.GetByTestId("private-send").ClickAsync();
         await Assertions.Expect(author.GetByTestId("private-message").Last).ToContainTextAsync(body);
         await author.GetByTestId("private-message").Last.GetByTestId("private-open-link").ClickAsync();
-        await AssertReadablePreviewAsync(author.GetByTestId("file-interaction"), marker);
+        var preview = author.GetByTestId("file-interaction");
+        await Assertions.Expect(preview).ToBeVisibleAsync(new() { Timeout = 30000 });
+        await AssertReadablePreviewAsync(preview, marker);
         Assert.Contains($"lifetime={project.LifetimeId:D}", author.Url, StringComparison.Ordinal);
         await guest.GotoAsync(author.Url);
         await Assertions.Expect(guest.GetByTestId("file-interaction")).ToHaveCountAsync(0);
@@ -51,13 +55,16 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await author.GotoAsync(thread);
         await Assertions.Expect(author.GetByTestId("private-workspace")).ToHaveAttributeAsync("data-interactive", "true");
         await author.GetByTestId("private-link").ClickAsync();
-        await author.GetByTestId("private-link-query").FillAsync("contact: Meridian");
+        await author.GetByTestId("private-link-source").SelectOptionAsync(nameof(ConversationTargetKind.Contact));
+        await author.GetByTestId("private-link-query").FillAsync("Meridian");
         await author.GetByTestId("private-link-search").ClickAsync();
         var results = author.GetByTestId("private-link-result");
         await Assertions.Expect(results).ToHaveCountAsync(1);
         await Assertions.Expect(results).ToContainTextAsync(contact.DisplayName);
+        await CaptureConversationAsync(author, "contact");
         await Assertions.Expect(author.GetByTestId("private-workspace")).Not.ToContainTextAsync(hidden.DisplayName);
         await results.ClickAsync();
+        await Assertions.Expect(author.GetByText("Linked Contact", new() { Exact = true })).ToBeVisibleAsync();
         const string body = "Review the directory contact.";
         await author.GetByTestId("private-compose").FillAsync(body);
         await author.GetByTestId("private-send").ClickAsync();

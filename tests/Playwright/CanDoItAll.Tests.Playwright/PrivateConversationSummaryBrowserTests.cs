@@ -28,6 +28,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(message)));
         await Assertions.Expect(page.GetByTestId("private-review-chat")).ToHaveCountAsync(0);
         await page.GetByTestId("private-review-draft").FillAsync(approved);
+        await VerifyConversationLayoutAsync(page, "summary", pane: true);
         await page.GetByTestId("private-review-publish").ClickAsync();
         await page.GetByTestId("private-review-project").SelectOptionAsync(project.Id.ToString("D"));
         await page.GetByTestId("private-review-title").FillAsync(title);
@@ -59,7 +60,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var provider = await AddLiveProviderAsync(host, scope.ServiceProvider);
         var chats = scope.ServiceProvider.GetRequiredService<ILlmChatDefinitionApplicationService>();
         var created = await chats.CreateAsync(new("Private delivery summary", "Synthetic review", "",
-            "Summarize the supplied delivery code by repeating only the exact code.", provider, "gpt-4.1-mini",
+            "Summarize the supplied delivery code by repeating only the exact code.", provider, SharedChatModel,
             new(), null, null, "Delivery summary"));
         Assert.True(created.IsSuccess);
         var definition = created.Value!.Definition;
@@ -69,8 +70,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         }
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
         await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
-        await using var other = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
+        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1680, Height = 1000 } });
+        await using var other = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1680, Height = 1000 } });
         var page = await OpenPrivatePairAsync(context, host, password);
         var peer = await SignInAsync(other, host, "peer", password);
         await peer.GotoAsync(page.Url);
@@ -92,7 +93,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         try {
             await Assertions.Expect(page.GetByTestId("private-review-draft")).ToHaveValueAsync("COBALT73", new() { Timeout = 90000 });
             var usage = await page.GetByTestId("private-review-usage").InnerTextAsync();
-            Assert.Contains("gpt-4.1-mini", usage);
+            Assert.Contains(SharedChatModel, usage);
             Assert.Matches(@"[1-9]\d* tokens", usage);
             await Assertions.Expect(page.GetByTestId("private-review-send")).ToBeDisabledAsync();
             await Assertions.Expect(page.GetByTestId("private-compose")).ToHaveValueAsync("");

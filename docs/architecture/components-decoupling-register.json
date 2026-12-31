@@ -6642,7 +6642,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationArchive.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationArchive.razor",
-      "sha256_lf": "d3e3e870a28347ff34d55047fe748b8e456f1ede64dbf86bcf0c63d9d52f4257",
+      "sha256_lf": "70be93a336d912a3afcdb7672c83dc2209185505f57cdd70854e93d2a59964d7",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationArchive",
@@ -6693,7 +6693,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
-      "sha256_lf": "00bffe6b1d3ec345f7734574524d026af3564f0b4a4ad82635b5fd0569392f8e",
+      "sha256_lf": "fe5b0db80494b9310e8f228718f5e5a74b317dfd7fea3dae967e3950908c181b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSummaryTools",
@@ -6706,14 +6706,14 @@
       "visual_owner": "PrivateConversationSummaryTools",
       "descendants": [
         "Button",
-        "SectionCard",
         "Stack",
-        "Cluster",
         "FormField",
         "SelectInput",
-        "TextInput",
+        "NumberInput",
+        "SmallText",
         "TextAreaInput",
-        "SmallText"
+        "Cluster",
+        "TextInput"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -6723,7 +6723,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor.cs",
-      "sha256_lf": "0c7ee47488699d7f77ad969938b2fc86ec2ea92e97fe6296807bd0d4ef9160d9",
+      "sha256_lf": "24a4c395cef6f6c390f5f080ffde86e6ebbb9efa973f6084e5057dac7b2e330c",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSummaryTools",
@@ -6763,7 +6763,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
-      "sha256_lf": "b5f4bf522b389cc0bc159e42e60639fc20325f4107f98f040e535302da1d87b2",
+      "sha256_lf": "b26b389f34f2ae0e407dcd8eb0b697a71e7d3d2a795245dc4e348c89efb61fb1",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
@@ -6775,31 +6775,50 @@
       "native_owner": "PrivateConversationsPage.ToolContext, ConversationTaskService and ConversationAgentActions",
       "visual_owner": "PrivateConversationTools",
       "descendants": [
+        "PrivateConversationUpload",
+        "PrivateConversationVoice",
+        "Button",
+        "PrivateConversationSummaryTools",
         "ProcessRecommendation",
         "PrivateConversationArchive",
-        "PrivateConversationVoice",
-        "Cluster",
-        "Button",
-        "SectionCard",
+        "SmallText",
         "Stack",
+        "Cluster",
         "FormField",
         "TextInput",
         "SelectInput",
-        "InputDate",
-        "SmallText",
-        "TextAreaInput",
-        "PrivateConversationSummaryTools",
-        "PrivateConversationUpload"
+        "DateInput",
+        "TextAreaInput"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The shared layout supplies optional controls keyed to the current membership. The user reviews the task destination and title or material selected for an agent before any write or model call. Local relevance suggestions and feedback are separate from the explicit paid request. Approved transcript sharing shows the exact reader and text before posting a revocable link. The selected history offers its checked project context in a separate tab and can reopen the current user’s original Agent Chat."
+      "rationale": "A membership-keyed tool rail coordinates one visible conversation panel. Task, voice, history, review and transfer remain with their existing owners. Project changes and disclosures still require explicit confirmation."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.css",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.css",
+      "sha256_lf": "7e94ee04c8488b896b51b0205af797cbba810346e7346de225c4246e9ae75b20",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor"
+      ],
+      "native_owner": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Positions desktop tool controls and the single independently scrollable tool panel next to the conversation."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.cs",
-      "sha256_lf": "d7d528577244a30b27494fd3a084dc62ef9b01e655c60a1df6cb35df1b2b93aa",
+      "sha256_lf": "c5130c80c518fc169a53e0b9368ca10c7dcc55201e31ea2fc8400a63a0e8f06a",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
@@ -6819,7 +6838,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationUpload.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationUpload.razor",
-      "sha256_lf": "acc63601b97bd12bc7ce21451e211fa83f983ef5e7f68db4e2d9330b47fccc11",
+      "sha256_lf": "d7b07ba58d2f851eaa861593d6c91d6ee89135f66fc918edcd18490288dce625",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationUpload",
@@ -6851,7 +6870,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationVoice.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationVoice.razor",
-      "sha256_lf": "5cc82faed32bb55957630d1d9f1cb5247460062e5368ce7ea9c7fb5900a623ee",
+      "sha256_lf": "3d8caecdee718798b680f0705b5fc06b911d4baa8f26fcf21a4e4a055b7f3450",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationVoice",
@@ -6863,12 +6882,12 @@
       "native_owner": "IPrivateConversationVoicePolicy, IAgentVoiceService and IAgentLiveTranscriptionService",
       "visual_owner": "PrivateConversationVoice",
       "descendants": [
-        "Stack",
-        "Cluster",
         "Button",
+        "Stack",
         "SmallText",
         "FormField",
-        "SelectInput"
+        "SelectInput",
+        "Cluster"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -13971,7 +13990,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/PrivateConversationsPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/PrivateConversationsPage.razor",
-      "sha256_lf": "951fd8e9d77a55ae44625ad245face57c2bd28e9c02291b13a151939ba7eec2e",
+      "sha256_lf": "55f596a5ba501afed8b9e7124bb1dd7da6fa67287d35c66e7c2e2d13cf5a46c6",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Collaboration.Pages.PrivateConversationsPage",
@@ -20741,7 +20760,7 @@
     {
       "identity": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/Components/App.razor",
       "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/Components/App.razor",
-      "sha256_lf": "61173cddfe3969ebf916fdc68782cd32911a5ec03ef7ffacd97d4f65083fb3c7",
+      "sha256_lf": "983b7112cf24c3b2c17fcaeaef0eff5291b4126b72007813e18615384ce5687b",
       "kind": "RAZOR",
       "role": "SCENARIO",
       "type": "CanDoItAll.Collaboration.UiSandbox.Components.App",
@@ -31784,7 +31803,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor",
-      "sha256_lf": "ee76262477b920062c5756af30f68140c594666976920510bda067a6ba122901",
+      "sha256_lf": "516153d9719b2046b928796e584d89f3cd2eae23f7d2258596291ef3388854be",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.CollaborationTranscript",
@@ -31796,14 +31815,13 @@
       "native_owner": "CollaborationWorkspaceSession or CollaborationScenarioWorkspace",
       "visual_owner": "CanDoItAll.Collaboration.UI",
       "descendants": [
-        "SectionCard",
-        "Button",
-        "StatusBadge",
         "Stack",
-        "Cluster",
         "SmallText",
-        "Split",
-        "EmptyState"
+        "Cluster",
+        "Button",
+        "EmptyState",
+        "Avatar",
+        "StatusBadge"
       ],
       "assets": "CanDoItAll.Collaboration.UI",
       "scenario": "CanDoItAll.Collaboration.UI",
@@ -31811,9 +31829,29 @@
       "rationale": "The transcript renders keyed message rows and accessible paging controls. The captured target goes to the host for paging. The component loads its browser module for scroll position."
     },
     {
+      "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor.css",
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor.css",
+      "sha256_lf": "e95d6e0f56c9c4b307c1558b64a66c87126e6099c1fed45bccde71b36770a137",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Collaboration.UI/CanDoItAll.Collaboration.UI.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Collaboration.UI/CollaborationTranscript.razor"
+      ],
+      "native_owner": "CanDoItAll.Collaboration.UI.CollaborationTranscript",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Collaboration.UI",
+      "scenario": "CanDoItAll.Collaboration.UI",
+      "evidence": "CanDoItAll.Collaboration.UI",
+      "rationale": "Styles organizational replies and the bounded history viewport."
+    },
+    {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
-      "sha256_lf": "329b06b0f0731f4fb58f2892322691de635eff45f0622c515c1ce863c2796f98",
+      "sha256_lf": "57e8222932eb33eb06fe08c9b25807879ab943a2857d8daa8f701c4125b4aa44",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.CollaborationWorkspaceSurface",
@@ -31827,6 +31865,28 @@
       "visual_owner": "CanDoItAll.Collaboration.UI",
       "descendants": [
         "DraftNavigationGuard",
+        "PageScaffold",
+        "PageHeader",
+        "PageHeaderActionButton",
+        "Cluster",
+        "ListDetailShell",
+        "Stack",
+        "Tabs",
+        "TabsItem",
+        "Button",
+        "StatusBadge",
+        "EditForm",
+        "DataAnnotationsValidator",
+        "Grid",
+        "FormField",
+        "TextInput",
+        "ValidationMessage",
+        "SelectInput",
+        "TextAreaInput",
+        "EmptyState",
+        "SelectionListItem",
+        "SmallText",
+        "SectionHeading",
         "CollaborationTranscript"
       ],
       "assets": "CanDoItAll.Collaboration.UI",
@@ -31835,9 +31895,29 @@
       "rationale": "The workspace uses host-owned drafts, list totals and the bounded thread snapshot. Marking all messages as read is disabled while newer history is missing."
     },
     {
+      "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.css",
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.css",
+      "sha256_lf": "3b1fd200d3fde6aa4388f3542c9d4d6bae87fb318dab657e841395f8454f986b",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Collaboration.UI/CanDoItAll.Collaboration.UI.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor"
+      ],
+      "native_owner": "CanDoItAll.Collaboration.UI.CollaborationWorkspaceSurface",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Collaboration.UI",
+      "scenario": "CanDoItAll.Collaboration.UI",
+      "evidence": "CanDoItAll.Collaboration.UI",
+      "rationale": "Keeps the organizational queue and editor visible around the scrolling transcript."
+    },
+    {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
-      "sha256_lf": "cbd62ad025b43790bdb74b37db05e72e4d6830e785f1607dc1b271affaddd00f",
+      "sha256_lf": "250ed640ac8b79688c367b7c3697d96a8f1480555e2ed4cfcff022f81533e5b5",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.CollaborationWorkspaceSurface",
@@ -31857,7 +31937,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
-      "sha256_lf": "d4216d241297bed0082b6917929b8e369797d0477fe9c0112a8b29a4ce10fd7f",
+      "sha256_lf": "6c18abd45e21a8a9ce498b2d1f6ac17df94c93a12e0e0476bacc5638538483eb",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.PrivateConversationPicker",
@@ -31870,7 +31950,6 @@
       "native_owner": "PrivateConversationSession",
       "visual_owner": "CanDoItAll.Collaboration.UI",
       "descendants": [
-        "SurfaceCard",
         "Stack",
         "Split",
         "Button",
@@ -31881,17 +31960,19 @@
         "SelectInput",
         "TextInput",
         "SelectionListItem",
-        "NumberInput"
+        "NumberInput",
+        "Dialog",
+        "Alert"
       ],
       "assets": "CanDoItAll.Collaboration.UI",
       "scenario": "CanDoItAll.Collaboration.UI",
       "evidence": "CanDoItAll.Collaboration.UI",
-      "rationale": "The picker displays authorized people, references, tag suggestions and search hits supplied by the session. Selection and confirmation return typed actions to the host. The picker explains the authorized source prefixes and labels approved transcript, definition and run links by target type."
+      "rationale": "Search stays in the inbox. Independent member, link and tag forms use a dialog and the session-owned picker."
     },
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor",
-      "sha256_lf": "f7cbf665cd880f162a1776e9860f528bd4cdc6251795e4a5e41ca238577a4f88",
+      "sha256_lf": "a204aa9066282759654a2ff2ebeb1980c0915131b1f6233b756234f271f72fce",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.PrivateConversationTranscript",
@@ -31904,23 +31985,39 @@
       "visual_owner": "CanDoItAll.Collaboration.UI",
       "descendants": [
         "EmptyState",
-        "Stack",
         "Cluster",
         "Button",
-        "SmallText",
-        "Split",
-        "StatusBadge",
-        "PrivateConversationPicker"
+        "SmallText"
       ],
       "assets": "CanDoItAll.Collaboration.UI",
       "scenario": "CanDoItAll.Collaboration.UI",
       "evidence": "CanDoItAll.Collaboration.UI",
-      "rationale": "The transcript displays keyed rows and exact links. Paging, link resolution and tags use the current detail. The renderer owns the browser callback lifetime and the session validates positions against the current membership."
+      "rationale": "Displays dated author-aligned messages, reference actions and clickable tag filters. The message id remains the scroll anchor. The conversation picker belongs to the surrounding surface."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor.css",
+      "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor.css",
+      "sha256_lf": "add8c3d9025785c4afeb6f59740426831aae2a47b300485c8fc9ef601ff96654",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Collaboration.UI/CanDoItAll.Collaboration.UI.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor"
+      ],
+      "native_owner": "CanDoItAll.Collaboration.UI.PrivateConversationTranscript",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Collaboration.UI",
+      "scenario": "CanDoItAll.Collaboration.UI",
+      "evidence": "CanDoItAll.Collaboration.UI",
+      "rationale": "Sizes the anchored scroll region and renders own and peer messages with inline topic controls."
     },
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor",
-      "sha256_lf": "831b6351f43c210261a5ca048d99647865f45a7f50e3fafbd71ed5d97d449c1e",
+      "sha256_lf": "b0dee22720e53dfd5b233f72985034df7a231f74cdfe62843d31195babd3dc8c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.PrivateConversationsSurface",
@@ -31943,19 +32040,37 @@
         "Cluster",
         "Stack",
         "PrivateConversationPicker",
-        "SelectionListItem",
         "StatusBadge",
-        "Split",
         "SectionHeading",
         "PrivateConversationTranscript",
-        "FormField",
         "TextAreaInput",
-        "EmptyState"
+        "EmptyState",
+        "Icon"
       ],
       "assets": "CanDoItAll.Collaboration.UI",
       "scenario": "CanDoItAll.Collaboration.UI",
       "evidence": "CanDoItAll.Collaboration.UI",
-      "rationale": "The reusable view renders invitations, personal archive controls, the current membership and its composer. The session supplies state and commands. Web tools enter through an optional fragment."
+      "rationale": "The inbox, bounded conversation and one-row editor share the available desktop height. The host provides authorized tool and archive fragments. Tag, link and membership dialogs preserve the keyed draft."
+    },
+    {
+      "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor.css",
+      "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor.css",
+      "sha256_lf": "4c0e0fdcaff8b7d9d3c454b6f2fc3a5bd9292a357cb992f52f80a8ace4da973f",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/UI/CanDoItAll.Collaboration.UI/CanDoItAll.Collaboration.UI.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor"
+      ],
+      "native_owner": "CanDoItAll.Collaboration.UI.PrivateConversationsSurface",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Collaboration.UI",
+      "scenario": "CanDoItAll.Collaboration.UI",
+      "evidence": "CanDoItAll.Collaboration.UI",
+      "rationale": "Keeps the inbox, conversation and persistent editor within the available desktop work area."
     },
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/_Imports.razor",
@@ -32000,7 +32115,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/wwwroot/transcript.js",
       "path": "src/UI/CanDoItAll.Collaboration.UI/wwwroot/transcript.js",
-      "sha256_lf": "24262883d0c36a16c9533adbdf2788859a6fb6138ba0cd7576ccf435daa8f2e6",
+      "sha256_lf": "648f509730dc753a98a59c7dd7d25354b92001e6a1b38ebe86772df6dc07d2ea",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",

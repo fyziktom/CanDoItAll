@@ -12,63 +12,71 @@
 else {
     var first = current.Messages[0].Sequence;
     var last = current.Messages[^1].Sequence;
-    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
-        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-            @if (current.HasOlder) {
-                <Button Text="Load older" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" data-load-older="true"
-                        Click="@(() => View.PageAsync(current, CollaborationMessageWindow.Before(first)))" data-testid="private-older" />
-            }
-            @if (current.HasNewer) {
-                <Button Text="Load newer" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
-                        Click="@(() => View.PageAsync(current, CollaborationMessageWindow.After(last)))" data-testid="private-newer" />
-            }
-            <Button Text="Latest" Icon="arrow_downward" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
-                    Click="@(() => LatestAsync(current))" data-testid="private-latest" />
-            <SmallText role="status" data-history-notice="true" hidden>New messages below</SmallText>
-        </Cluster>
+    DateTime? day = null;
+    <div class="private-history">
+        @if (current.HasOlder || current.HasNewer) {
+            <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.Center">
+                @if (current.HasOlder) {
+                    <Button Text="Older messages" Icon="arrow_upward" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" data-load-older="true"
+                            Click="@(() => View.PageAsync(current, CollaborationMessageWindow.Before(first)))" data-testid="private-older" />
+                }
+                @if (current.HasNewer) {
+                    <Button Text="Newer messages" Icon="arrow_downward" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                            Click="@(() => View.PageAsync(current, CollaborationMessageWindow.After(last)))" data-testid="private-newer" />
+                }
+            </Cluster>
+        }
         <cda-collaboration-transcript @ref="viewport" tabindex="0" role="region" aria-label="Message history"
-                                      style="display:block; max-height:clamp(16rem,42vh,38rem); overflow:auto; overflow-anchor:none; scrollbar-gutter:stable"
                                       data-testid="private-transcript" data-anchor-id="@View.Anchor" data-jump="@jumpVersion"
                                       data-first-sequence="@first" data-last-sequence="@last" data-tail-sequence="@last"
                                       data-has-newer="@current.HasNewer.ToString().ToLowerInvariant()">
-            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+            <div class="private-messages">
                 @foreach (var entry in current.Messages) {
-                    <Stack @key="entry.MessageId" GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Class="cda-panel-card--soft"
-                           data-message-id="@entry.MessageId" data-sequence="@entry.Sequence" data-testid="private-message">
-                        <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.SpaceBetween">
-                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                                <strong>@entry.Author.DisplayName</strong>
-                                @if (entry.Author.UserId == View.Actor?.UserId) {
-                                    <StatusBadge Tone="info" Text="You" />
-                                }
-                                <SmallText>@entry.CreatedAtUtc.LocalDateTime.ToString("g")</SmallText>
-                                @if (entry.MessageId == View.Anchor) {
-                                    <StatusBadge Tone="info" Text="Linked message" />
-                                }
-                            </Cluster>
-                            <Button Text="Tag" Icon="label" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
-                                    Click="@(() => View.ShowAsync(ConversationPanel.Tag, entry))" data-testid="private-tag" />
-                        </Split>
-                        <p style="white-space:pre-wrap;overflow-wrap:anywhere">@entry.Body</p>
-                        @if (entry.Reference is not null || entry.Tags.Count > 0) {
-                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                                @if (entry.Reference is { } reference) {
-                                    <Button Text="@($"Open {PrivateConversationPicker.KindLabel(reference.Kind)}")" Icon="link" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                                            Disabled="busy" Click="@(() => View.OpenLinkAsync(entry))" data-testid="private-open-link" />
-                                }
-                                @foreach (var tag in entry.Tags) {
-                                    <StatusBadge Tone="neutral" Text="@($"#{tag}")" />
-                                }
-                            </Cluster>
+                    var sent = entry.CreatedAtUtc.LocalDateTime;
+                    var own = entry.Author.UserId == View.Actor?.UserId;
+                    var linked = entry.MessageId == View.Anchor;
+                    <article @key="entry.MessageId" data-message-id="@entry.MessageId" data-sequence="@entry.Sequence" data-testid="private-message"
+                             class="@(own ? "outgoing" : "incoming")" aria-current="@(linked ? "true" : null)">
+                        @if (day != sent.Date) {
+                            day = sent.Date;
+                            <div class="private-day">@(day == DateTime.Today ? "Today" : sent.ToString("D"))</div>
                         }
-                        @if (View.Picker.Panel == ConversationPanel.Tag && View.Picker.Entry?.MessageId == entry.MessageId) {
-                            <PrivateConversationPicker @key="View.Picker" View="View" />
-                        }
-                    </Stack>
+                        <div class="private-bubble">
+                            <header>
+                                <strong title="@entry.Author.DisplayName">@(own ? "You" : entry.Author.DisplayName)</strong>
+                                <time title="@sent.ToString("g")">@sent.ToString("t")</time>
+                                @if (linked) {
+                                    <small>Linked message</small>
+                                }
+                                <Button Icon="label" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
+                                        Class="private-label" title="Tag this message or a range ending here" aria-label="@($"Tag message {entry.Sequence}")"
+                                        Click="@(() => View.ShowAsync(ConversationPanel.Tag, entry))" data-testid="private-tag" />
+                            </header>
+                            <p>@entry.Body</p>
+                            @if (entry.Reference is not null || entry.Tags.Count > 0) {
+                                <footer>
+                                    @if (entry.Reference is { } reference) {
+                                        <Button Text="@($"Open {PrivateConversationPicker.KindLabel(reference.Kind)}")" Icon="link" Size="ButtonSize.Small"
+                                                Tone="ButtonTone.Default" Class="private-target" Disabled="busy" Click="@(() => View.OpenLinkAsync(entry))"
+                                                data-testid="private-open-link" />
+                                    }
+                                    @foreach (var tag in entry.Tags) {
+                                        <Button Text="@($"#{tag}")" Class="private-topic" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                                                Click="@(() => SearchAsync(tag))" title="Find messages with this tag" data-testid="private-topic" />
+                                    }
+                                </footer>
+                            }
+                        </div>
+                    </article>
                 }
-            </Stack>
+            </div>
         </cda-collaboration-transcript>
-    </Stack>
+        <div class="private-jump" data-latest hidden="@(!current.HasNewer)">
+            <SmallText role="status" data-history-notice="true" hidden>New messages below</SmallText>
+            <Button Text="Latest" Icon="arrow_downward" Tone="ButtonTone.Info" Size="ButtonSize.Small" Disabled="busy"
+                    Click="@(() => LatestAsync(current))" data-testid="private-latest" />
+        </div>
+    </div>
 }
 
 @code {
@@ -77,6 +85,14 @@ else {
     private DotNetObjectReference<PrivateConversationTranscript>? receiver;
     private ElementReference viewport;
     private long jumpVersion;
+
+    private async Task SearchAsync(string tag) {
+        await View.ShowAsync(ConversationPanel.Search);
+        if (View.Picker is { Panel: ConversationPanel.Search } search) {
+            search.Query = tag;
+            await View.FindAsync(search);
+        }
+    }
 
     private async Task LatestAsync(ConversationDetail current) {
         await View.PageAsync(current, CollaborationMessageWindow.Latest);

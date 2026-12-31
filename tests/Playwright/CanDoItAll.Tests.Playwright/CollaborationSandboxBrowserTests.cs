@@ -83,6 +83,7 @@ public sealed class CollaborationSandboxBrowserTests {
             Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollHeight <= innerHeight && document.querySelector('[data-testid=collaboration-workspace]').getBoundingClientRect().top < 160"));
             var artifacts = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "output", "playwright", "collaboration-review");
             Directory.CreateDirectory(artifacts);
+            await AssertDiscussionLayoutAsync(page);
             await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "sandbox-representative.png") });
             foreach (var (scenario, phase) in new[] { ("Loading", "loading"), ("FailedLoad", "failed"), ("StaleRefresh", "stale") }) {
                 await SelectScenarioAsync(page, scenario);
@@ -120,9 +121,16 @@ public sealed class CollaborationSandboxBrowserTests {
             await page.GetByRole(AriaRole.Tab, new() { Name = "Escalations", Exact = false }).ClickAsync();
             await Assertions.Expect(page.GetByTestId("collaboration-escalation-item")).ToHaveCountAsync(1);
             await page.GetByTestId("collaboration-filter-unread").ClickAsync();
+            await Assertions.Expect(page.GetByTestId("collaboration-filter-unread")).ToHaveAttributeAsync("aria-pressed", "true");
             await Assertions.Expect(page.GetByTestId("collaboration-escalation-item")).ToHaveCountAsync(1);
-            await page.GetByRole(AriaRole.Tab, new() { Name = "Threads", Exact = false }).ClickAsync();
-            await Assertions.Expect(page.GetByTestId("collaboration-thread-item")).ToHaveCountAsync(3);
+            var threads = page.GetByRole(AriaRole.Tab, new() { Name = "Threads", Exact = false });
+            await threads.ClickAsync();
+            await Assertions.Expect(threads).ToHaveAttributeAsync("aria-selected", "true");
+            var rows = page.GetByTestId("collaboration-thread-item");
+            await Assertions.Expect(rows).ToHaveCountAsync(3);
+            await Assertions.Expect(rows).ToContainTextAsync(["Release readiness", "Approval needed", "System checkpoint"]);
+            await Assertions.Expect(page.GetByTestId("collaboration-escalation-item")).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync("Approval needed");
             await SelectScenarioAsync(page, "DelayedReconciliation");
             await page.GetByTestId("collaboration-filter-unread").ClickAsync();
             await page.GetByTestId("collaboration-reply-message").FillAsync("Accepted before delayed reconciliation");
@@ -155,14 +163,13 @@ public sealed class CollaborationSandboxBrowserTests {
             await page.GetByRole(AriaRole.Button, new() { Name = "Clear", Exact = true }).ClickAsync();
             await Assertions.Expect(closedReply).ToHaveValueAsync(string.Empty);
             await SelectScenarioAsync(page, "LongTranscript");
+            await AssertDiscussionLayoutAsync(page);
             await ExerciseHistoryAsync(page);
-            await page.GetByTestId("collaboration-workspace").EvaluateAsync("element => element.scrollTop = 0");
             await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToBeInViewportAsync();
-            await page.GetByTestId("collaboration-thread-message-item").Last.ScrollIntoViewIfNeededAsync();
             await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item").Last).ToBeInViewportAsync();
+            await Assertions.Expect(page.GetByTestId("collaboration-reply-submit")).ToBeInViewportAsync();
             await Assertions.Expect(page.GetByTestId("collaboration-scenario")).ToBeInViewportAsync();
             Assert.False(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth > document.documentElement.clientWidth"));
-            await page.GetByTestId("collaboration-workspace").EvaluateAsync("element => element.scrollTop = 0");
             await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "sandbox-long-transcript.png") });
             Assert.Empty(errors);
             Assert.Empty(failedAssets);
@@ -175,6 +182,31 @@ public sealed class CollaborationSandboxBrowserTests {
         }
     }
 
+    private static async Task AssertDiscussionLayoutAsync(IPage page) {
+        var history = page.GetByTestId("collaboration-transcript");
+        await Assertions.Expect(history).ToHaveAttributeAsync("data-scroll-ready", "true");
+        await Assertions.Expect(page.GetByTestId("collaboration-history-latest")).ToBeHiddenAsync();
+        await Assertions.Expect(history).ToBeInViewportAsync(new() { Ratio = 0.99f });
+        var height = await history.EvaluateAsync<double>("element => element.clientHeight / innerHeight");
+        Assert.InRange(height, 0.60, 1.0);
+
+        var editor = page.GetByTestId("collaboration-reply-message");
+        var kind = page.GetByTestId("collaboration-reply-kind");
+        var submit = page.GetByTestId("collaboration-reply-submit");
+        await Assertions.Expect(editor).ToBeInViewportAsync(new() { Ratio = 0.99f });
+        await Assertions.Expect(submit).ToBeInViewportAsync(new() { Ratio = 0.99f });
+        var bounds = (await editor.BoundingBoxAsync())!;
+        foreach (var control in new[] { kind, submit }) {
+            var button = (await control.BoundingBoxAsync())!;
+            Assert.InRange(button.Y + button.Height / 2, bounds.Y, bounds.Y + bounds.Height);
+        }
+
+        await history.PressAsync("Tab");
+        await Assertions.Expect(kind).ToBeFocusedAsync();
+        await kind.PressAsync("Tab");
+        await Assertions.Expect(editor).ToBeFocusedAsync();
+    }
+
     private static async Task ExerciseHistoryAsync(IPage page) {
         var history = page.GetByTestId("collaboration-transcript");
         var messages = page.GetByTestId("collaboration-thread-message-item");
@@ -185,19 +217,24 @@ public sealed class CollaborationSandboxBrowserTests {
 
         await history.EvaluateAsync("element => element.scrollTop = 0");
         await Assertions.Expect(history).ToHaveAttributeAsync("data-first-sequence", "201");
+        await Assertions.Expect(page.GetByTestId("collaboration-history-latest")).ToBeVisibleAsync();
         await AssertAnchorAsync();
 
         // Delay the intrinsic image size until after the prepended page has settled.
-        await messages.First.EvaluateAsync("""
+        var grew = await messages.First.EvaluateAsync<bool>("""
             async element => {
                 const image = new Image();
-                element.append(image);
+                image.style.display = 'block';
+                element.querySelector('p').append(image);
                 await new Promise(requestAnimationFrame);
+                const before = element.clientHeight;
                 image.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="192"/>');
                 await image.decode();
                 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                return element.clientHeight > before;
             }
             """);
+        Assert.True(grew);
         await AssertAnchorAsync();
         await page.GetByTestId("collaboration-history-older").PressAsync("Enter");
         await Assertions.Expect(history).ToHaveAttributeAsync("data-first-sequence", "151");
@@ -211,6 +248,7 @@ public sealed class CollaborationSandboxBrowserTests {
         await page.GetByTestId("collaboration-history-latest").PressAsync("Enter");
         await Assertions.Expect(messages).ToHaveCountAsync(50);
         await Assertions.Expect(page.GetByTestId("collaboration-history-new")).ToBeHiddenAsync();
+        await Assertions.Expect(page.GetByTestId("collaboration-history-latest")).ToBeHiddenAsync();
         await AssertAtLatestAsync();
 
         async Task AssertAnchorAsync() {

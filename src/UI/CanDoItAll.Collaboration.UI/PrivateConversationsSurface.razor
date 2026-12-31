@@ -8,11 +8,14 @@
     <DraftNavigationGuard EditorName="Conversations" MustRetain="@(View.Dirty || View.Saving)" IsBusy="View.Saving" KeepsEditor="KeepsEditor" />
 }
 
-<PageScaffold MaxWidthClass="max-w-full" data-testid="private-workspace" data-interactive="@Interactive.ToString().ToLowerInvariant()"
+<PageScaffold FillHeight="true" Mode="PageScaffoldMode.FocusWorkbench" MaxWidthClass="max-w-full" data-testid="private-workspace" data-interactive="@Interactive.ToString().ToLowerInvariant()"
               data-selected-id="@View.Detail?.Summary.ConversationId">
     <Header>
         <PageHeader Eyebrow="Private" Title="Conversations" Compact="true">
             <Actions>
+                @if (View.Actor is not null && View.Detail is null) {
+                    @Archive
+                }
                 <Button Icon="add" Text="New conversation" Click="@(() => View.ShowAsync(ConversationPanel.New))"
                         Disabled="@(busy || View.Actor is null)" data-testid="private-new" />
                 <PageHeaderActionButton Icon="refresh" Label="Refresh" Click="View.RefreshAsync" Disabled="busy" data-testid="private-refresh" />
@@ -27,39 +30,47 @@
             <SmallText role="status">Loading conversations…</SmallText>
         }
         @if (View.Actor is not null) {
-            <ListDetailShell ListPaneWidth="24rem" Dense="true">
+            <ListDetailShell ListPaneWidth="21rem" Dense="true" ListPaneClass="min-h-0" DetailPaneClass="min-h-0">
                 <ListHeader>
                     <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                         <Button Text="Inbox" Tone="@(View.Archived ? ButtonTone.Default : ButtonTone.Info)" Size="ButtonSize.Small"
                                 Click="@(() => View.ListAsync(false, 0))" Disabled="busy" data-testid="private-inbox" />
                         <Button Text="Archived" Tone="@(View.Archived ? ButtonTone.Info : ButtonTone.Default)" Size="ButtonSize.Small"
                                 Click="@(() => View.ListAsync(true, 0))" Disabled="busy" data-testid="private-archived" />
-                        <Button Text="Find by tag" Icon="search" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                        <Button Text="Tags" Icon="search" title="Find messages by tag" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                 Click="@(() => View.ShowAsync(ConversationPanel.Search))" Disabled="busy" data-testid="private-search" />
                     </Cluster>
                 </ListHeader>
                 <ListContent>
-                    <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
-                        @if (panel is ConversationPanel.New or ConversationPanel.Search) {
+                    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="height:100%;overflow:auto">
+                        @if (panel == ConversationPanel.Search) {
                             <PrivateConversationPicker @key="View.Picker" View="View" />
                         }
                         @if (!View.Loading && View.Items.Count == 0) {
                             <SmallText>@(View.Archived ? "No archived conversations." : "No conversations on this page.")</SmallText>
                         }
                         @foreach (var item in View.Items) {
+                            var active = View.Detail?.Summary.ConversationId == item.ConversationId || View.Invitation?.ConversationId == item.ConversationId;
                             <div @key="item.MembershipId" data-testid="private-conversation" data-conversation-id="@item.ConversationId">
-                                <SelectionListItem Title="@item.Title" Eyebrow="@item.Kind.ToString()" Meta="@item.UpdatedAtUtc.LocalDateTime.ToString("g")"
-                                                   IsSelected="@(View.Detail?.Summary.ConversationId == item.ConversationId || View.Invitation?.ConversationId == item.ConversationId)"
-                                                   OnSelect="@(() => View.SelectAsync(item.ConversationId))">
-                                    <Status>
-                                        @if (item.Membership == ConversationMembership.Invited) {
-                                            <StatusBadge Tone="warning" Text="Invitation" />
-                                        }
-                                        else if (item.UnreadCount > 0) {
-                                            <StatusBadge Tone="info" Text="@($"{item.UnreadCount} unread")" />
-                                        }
-                                    </Status>
-                                </SelectionListItem>
+                                <Button Class="private-contact" Tone="ButtonTone.Default"
+                                        aria-current="@(active ? "true" : null)" data-testid="private-contact-choice"
+                                        Click="@(() => View.SelectAsync(item.ConversationId))">
+                                    <span class="private-person">
+                                        @Portrait(item)
+                                        <span class="private-name">
+                                            <strong title="@item.Title">@item.Title</strong>
+                                            <small>@(item.Kind == ConversationKind.Direct ? "Direct message" : "Group")</small>
+                                        </span>
+                                        <span class="private-when">
+                                            <time title="@item.UpdatedAtUtc.LocalDateTime.ToString("g")">@Stamp(item.UpdatedAtUtc)</time>
+                                            @if (item.Membership == ConversationMembership.Invited) {
+                                                <StatusBadge Tone="warning" Text="Invitation" />
+                                            } else if (item.UnreadCount > 0) {
+                                                <StatusBadge Tone="info" Text="@($"{item.UnreadCount} unread")" />
+                                            }
+                                        </span>
+                                    </span>
+                                </Button>
                             </div>
                         }
                         @if (View.Offset > 0 || View.Items.Count == CollaborationListWindow.Size) {
@@ -75,12 +86,13 @@
                 <DetailHeader>
                     @if (View.Detail is { } detail) {
                         var summary = detail.Summary;
-                        <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
-                            <Stack GapScale="LayoutGap.Small">
-                                <SectionHeading data-testid="private-title" Style="overflow-wrap:anywhere">@summary.Title</SectionHeading>
-                                <SmallText>@summary.Kind · @(summary.Archived ? "Archived" : $"{detail.Members.Count} members")</SmallText>
-                            </Stack>
-                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                        <div class="private-heading">
+                            @Portrait(summary)
+                            <div class="private-name">
+                                <strong title="@summary.Title" data-testid="private-title">@summary.Title</strong>
+                                <small>@(summary.Kind == ConversationKind.Group ? $"Group · {detail.Members.Count} members" : "Direct message")@(summary.Archived ? " · Archived" : null)</small>
+                            </div>
+                            <Cluster Gap="LayoutGap.Small">
                                 <Button Text="Members" Icon="group" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
                                         Click="@(() => View.ShowAsync(panel == ConversationPanel.Members ? ConversationPanel.None : ConversationPanel.Members))" data-testid="private-members" />
                                 <Button Text="Mark read" Icon="done_all" Size="ButtonSize.Small" Tone="ButtonTone.Default"
@@ -90,7 +102,7 @@
                                         Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
                                         Click="@(() => View.ArchiveAsync(summary))" data-testid="private-archive" />
                             </Cluster>
-                        </Split>
+                        </div>
                     }
                 </DetailHeader>
                 <DetailContent>
@@ -105,46 +117,45 @@
                         </Stack>
                     }
                     else if (View.Detail is { } selected && View.Composer is { } editor) {
-                        <Stack @key="selected.Summary.MembershipId" GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
-                            @if (panel is ConversationPanel.Members or ConversationPanel.Invite) {
-                                <PrivateConversationPicker @key="View.Picker" View="View" />
-                            }
-                            <PrivateConversationTranscript View="View" Detail="selected" />
-                            @if (panel == ConversationPanel.Link) {
-                                <PrivateConversationPicker @key="View.Picker" View="View" />
-                            }
-                            <Stack @key="editor" GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
-                                @if (editor.Unconfirmed) {
-                                    <Alert>Delivery is unconfirmed. Retry the same message or clear the draft after checking the conversation.</Alert>
-                                }
-                                @if (editor.Reference is { } reference) {
-                                    <Cluster Gap="LayoutGap.Small">
-                                        <StatusBadge Tone="info" Text="@($"Linked {PrivateConversationPicker.KindLabel(reference.Kind)}")" />
-                                        <Button Text="Remove link" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(View.Saving || editor.Unconfirmed)" Click="@(() => editor.Reference = null)" />
-                                    </Cluster>
-                                }
-                                <FormField Text="Message">
-                                    <TextAreaInput @bind-Value="editor.Body" Immediate="true" Rows="3" maxlength="@ConversationLimits.Body"
-                                                   ReadOnly="@(View.Saving || editor.Unconfirmed)" placeholder="Write a message…" data-testid="private-compose" />
-                                </FormField>
-                                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.End">
-                                    <Button Text="Add link" Icon="link" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@(busy || editor.Unconfirmed)"
-                                            Click="@(() => View.ShowAsync(ConversationPanel.Link))" data-testid="private-link" />
-                                    @if (editor.IsDirty) {
-                                        <Button Text="Clear" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="View.Saving" Click="@(() => View.Discard(editor))" />
+                        <div @key="selected.Summary.MembershipId" class="private-thread">
+                            <section class="private-main" aria-label="Conversation">
+                                <PrivateConversationTranscript View="View" Detail="selected" />
+                                <footer @key="editor" class="private-editor" data-testid="private-editor">
+                                    @if (editor.Unconfirmed) {
+                                        <Alert>Delivery is unconfirmed. Retry the same message or clear the draft after checking the conversation.</Alert>
                                     }
-                                    <Button Text="@(editor.Unconfirmed ? "Retry" : "Send")" Icon="send" Disabled="@(busy || panel == ConversationPanel.Link || string.IsNullOrWhiteSpace(editor.Body))"
-                                            Click="@(() => View.SendAsync(editor))" data-testid="private-send" />
-                                </Cluster>
-                            </Stack>
+                                    @if (editor.Reference is { } reference) {
+                                        <Cluster Gap="LayoutGap.Small">
+                                            <StatusBadge Tone="info" Text="@($"Linked {PrivateConversationPicker.KindLabel(reference.Kind)}")" />
+                                            <Button Text="Remove link" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(View.Saving || editor.Unconfirmed)" Click="@(() => editor.Reference = null)" />
+                                        </Cluster>
+                                    }
+                                    <div class="private-compose-line">
+                                        <Button Icon="link" Size="ButtonSize.Small" Tone="ButtonTone.Default" title="Add a work link" aria-label="Add link"
+                                                Disabled="@(busy || editor.Unconfirmed)" Click="@(() => View.ShowAsync(ConversationPanel.Link))" data-testid="private-link" />
+                                        <TextAreaInput @bind-Value="editor.Body" Immediate="true" Rows="1" maxlength="@ConversationLimits.Body"
+                                                       aria-label="Message" ReadOnly="@(View.Saving || editor.Unconfirmed)" placeholder="Write a message…" title="Enter adds a line. Use Send to post." data-testid="private-compose" />
+                                        @if (editor.IsDirty) {
+                                            <Button Icon="close" title="Clear draft" aria-label="Clear draft" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                                    Disabled="View.Saving" Click="@(() => View.Discard(editor))" />
+                                        }
+                                        <Button Text="@(editor.Unconfirmed ? "Retry" : "Send")" Icon="send" Tone="ButtonTone.Info"
+                                                Disabled="@(busy || panel == ConversationPanel.Link || string.IsNullOrWhiteSpace(editor.Body))"
+                                                Click="@(() => View.SendAsync(editor))" data-testid="private-send" />
+                                    </div>
+                                </footer>
+                            </section>
                             @Tools?.Invoke(selected)
-                        </Stack>
+                        </div>
                     }
                     else if (!View.Loading && View.Error is null) {
                         <EmptyState Eyebrow="Private conversations" Title="Choose a conversation" Description="Select a conversation or start a direct message or group." />
                     }
                 </DetailContent>
             </ListDetailShell>
+            @if (panel is ConversationPanel.New or ConversationPanel.Members or ConversationPanel.Invite or ConversationPanel.Tag or ConversationPanel.Link) {
+                <PrivateConversationPicker @key="View.Picker" View="View" />
+            }
         }
     </ChildContent>
 </PageScaffold>
@@ -154,4 +165,21 @@
     [Parameter] public bool Interactive { get; set; }
     [Parameter] public Func<string, bool>? KeepsEditor { get; set; }
     [Parameter] public RenderFragment<ConversationDetail>? Tools { get; set; }
+    [Parameter] public RenderFragment? Archive { get; set; }
+
+    private static RenderFragment Portrait(ConversationSummary summary) => @<span class="private-avatar" aria-hidden="true">
+        @if (summary.Kind == ConversationKind.Group) {
+            <Icon Name="group" />
+        } else {
+            @Initials(summary.Title)
+        }
+    </span>;
+
+    private static string Stamp(DateTimeOffset value) {
+        var local = value.LocalDateTime;
+        return local.ToString(local.Date == DateTime.Today ? "t" : "d");
+    }
+
+    private static string Initials(string title) => string.Concat(title.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Take(2).Select(word => System.Globalization.StringInfo.GetNextTextElement(word))).ToUpperInvariant();
 }

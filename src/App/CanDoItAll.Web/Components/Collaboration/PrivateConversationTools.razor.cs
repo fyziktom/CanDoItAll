@@ -9,7 +9,35 @@ public partial class PrivateConversationTools {
     [Parameter, EditorRequired] public PrivateConversationsPage.ToolContext Context { get; set; } = default!;
     [CascadingParameter] private SharedShellSession? Shell { get; set; }
 
-    private enum Tool { None, Project, Agents }
+    private enum Tool { None, Project, Agents, Voice, Links, Review, Advice }
+
+    private bool CanRecommend => Context.Detail.Summary.Kind == ConversationKind.Direct && Shell?.Account.UserId is { } actor &&
+        Context.Detail.Messages.Any(entry => entry.Author.UserId != actor && entry.Reference?.Kind == ConversationTargetKind.ProcessRun);
+
+    private string PanelTitle => panel switch {
+        Tool.Project => "Create a project task",
+        Tool.Agents => "Review with agents",
+        Tool.Links => "My shared transcripts",
+        _ => "Conversation update"
+    };
+
+    private string Expanded(Tool tool) => panel == tool ? "true" : "false";
+
+    private void ChangePanel(Tool next) {
+        if (panel != next) {
+            ResetPanel();
+            panel = next;
+        }
+    }
+
+    private Task ToggleAsync(Tool tool, Func<Task> show) {
+        if (panel == tool) {
+            Close();
+            return Task.CompletedTask;
+        }
+        ChangePanel(tool);
+        return RunAsync(show);
+    }
 
     private sealed class Response(ConversationAgent agent) {
         public ConversationAgent Agent { get; } = agent;
@@ -76,10 +104,7 @@ public partial class PrivateConversationTools {
     });
 
     private async Task ShowTaskAsync() {
-        if (panel == Tool.Agents) {
-            Close();
-        }
-        panel = Tool.Project;
+        ChangePanel(Tool.Project);
         if (request is null) {
             await FindProjectsAsync();
         }
@@ -120,8 +145,6 @@ public partial class PrivateConversationTools {
     }
 
     private async Task ShowAgentsAsync() {
-        Close();
-        panel = Tool.Agents;
         choices = await Agents.AvailableAsync(lifetime.Token);
         participants = (await Actions.Ledger.ParticipantsAsync(Context.Detail.Summary.MembershipId, lifetime.Token)).ToHashSet();
         agentId = choices.FirstOrDefault()?.Id ?? Guid.Empty;
@@ -210,6 +233,11 @@ public partial class PrivateConversationTools {
     }
 
     private void Close() {
+        question = string.Empty;
+        ResetPanel();
+    }
+
+    private void ResetPanel() {
         StopTopics();
         grants = null;
         panel = Tool.None;
@@ -218,7 +246,6 @@ public partial class PrivateConversationTools {
         results = [];
         selected.Clear();
         count = 0;
-        question = string.Empty;
         review = null;
         status = null;
     }

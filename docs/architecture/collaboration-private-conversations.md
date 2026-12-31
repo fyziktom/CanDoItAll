@@ -1,6 +1,7 @@
 # Soukromé konverzace ve sdíleném pracovním prostoru
 
 Tento záznam popisuje implementovanou část [návrhu E1 až E9](collaboration-conversations-plan.cs.md#plan).
+Přehled rolí, návrhy rozhraní a mezery pokrývají [podnikové scénáře Collaboration](collaboration-enterprise-ux.cs.md).
 Pro ověření použijte [testovací sady Collaboration](../testing.md#collaboration-ui-slice).
 
 ## Kdo může číst a zapisovat
@@ -36,12 +37,12 @@ Web připojuje adresář, ověřenou identitu, cílové moduly, předání agent
 | --- | --- |
 | E3 Odkazy | Vyhledejte projekt nebo zadejte `název projektu / položka`. Karta nese druh a identitu cíle včetně generace projektu. Při zobrazení i otevření se znovu ověřuje přístup. Text napsaný autorem zůstane společný všem členům. |
 | E3 Navigace | Struktura otevírá konkrétní uzel včetně již dostupného souboru, úkolu a projektových uzlů definic. U naplánovaného úkolu lze zvolit Gantt. Označení řádku neotevírá editor a nemění plán. Při novém vytvoření projektu původní odkaz nevybere stejnojmennou položku. |
-| E4 Tagy | Jeden tag lze přidat až k 50 viditelným zprávám končícím vybranou zprávou. Našeptávání a hledání pracují jen s aktuálně přístupnou historií. Výsledek otevírá okolí přesné zprávy. |
+| E4 Tagy | Jeden tag lze přidat až k 50 viditelným zprávám končícím vybranou zprávou. Našeptávání a hledání pracují jen s aktuálně přístupnou historií. Kliknutím na tag se otevřou výsledky ve schránce. Výsledek otevírá okolí přesné zprávy. |
 | E4 Úkoly | Uživatel kontroluje projekt, název, začátek v UTC a délku. Workbench před zápisem vyžaduje oprávnění ke struktuře i plánu. Po potvrzení vytvoření se při chybě odkazu opakuje jen vložení odkazu. Při nejistém výsledku vytvoření je nutné zkontrolovat projekt. |
 | E7 Hlas | Aktivace vyžaduje dostupný hlasový profil agenta. Uživatel vybírá nahrávání nebo potvrzuje přečtení konkrétní zprávy. Diktování upravuje pouze koncept. Skrytí stránky a opuštění konverzace uvolní zvukové prostředky. |
 | E7 a E8 Návrhy | Uživatel vybírá jednoho až tři agenty, účel a případně poslední zprávy. Výchozí rozsah je prázdný, maximum je pět zpráv. Celá žádost včetně instrukcí smí mít 4 000 znaků. Každý agent má vlastní výsledek a vykázané využití. Odeslání další žádosti vyžaduje nový výběr. |
 | E3 Přílohy | Soubor se nejprve zkontroluje a uloží do Workbenche. Do konceptu se vloží odkaz. Otevření v Resources znovu ověří přístup. Příjemce potřebuje vlastní oprávnění k souboru. |
-| E3 Katalog | Použijte předpony `contact:`, `account:`, `opportunity:`, `interaction:`, `workflow:`, `process:`, `workflow-run:` a `process-run:`. Adresář nabízí necitlivé osoby. Další karty CRM vyžadují oprávnění operátora. Odkazy na běhy respektují přístup k definici a časové okno aktivit 30 dní. Prohlížení samo nespouští běh. |
+| E3 Katalog | V dialogu odkazu vyberte zdroj v poli Look in. Přímé hledání podporuje také předpony `contact:`, `account:`, `opportunity:`, `interaction:`, `workflow:`, `process:`, `workflow-run:` a `process-run:`. Adresář nabízí necitlivé osoby. Další karty CRM vyžadují oprávnění operátora. Odkazy na běhy respektují přístup k definici a časové okno aktivit 30 dní. Prohlížení samo nespouští běh. |
 | E5 Procesy | Žádost o přepracování nese identitu běhu, kroku, pokusu a dvojice operátorů. Žadatel si může v aktivním požadavku zobrazit posledních 20 doporučení. Změna pokusu či ztráta přístupu uzavře předchozí vazbu. Rozhodnutí zůstává v Processes. |
 | E6 Historie | Vlastník může pokračovat ve své původní relaci, přenést zkontrolovaný výňatek do konceptu nebo zpřístupnit nejvýše deset po sobě jdoucích výměn. Odvolatelný odkaz je vázán na konkrétního příjemce, členství a revizi. Příjemce čte jen schválenou část po ověření práv k agentovi a kontextu. Odvolání neodstraní už odeslanou textovou kopii. |
 | E7 Návrhy | Uživatel předem vidí přesný podklad, instrukci, definici a model. Každý potvrzený požadavek používá nový osobní Simple Chat. Uložení do projektu, tagování a odeslání zprávy mají vlastní potvrzení. Při ztrátě spojení lze zkontrolovat původní operaci v Simple Chats. |

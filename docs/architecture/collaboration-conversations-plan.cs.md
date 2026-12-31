@@ -1,5 +1,7 @@
 # CanDoItAll · Rozšíření modulu Collaboration
 
+Navazující [návrh podnikových scénářů a ovládání](collaboration-enterprise-ux.cs.md) mapuje jednotlivé potřeby na rozhraní a podmínky přijetí.
+
 > Návrh vychází z revize `aff3bfaf0` před zahájením E1. Stav popsaný v analýze se vztahuje k této revizi. Aktuální implementaci a ověření popisuje [hranice modulu Collaboration](collaboration-ui-boundary.md).
 
 **Produktová analýza, cílová architektura a etapový realizační plán**

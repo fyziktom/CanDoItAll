@@ -263,7 +263,7 @@ public sealed class PrivateConversationSession(
             return Task.CompletedTask;
         }
         commandError = null;
-        return QueryAsync(token => PopulateAsync(picker, picker.Query?.Trim() ?? string.Empty, token));
+        return QueryAsync(token => PopulateAsync(picker, picker.SearchQuery, token));
     }
 
     private async Task PopulateAsync(ConversationPicker picker, string query, CancellationToken token) {

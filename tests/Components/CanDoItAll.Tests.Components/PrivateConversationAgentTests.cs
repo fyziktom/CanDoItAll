@@ -2,6 +2,9 @@ using Bunit;
 using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Collaboration.Pages;
+using CanDoItAll.Processes.Abstractions;
+using CanDoItAll.Processes.Application;
+using CanDoItAll.Processes.Runtime;
 using CanDoItAll.Web.Collaboration;
 using CanDoItAll.Web.Components.Collaboration;
 using Microsoft.AspNetCore.Components;
@@ -26,7 +29,6 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         Services.AddSingleton<IConversationAgentRuntime>(runtime);
         Services.AddSingleton<IConversationTaskActions>(runtime);
         Services.AddSingleton<IConversationLinks>(runtime);
-        ComponentFactories.AddStub<ProcessRecommendation>();
         ComponentFactories.AddStub<PrivateConversationArchive>();
         ComponentFactories.AddStub<PrivateConversationUpload>();
         ComponentFactories.AddStub<PrivateConversationVoice>();
@@ -56,6 +58,39 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
     }
 
     [Fact]
+    public async Task Switching_tools_retains_a_process_recommendation_and_its_in_flight_submission() {
+        var actor = await runtime.RequireCurrentAsync();
+        var incident = new ProcessReworkIncident(ProcessRunId.New(), ProcessRunId.New(), ProcessStepInstanceId.New(),
+            1, ProcessRuntimeStepStatus.Blocked);
+        var request = runtime.Detail.Messages[^1] with { Author = runtime.Reader, Reference = SharedAdviceLinks.Reference(incident) };
+        runtime.Detail = runtime.Detail with { Messages = [request] };
+        Services.AddCascadingValue(_ => new SharedShellSession(new(actor.UserId, "author", actor.DisplayName, false, []),
+            [], null!, _ => Task.FromResult(0)));
+        var permission = new TaskCompletionSource<IReadOnlyList<ConversationPerson>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var links = new SharedAdviceLinks(runtime, token => permission.Task.WaitAsync(token),
+            (_, _) => Task.FromResult<IReadOnlyList<ProcessReworkIncident>>([incident]));
+        Services.AddSingleton(new SharedConversationAdvice(links, runtime, new(new MemoryContexts(), runtime)));
+
+        var cut = Tools();
+        await ClickAsync(cut, "Advice");
+        await ClickAsync(cut, $"Recommend a next step for message {request.Sequence}");
+        await cut.InvokeAsync(() => cut.Find("[data-testid=process-recommendation-text]").Input("Check the inputs"));
+        await ClickAsync(cut, "Agents");
+        Assert.Empty(cut.FindAll("[data-testid=private-tool-pane] [data-testid=process-recommendation-text]"));
+        await ClickAsync(cut, "Advice");
+        var send = ClickAsync(cut, "Send recommendation");
+        cut.WaitForAssertion(() => Assert.True(cut.Find("[data-testid=process-recommendation-send]").HasAttribute("disabled")));
+        await ClickAsync(cut, "Agents");
+        permission.SetResult([actor, runtime.Reader]);
+        await send;
+        Assert.Equal(1, runtime.Posts);
+        Assert.Equal("Recommendation: Check the inputs", runtime.Post?.Body);
+        Assert.Equal(ConversationTargetKind.ProcessRecommendation, runtime.Post?.Reference?.Kind);
+        await ClickAsync(cut, "Advice");
+        Assert.Empty(cut.FindAll("[data-testid=process-recommendation-text]"));
+    }
+
+    [Fact]
     public async Task Replaying_a_completed_or_uncertain_request_never_resends_to_the_provider() {
         var review = ConversationReview.From(runtime.Detail, 1);
         var operation = Guid.NewGuid();
@@ -68,7 +103,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         await Assert.ThrowsAsync<ConversationRejectedException>(() => Ask(runtime.Second, uncertain));
         Assert.Equal(2, runtime.Calls.Count);
         var cut = Tools();
-        await ClickAsync(cut, "Agent tools");
+        await ClickAsync(cut, "Agents");
         await ClickAsync(cut, "My recent requests");
         Assert.Contains("Outcome unconfirmed", cut.Markup);
         Assert.Contains(result.Text, cut.Markup);
@@ -93,7 +128,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         Assert.Null(await actions.Ledger.FindAsync(grant, default));
         Assert.Equal(0, runtime.Posts);
         var cut = Tools();
-        await ClickAsync(cut, "Agent tools");
+        await ClickAsync(cut, "Agents");
         await ClickAsync(cut, "My history");
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent-sessions]").Change(runtime.Answer.SessionId.ToString()));
         await ClickAsync(cut, "Share read-only");
@@ -105,9 +140,19 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         Assert.Empty(link.Body);
         Assert.Equal(ConversationTargetKind.AgentTranscript, link.Reference?.Kind);
         Assert.NotNull(await actions.Ledger.FindAsync(link.Reference!.Id, default));
-        await ClickAsync(cut, "Shared links");
+        await ClickAsync(cut, "Add to request");
+        await cut.InvokeAsync(() => cut.Find("textarea").Change("Draft after sharing"));
+        await ClickAsync(cut, "Shared");
         await ClickAsync(cut, "Revoke access");
         Assert.Null(await actions.Ledger.FindAsync(link.Reference.Id, default));
+        await ClickAsync(cut, "Agents");
+        Assert.Empty(cut.FindAll("[data-testid=private-agent-confirm]"));
+        await ClickAsync(cut, "Add to request");
+        Assert.Equal("Draft after sharing", cut.FindComponent<TextAreaInput>().Instance.Value);
+        await ClickAsync(cut, "Agents");
+        await ClickAsync(cut, "Agents");
+        await ClickAsync(cut, "Add to request");
+        Assert.True(string.IsNullOrEmpty(cut.FindComponent<TextAreaInput>().Instance.Value));
         Assert.Empty(runtime.Calls);
     }
 
@@ -189,7 +234,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         var cut = Tools();
         Assert.Empty(runtime.Calls);
         Assert.Equal(0, runtime.CatalogRequests);
-        await ClickAsync(cut, "Agent tools");
+        await ClickAsync(cut, "Agents");
         await ClickAsync(cut, "My history");
         var option = cut.Find($"option[value='{runtime.Answer.SessionId}']");
         await cut.InvokeAsync(() => option.ParentElement!.Change(runtime.Answer.SessionId.ToString()));
@@ -216,7 +261,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         var route = $"/projects?project={project:D}&lifetime={lifetime:D}";
         runtime.Answer = runtime.Answer with { OriginRoute = route };
         var cut = Tools();
-        await ClickAsync(cut, "Agent tools");
+        await ClickAsync(cut, "Agents");
         await ClickAsync(cut, "My history");
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent-sessions]").Change(runtime.Answer.SessionId.ToString()));
         var link = cut.Find("[data-testid=private-agent-origin]");
@@ -235,7 +280,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
     public async Task Double_dispatch_and_a_second_agent_failure_do_not_repeat_the_first_charge(bool rejected) {
         var cut = Tools();
         runtime.RejectSecond = rejected;
-        await ClickAsync(cut, "Agent tools");
+        await ClickAsync(cut, "Agents");
         await ClickAsync(cut, "Add to request");
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent]").Change(runtime.Second.Id.ToString()));
         await ClickAsync(cut, "Add to request");

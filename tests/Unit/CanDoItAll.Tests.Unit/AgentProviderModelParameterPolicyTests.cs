@@ -132,9 +132,11 @@ public sealed class AgentProviderModelParameterPolicyTests
     [InlineData(ProviderTransportKind.Responses, OpenAiModelIds.Gpt6Astra)]
     [InlineData(ProviderTransportKind.Responses, OpenAiModelIds.Gpt62Sol)]
     [InlineData(ProviderTransportKind.Responses, OpenAiModelIds.Gpt62Astra)]
+    [InlineData(ProviderTransportKind.Responses, OpenAiModelIds.Gpt63Astra)]
     [InlineData(ProviderTransportKind.ChatCompletions, OpenAiModelIds.Gpt6Astra)]
     [InlineData(ProviderTransportKind.ChatCompletions, OpenAiModelIds.Gpt62Sol)]
     [InlineData(ProviderTransportKind.ChatCompletions, OpenAiModelIds.Gpt62Astra)]
+    [InlineData(ProviderTransportKind.ChatCompletions, OpenAiModelIds.Gpt63Astra)]
     public void Current_reasoning_models_reject_none_and_omit_temperature(ProviderTransportKind transport, string model) {
         var capability = AgentThinkingEffortPolicy.ResolveDefinedCapability(ProviderKind.OpenAi, transport, model);
         Assert.Equal(AgentThinkingEffortSupportStatus.Supported, capability.Status);

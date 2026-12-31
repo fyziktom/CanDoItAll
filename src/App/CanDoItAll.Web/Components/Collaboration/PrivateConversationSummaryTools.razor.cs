@@ -55,12 +55,21 @@ public partial class PrivateConversationSummaryTools {
         _ => "Check usage in Simple Chats"
     };
 
-    private void Toggle() {
+    [Parameter] public bool Visible { get; set; } = true;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback<bool> ExpandedChanged { get; set; }
+
+    private async Task ToggleAsync() {
+        if (open && !Visible) {
+            await ExpandedChanged.InvokeAsync(true);
+            return;
+        }
         open = !open;
         if (open) {
             first = last = Context.Detail.Messages[^1].MessageId;
         }
         Reset();
+        await ExpandedChanged.InvokeAsync(open);
     }
 
     private void Reset() {

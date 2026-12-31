@@ -22,6 +22,8 @@ public sealed class ConversationPicker(ConversationPanel panel, ConversationEntr
     public ConversationKind Kind { get; set; }
     public string? Title { get; set; }
     public string? Query { get; set; }
+    public ConversationTargetKind LinkSource { get; set; } = ConversationTargetKind.Project;
+    public string SearchQuery => ConversationLinkSearch.Format(LinkSource, Query?.Trim() ?? string.Empty);
     public int TagCount { get; set; } = 1;
     public List<ConversationPerson> Recipients { get; } = [];
     public IReadOnlyList<ConversationPerson> People { get; set; } = [];

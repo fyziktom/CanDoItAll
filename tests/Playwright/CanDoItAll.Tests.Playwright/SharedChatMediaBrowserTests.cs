@@ -7,6 +7,8 @@ using Microsoft.Playwright;
 namespace CanDoItAll.Tests.Playwright;
 
 public sealed partial class SharedWorkspaceBrowserTests {
+    private const string SharedChatModel = OpenAiModelIds.Gpt6Luna;
+
     private static async Task VerifySimpleHistoryAsync(IPage a, IPage b, string host, IProviderUsageProjectionSource usage) {
         var url = host + "/agents?tab=simple-chats&simpleChatView=conversations";
         const string definition = "Shared pilot chat";
@@ -122,11 +124,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(freshDraft).ToHaveValueAsync("Separate discussion");
     }
 
-    private static List<ProviderModelTokenPriceEditorModel> TestPrices() =>
-        new[] { "gpt-4.1-mini", "gpt-4.1-mini-2025-04-14" }.Select(model => new ProviderModelTokenPriceEditorModel {
-            Model = model, TariffKind = ProviderTariffKind.Configured,
+    private static List<ProviderModelTokenPriceEditorModel> TestPrices() => [
+        new() {
+            Model = SharedChatModel, TariffKind = ProviderTariffKind.Configured,
             InputPerMillionTokensUsd = 1, CachedInputPerMillionTokensUsd = 0.5m, OutputPerMillionTokensUsd = 2
-        }).ToList();
+        }
+    ];
 
     private static async Task CaptureChatAsync(IPage page, string name) {
         if (Environment.GetEnvironmentVariable("CANDOITALL_REAL_UI_EVIDENCE") is { Length: > 0 } path) {
