@@ -415,7 +415,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var browser = await playwright.Chromium.LaunchAsync();
         await using var operatorContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
         await using var memberContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
-        var admin = await SignInAsync(operatorContext, shared, "admin", adminPassword);
+        var admin = await SignInAsync(operatorContext, shared, "admin", adminPassword, captureLogin: true);
         await admin.GotoAsync(shared.HttpsUrl + "/team");
         await ExpectDashboardAsync(admin);
         var theme = admin.GetByRole(AriaRole.Button, new() { Name = "Toggle color theme" });
@@ -1441,7 +1441,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         };
     }
 
-    private static async Task<IPage> SignInAsync(IBrowserContext context, ApiAccessProductionHost host, string user, string password, IPage? opened = null) {
+    private static async Task<IPage> SignInAsync(IBrowserContext context, ApiAccessProductionHost host, string user, string password,
+        IPage? opened = null, bool captureLogin = false) {
         var page = opened ?? await context.NewPageAsync();
         var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
         page.Response += (_, response) => {
@@ -1453,12 +1454,16 @@ public sealed partial class SharedWorkspaceBrowserTests {
         if (opened is null) {
             await page.GotoAsync(host.HttpsUrl + "/");
         }
-        if (user == "admin") {
+        if (captureLogin) {
+            await Assertions.Expect(page.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync();
             await CaptureAsync(page, "sign-in.png");
         }
         await page.GetByLabel("Account", new() { Exact = true }).FillAsync(user);
-        await page.GetByLabel("Password", new() { Exact = true }).FillAsync(password);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
+        var passwordField = page.GetByLabel("Password", new() { Exact = true });
+        await page.GetByLabel("Account", new() { Exact = true }).PressAsync("Enter");
+        await Assertions.Expect(passwordField).ToBeFocusedAsync();
+        await passwordField.FillAsync(password);
+        await passwordField.PressAsync("Enter");
         try {
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync(new() { Timeout = 20000 });
             await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync(new() { Timeout = 20000 });

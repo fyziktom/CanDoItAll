@@ -15,6 +15,7 @@
 }
 <PlanningGanttTaskEditor @key="openingKey" @ref="editor" ProjectId="ProjectId" QuoteContext="QuoteContext"
                         DefaultStartUtc="DefaultStartUtc" DefaultEndUtc="DefaultEndUtc" DefaultEstimate="DefaultEstimate"
+                        DefaultTitle="@DefaultTitle" DefaultResource="DefaultResource" CreateLabel="@CreateLabel"
                         DefaultCurrencyCode="@DefaultCurrencyCode" EditModel="model" AfterTaskNodeId="@AfterTaskNodeId"
                         ResourceOptions="ResourceOptions" ResourceWarnings="ResourceWarnings" QuoteResolver="QuoteResolver"
                         ComparisonOwner="ComparisonOwner"
@@ -36,6 +37,9 @@
     }
     private const decimal DefaultDurationHours = 8m;
     [CascadingParameter] public DialogReference? DialogReference { get; set; }
+    [Parameter] public string CreateLabel { get; set; } = "Create task";
+    [Parameter] public string DefaultTitle { get; set; } = "New task";
+    [Parameter] public ProjectStructureTaskResourceSelection? DefaultResource { get; set; }
     [Parameter] public Func<Task<PlanningTaskSaveResult>>? Readback { get; set; }
     [Parameter] public IPlanningTaskComparisonOwner? ComparisonOwner { get; set; }
     [Parameter, EditorRequired]

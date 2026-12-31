@@ -2,6 +2,7 @@ using Bunit;
 using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Collaboration.Pages;
+using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Processes.Abstractions;
 using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Runtime;
@@ -307,6 +308,64 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         Assert.Equal(0, runtime.Posts);
     }
 
+    [Fact]
+    public async Task Task_drafting_limits_sources_and_never_creates_or_posts_before_confirmation() {
+        Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new ConversationDefaults {
+            TaskMessages = 1, TaskAgentId = runtime.First.Id
+        }));
+        var cut = Tools();
+        await ClickAsync(cut, "Task");
+        await ClickAsync(cut, "Draft with AI");
+        Assert.Empty(runtime.Calls);
+        var pending = runtime.DelayFirst();
+        var submit = FindButton(cut, "Generate draft");
+        var sent = cut.InvokeAsync(() => submit.InvokeAsync());
+        cut.WaitForAssertion(() => Assert.Single(runtime.Calls));
+        await cut.InvokeAsync(() => submit.InvokeAsync());
+        var call = Assert.Single(runtime.Calls);
+        Assert.Contains("Approved text", call.Prompt);
+        Assert.DoesNotContain("Older private text", call.Prompt);
+        pending.SetResult(new("""{"title":"Check handover","description":"Review the log","acceptanceCriteria":"Sign the register","hours":2}""", 20, null));
+        await sent;
+        Assert.Contains("Check handover", cut.Markup);
+        Assert.Equal(0, runtime.Posts);
+        Assert.Empty(runtime.TaskWrites);
+        await ClickAsync(cut, "Create task and link");
+        var write = Assert.Single(runtime.TaskWrites);
+        Assert.Equal("Check handover", write.Request.Title);
+        Assert.Equal(TimeSpan.FromHours(2), write.Request.Duration);
+        Assert.Contains("Sign the register", write.Details!.Notes);
+    }
+
+    [Fact]
+    public async Task An_unavailable_task_default_requires_an_explicit_selection_and_manual_entry_is_still_possible() {
+        Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new ConversationDefaults { TaskAgentId = Guid.NewGuid() }));
+        var cut = Tools();
+        await ClickAsync(cut, "Task");
+        await ClickAsync(cut, "Draft with AI");
+        Assert.Contains("default task agent is unavailable", cut.Markup);
+        Assert.True(cut.Find("[data-testid=private-task-generate]").HasAttribute("disabled"));
+        await ClickAsync(cut, "Enter manually");
+        Assert.Single(cut.FindAll("[data-testid=private-task-title]"));
+        Assert.Empty(runtime.Calls);
+        Assert.Empty(runtime.TaskWrites);
+    }
+
+    [Fact]
+    public void A_task_suggestion_cannot_select_an_ambiguous_sensitive_or_unmentioned_resource() {
+        var proposal = ConversationTaskProposal.Parse("""{"title":"Review","assignee":"Marek","startUtc":"2030-02-12T09:00Z"}""");
+        var person = new ProjectStructureTaskResourceOption(ProjectStructureTaskResourceKind.Person, Guid.NewGuid(), null,
+            "Marek", "Person", string.Empty, false, false);
+        Assert.Equal(new DateTime(2030, 2, 12, 9, 0, 0, DateTimeKind.Utc), proposal.Start());
+        Assert.Null(proposal.Match("Someone will review.", [person]));
+        Assert.Null(proposal.Match("Marekova will review.", [person]));
+        Assert.Null(proposal.Match("Marek will review.", [person with { IsSensitive = true }]));
+        Assert.Null(proposal.Match("Marek will review.", [person, person with { ResourceId = Guid.NewGuid() }]));
+        Assert.Equal(person, proposal.Match("Marek will review.", [person]));
+        Assert.Throws<ConversationRejectedException>(() => ConversationTaskProposal.Parse("""{"title":"Review","hours":-1}"""));
+        Assert.Throws<ConversationRejectedException>(() => ConversationTaskProposal.Parse("Not a draft"));
+    }
+
     private Task<ConversationSuggestion> AskAsync(ConversationReview review) => actions.AskAsync(review,
         ConversationPurpose.Summary, string.Empty, runtime.First.Id, Guid.NewGuid(), CancellationToken.None);
 
@@ -405,8 +464,17 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         public Task TagAsync(Guid conversationId, Guid messageId, string tag, int count = 1, CancellationToken token = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<ConversationHit>> SearchAsync(string tag, CancellationToken token = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default) => throw new NotSupportedException();
-        Task<IReadOnlyList<ConversationLink>> IConversationLinks.SearchAsync(string query, CancellationToken token) => throw new NotSupportedException();
+        public List<(ConversationTaskRequest Request, ConversationTaskDetails? Details)> TaskWrites { get; } = [];
+        private readonly ConversationLink project = new(new(ConversationTargetKind.Project, Guid.NewGuid(), LifetimeId: Guid.NewGuid()), "Depot", "/projects");
+        Task<IReadOnlyList<ConversationLink>> IConversationLinks.SearchAsync(string query, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<ConversationLink>>([project]);
         public Task<ConversationLink?> ResolveAsync(ConversationReference reference, CancellationToken token = default) => throw new NotSupportedException();
-        public Task<ConversationTaskResult> CreateAsync(ConversationTaskRequest request, CancellationToken token = default) => throw new NotSupportedException();
+        public Task<ConversationTaskOptions> OptionsAsync(Guid projectId, Guid lifetimeId, CancellationToken token) =>
+            Task.FromResult(new ConversationTaskOptions(new(Guid.NewGuid(), projectId, lifetimeId), "USD", []));
+        public Task<ConversationTaskResult> CreateAsync(ConversationTaskRequest request, CancellationToken token = default,
+            ConversationTaskDetails? details = null) {
+            TaskWrites.Add((request, details));
+            return Task.FromResult(new ConversationTaskResult(Guid.NewGuid(), true));
+        }
     }
 }

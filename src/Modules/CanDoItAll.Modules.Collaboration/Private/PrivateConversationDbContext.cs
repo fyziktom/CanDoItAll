@@ -8,6 +8,7 @@ public sealed class PrivateConversationDbContext(DbContextOptions<PrivateConvers
         modelBuilder.ApplyConfiguration(new PrivateConversationConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateMembershipConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateMessageConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateAttachmentConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateMessageTagConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateStartReceiptConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateTaskReceiptConfiguration());
@@ -15,6 +16,7 @@ public sealed class PrivateConversationDbContext(DbContextOptions<PrivateConvers
         modelBuilder.ApplyConfiguration(new PrivateAgentParticipationConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateAgentActivityConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateChatAgentConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateVoicePreferenceConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateReviewReceiptConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateArchiveCopyConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateArchiveEntryConfiguration());
@@ -157,6 +159,7 @@ internal sealed class PrivateTaskReceipt {
     public string Title { get; init; } = string.Empty;
     public long StartUtcTicks { get; init; }
     public long DurationTicks { get; init; }
+    public string? DetailsHash { get; init; }
     public string? TaskNodeId { get; set; }
     public Guid LinkSubmissionId { get; init; } = Guid.NewGuid();
     public Guid? LinkMessageId { get; set; }
@@ -168,6 +171,7 @@ internal sealed class PrivateTaskReceiptConfiguration : IEntityTypeConfiguration
         builder.HasKey(row => new { row.UserId, row.OperationId });
         builder.HasOne<PrivateMembership>().WithMany().HasForeignKey(row => row.MembershipId).OnDelete(DeleteBehavior.Restrict);
         builder.Property(row => row.Title).HasMaxLength(200);
+        builder.Property(row => row.DetailsHash).HasMaxLength(64);
         builder.HasIndex(row => row.LinkSubmissionId).IsUnique();
     }
 }

@@ -5,6 +5,9 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
+using CanDoItAll.AgentFramework.Core;
+using CanDoItAll.AgentFramework.Models;
+using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Tests.Support;
@@ -67,8 +70,31 @@ internal static class Program {
                 Write(LoginFile, new Logins(Secret(), Secret(), Secret(), Secret()));
             }
             var accounts = Read<Logins>(LoginFile);
+            var markdown = Path.Combine(Root, "accounts.md");
+            if (!File.Exists(markdown)) {
+                using var file = new FileStream(markdown, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                using var writer = new StreamWriter(file);
+                writer.WriteLine($"""
+                    # Shared Conversations
+
+                    [Open Conversations]({Address}/conversations)
+
+                    Use separate browser profiles for Alice and Boris. Keep this file private.
+
+                    | Account | Password |
+                    | --- | --- |
+                    | `alice` | `{accounts.Alice}` |
+                    | `boris` | `{accounts.Boris}` |
+                    | `observer` | `{accounts.Observer}` |
+                    | `admin` | `{accounts.Admin}` |
+                    """);
+            }
             using var certificate = LocalCertificate(certificatePath);
             var settings = Configuration(instance, profileId, certificatePath, accounts.Admin);
+            var scanner = Path.Combine(Root, "scanner-port");
+            if (File.Exists(scanner)) {
+                settings["WebHost:Collaboration:Transfers:LocalClamAvPort"] = File.ReadAllText(scanner).Trim();
+            }
             var pin = certificate.GetCertHashString(HashAlgorithmName.SHA256);
             using var http = new HttpClient(new HttpClientHandler {
                 AllowAutoRedirect = false, UseProxy = false,
@@ -80,25 +106,31 @@ internal static class Program {
             var host = existing ?? started!;
             try {
                 await WaitForHostAsync(http, host);
-                if (initial) {
-                    phase = "creating ordinary shared accounts";
-                    var editors = await CreateAccountsAsync(http, accounts);
+                var voiceMarker = Path.Combine(Root, "voice-initialized.json");
+                if (initial || started is not null && !File.Exists(voiceMarker)) {
                     phase = "opening the isolated profile";
                     await using var owner = await TestApplicationBootstrap.BuildServiceProviderAsync(profile,
                         "CanDoItAll.SharedConversationHost", TestSchemaBootstrapModules.Full, settings);
                     await using var scope = owner.CreateAsyncScope();
-                    phase = "preparing the project, agents and Simple Chat";
-                    var data = await SharedConversationScenario.CreateAsync(scope.ServiceProvider, editors);
-                    phase = "granting access to both assigned agents";
-                    var users = scope.ServiceProvider.GetRequiredService<IApiUserStore>();
-                    await users.EnsureAuthorityFormatAsync();
-                    foreach (var editor in editors) {
-                        await AssignAsync(users, profileId, editor, data);
+                    if (initial) {
+                        phase = "creating ordinary shared accounts";
+                        var editors = await CreateAccountsAsync(http, accounts);
+                        phase = "preparing the project, agents and Simple Chat";
+                        var data = await SharedConversationScenario.CreateAsync(scope.ServiceProvider, editors, enableVoice: true);
+                        phase = "granting access to both assigned agents";
+                        var users = scope.ServiceProvider.GetRequiredService<IApiUserStore>();
+                        await users.EnsureAuthorityFormatAsync();
+                        foreach (var editor in editors) {
+                            await AssignAsync(users, profileId, editor, data);
+                        }
+                        Write(SeedFile, new Seed(data.Project.Id, data.SummaryDefinition, data.CloudAgent, data.LocalAgent));
                     }
-                    Write(SeedFile, new Seed(data.Project.Id, data.SummaryDefinition, data.CloudAgent, data.LocalAgent));
+                    phase = "checking the shared workspace voice defaults";
+                    await ConfigureVoiceAsync(scope.ServiceProvider, Read<Seed>(SeedFile));
+                    Write(voiceMarker, instance);
                 }
                 Console.WriteLine($"Shared conversations ready at {Address}/conversations");
-                Console.WriteLine($"Private local logins: {LoginFile}");
+                Console.WriteLine($"Private local logins: {markdown}");
                 Console.WriteLine($"Dedicated process: {host.Id}. PostgreSQL and workspace are retained after stop.");
                 return 0;
             } catch {
@@ -117,6 +149,37 @@ internal static class Program {
             Console.Error.WriteLine($"Shared host failed while {phase} ({cause.GetType().Name} {code}). Existing data has been retained.");
             return 1;
         }
+    }
+
+    private static async Task ConfigureVoiceAsync(IServiceProvider services, Seed seed) {
+        var voice = services.GetRequiredService<IAgentVoiceService>();
+        var settings = await voice.GetSettingsAsync();
+        var microphone = settings.SpeechToText;
+        var speech = settings.TextToSpeech;
+        var addInput = settings.MicrophoneMode == AgentVoiceMicrophoneMode.AfterStop && !microphone.IsEnabled &&
+            microphone.ProviderProfileId is null && microphone.DriverKind == AgentVoiceDriverKind.OpenAi;
+        var addOutput = !speech.IsEnabled && speech.ProviderProfileId is null && speech.DriverKind == AgentVoiceDriverKind.OpenAi;
+        if (!addInput && !addOutput) {
+            return;
+        }
+        var catalog = services.GetRequiredService<IAgentFrameworkWorkspaceService>();
+        var agent = (await catalog.ListAgentsAsync(includeTemplates: false)).SingleOrDefault(item => item.Id == seed.CloudAgent);
+        if (agent?.ProviderProfileId is not { } providerId || !(await catalog.ListProvidersAsync()).Any(profile =>
+                profile.Id == providerId && profile.Kind == ProviderKind.OpenAi && profile.IsEnabled &&
+                profile.BaseUrl == "https://api.openai.com/v1" && profile.Name == SharedConversationScenario.CloudProviderName)) {
+            Console.WriteLine("No matching demo voice provider. Configure voice in workspace settings.");
+            return;
+        }
+        if (addInput) {
+            microphone.ProviderProfileId = providerId;
+            microphone.IsEnabled = true;
+        }
+        if (addOutput) {
+            speech.ProviderProfileId = providerId;
+            speech.IsEnabled = true;
+        }
+        await voice.SaveSettingsAsync(settings);
+        Console.WriteLine("Missing workspace voice routes now use the demo OpenAI provider. Voice requests may incur charges.");
     }
 
     private static Dictionary<string, string?> Configuration(Guid instance, Guid profile, string certificate, string password) {

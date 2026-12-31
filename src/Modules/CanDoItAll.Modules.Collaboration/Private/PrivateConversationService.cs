@@ -9,7 +9,7 @@ public sealed partial class PrivateConversationService(
     IConversationAccounts accounts,
     IConversationLinks links,
     TimeProvider clock, ConversationAgentLedger? agentLedger = null,
-    IConversationAgentDirectory? directory = null) : IPrivateConversations {
+    IConversationAgentDirectory? directory = null, InspectConversationFile? inspectFile = null) : IPrivateConversations {
     private const int PageSize = CollaborationMessageWindow.Size;
     private const string Unavailable = "That conversation or message is unavailable.";
     private const string ReplayConflict = "This submission was already used. Refresh before trying again.";

@@ -173,7 +173,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await author.GetByTestId("private-refresh").ClickAsync();
         await Assertions.Expect(author.GetByTestId("private-message").Last).ToContainTextAsync(afterJoining);
         await author.GetByTestId("private-members").ClickAsync();
-        var member = author.GetByTestId("private-member").Filter(new() { HasText = guestAccount.DisplayName });
+        var participants = author.GetByTestId("private-picker");
+        await Assertions.Expect(participants).ToBeVisibleAsync();
+        await CaptureConversationAsync(author, "group-members");
+        await Assertions.Expect(participants.GetByTestId("private-member")).ToHaveCountAsync(2);
+        var member = participants.GetByTestId("private-member").Filter(new() { HasText = guestAccount.DisplayName });
+        await Assertions.Expect(member).ToContainTextAsync("Active");
         await member.GetByTestId("private-remove").ClickAsync();
         await author.GetByTestId("private-confirm").ClickAsync();
         await Assertions.Expect(author.GetByTestId("private-confirm")).ToHaveCountAsync(0);

@@ -71,15 +71,39 @@ public sealed class PersonalConversationAccessTests {
         var tasks = services.GetRequiredService<IConversationTaskActions>();
         var request = new ConversationTaskRequest(Guid.NewGuid(), id, chat.Summary.MembershipId, project.Value,
             destination.Reference.LifetimeId!.Value, "Verify delivery", DateTimeOffset.UtcNow, TimeSpan.FromHours(1));
-        var receipt = await tasks.CreateAsync(request);
+        var details = new ConversationTaskDetails("Reconcile the gate records.", null, null);
+        var receipt = await tasks.CreateAsync(request, details: details);
         Assert.True(receipt.Linked);
-        Assert.Equal(receipt, await tasks.CreateAsync(request));
+        Assert.Equal(receipt, await tasks.CreateAsync(request, details: details));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => tasks.CreateAsync(request,
+            details: details with { Notes = "Changed after approval" }));
         await using var next = host.App.Services.CreateAsyncScope();
         var reopened = next.ServiceProvider.GetRequiredService<IPrivateConversations>();
         var saved = Assert.IsType<ConversationDetail>(await reopened.OpenAsync(id));
         Assert.Equal(agent, Assert.Single(saved.Agents).Id);
         Assert.Single(saved.Messages, item => item.Reference?.Id == receipt.TaskId);
+        var storage = Assert.IsAssignableFrom<ISandboxWorkspaceChatSessionStore>(services.GetRequiredService<ISandboxWorkspaceStore>());
+        var now = DateTimeOffset.UtcNow;
+        var original = await storage.CreateChatSessionAsync(new(Guid.NewGuid(), agent, "Plan handover", now, now, [
+            new(Guid.NewGuid(), ChatMessageRole.Assistant, new string('a', ConversationLimits.Body - 1) + "🚚", now, 4000),
+            new(Guid.NewGuid(), ChatMessageRole.User, "Which step?", now, 3),
+            new(Guid.NewGuid(), ChatMessageRole.Assistant, "Final inspection", now, 3)
+        ]));
+        var history = services.GetRequiredService<PersonalFloatingChatHistory>();
+        var row = Assert.Single((await history.SearchAsync(original.Title, null, default)).Threads);
+        Assert.Equal(original.Id, row.Id);
+        var visible = (await history.ReadAsync(row, null, default)).Messages;
+        Assert.True(visible[0].Clipped);
+        Assert.Equal(ConversationLimits.Body - 1, visible[0].Text.Length);
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => history.ReadAnswerAsync(row, visible[0], default));
+        var answer = visible.Last();
+        Assert.Equal("Final inspection", await history.ReadAnswerAsync(row, answer, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => history.ReadAsync(row with { AgentId = Guid.NewGuid() }, null, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => history.ReadAnswerAsync(row, answer with { Text = "Altered" }, default));
         circuit.Authenticate(new(new ClaimsIdentity([], "Bearer")));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => history.ReadAnswerAsync(row, answer, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => history.SearchAsync("", null, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => history.ResumeAsync(row, default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => reopened.OpenAsync(id));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => tasks.CreateAsync(request));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => links.SearchAsync("Operator project"));

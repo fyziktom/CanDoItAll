@@ -10,6 +10,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
     }
 
     private static async Task VerifyConversationLayoutAsync(IPage page, string state, bool pane = false) {
+        await Assertions.Expect(page.GetByTestId("private-floating-history")).ToHaveCountAsync(0);
         var tools = page.GetByTestId("private-tools");
         var panels = tools.GetByTestId("private-tool-pane");
         await Assertions.Expect(panels).ToHaveCountAsync(pane ? 1 : 0);

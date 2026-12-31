@@ -40,16 +40,16 @@ Web připojuje adresář, ověřenou identitu, cílové moduly, předání agent
 | --- | --- |
 | E3 Odkazy | Vyhledejte projekt nebo zadejte `název projektu / položka`. Karta nese druh a identitu cíle včetně generace projektu. Při zobrazení i otevření se znovu ověřuje přístup. Text napsaný autorem zůstane společný všem členům. |
 | E3 Navigace | Struktura otevírá konkrétní uzel včetně již dostupného souboru, úkolu a projektových uzlů definic. U naplánovaného úkolu lze zvolit Gantt. Označení řádku neotevírá editor a nemění plán. Při novém vytvoření projektu původní odkaz nevybere stejnojmennou položku. |
-| E4 Tagy | Jeden tag lze přidat až k 50 viditelným zprávám končícím vybranou zprávou. Našeptávání a hledání pracují jen s aktuálně přístupnou historií. Kliknutím na tag se otevřou výsledky ve schránce. Výsledek otevírá okolí přesné zprávy. |
-| E4 Úkoly | Uživatel kontroluje projekt, název, začátek v UTC a délku. Workbench před zápisem vyžaduje oprávnění ke struktuře i plánu. Po potvrzení vytvoření se při chybě odkazu opakuje jen vložení odkazu. Při nejistém výsledku vytvoření je nutné zkontrolovat projekt. |
-| E7 Hlas | Aktivace vyžaduje dostupný hlasový profil agenta. Uživatel vybírá nahrávání nebo potvrzuje přečtení konkrétní zprávy. Diktování upravuje pouze koncept. Skrytí stránky a opuštění konverzace uvolní zvukové prostředky. |
+| E4 Tagy | Ikona štítku otevře výběr posledních 1, 2, 3 nebo 5 zpráv končících právě touto zprávou. Vlastní počet může být až 50. Napište vlastní tag, vyberte dříve použitý nebo si vyžádejte návrh přes **Suggest with AI**. Kliknutím na uložený tag se otevřou výsledky v přístupné historii. Výsledek otevírá okolí přesné zprávy. |
+| E4 Úkoly | **Draft with AI** vychází z kontrolovaného výběru posledních zpráv. Neposlaný koncept vyžaduje samostatnou volbu. **Assign details** otevře stejný editor jako v Ganttu. Až potvrzení úkolu provede kontrolu oprávnění a zápis. Pokud selže odkaz, opakujte jen vložení odkazu. Při nejistém výsledku ověřte projekt. |
+| E7 Hlas | Mikrofon vedle vstupního pole spustí diktování podle nastavení pracovního prostoru. Zastavení připojí přepis ke konceptu, zrušení ponechá koncept beze změny. Reproduktor u zprávy spouští a zastavuje čtení jejího textu. Skrytí stránky a opuštění konverzace uvolní zvukové prostředky. |
 | E8 Agenti v chatu | Zvolte **New agent chat** nebo **New conversation → Chat with agents**. Každý aktivní člen skupiny spravuje až tři vlastní agenty přes počet účastníků. **Send** pouze uloží zprávu. **Ask AI** zobrazí otázku a posledních nejvýše deset celých zpráv do limitu 4 000 znaků. Po potvrzení dostanou vybraní agenti stejný text. Nové odpovědi se zobrazí všem oprávněným členům s označením AI. |
 | E7 a E8 Návrhy | Uživatel vybírá jednoho až tři agenty, účel a případně poslední zprávy. Výchozí rozsah je prázdný, maximum je pět zpráv. Celá žádost včetně instrukcí smí mít 4 000 znaků. Každý agent má vlastní výsledek a vykázané využití. Odeslání další žádosti vyžaduje nový výběr. |
-| E3 Přílohy | Soubor se nejprve zkontroluje a uloží do Workbenche. Do konceptu se vloží odkaz. Otevření v Resources znovu ověří přístup. Příjemce potřebuje vlastní oprávnění k souboru. |
+| E3 Přílohy | **This chat** odešle po kontrole samostatnou zprávu s přílohou. Koncept ponechá beze změny. **Save to project** uloží soubor do Workbenche a přidá do konceptu odkaz. Příjemce odkazu potřebuje oprávnění k souboru v projektu. |
 | E3 Katalog | V dialogu odkazu vyberte zdroj v poli Look in. Přímé hledání podporuje také předpony `contact:`, `account:`, `opportunity:`, `interaction:`, `workflow:`, `process:`, `workflow-run:` a `process-run:`. Adresář nabízí necitlivé osoby. Další karty CRM vyžadují oprávnění operátora. Odkazy na běhy respektují přístup k definici a časové okno aktivit 30 dní. Prohlížení samo nespouští běh. |
 | E5 Procesy | Žádost o přepracování nese identitu běhu, kroku, pokusu a dvojice operátorů. Žadatel si může v aktivním požadavku zobrazit posledních 20 doporučení. Změna pokusu či ztráta přístupu uzavře předchozí vazbu. Rozhodnutí zůstává v Processes. |
 | E6 Historie | Vlastník může pokračovat ve své původní relaci, přenést zkontrolovaný výňatek do konceptu nebo zpřístupnit nejvýše deset po sobě jdoucích výměn. Odvolatelný odkaz je vázán na konkrétního příjemce, členství a revizi. Příjemce čte jen schválenou část po ověření práv k agentovi a kontextu. Odvolání neodstraní už odeslanou textovou kopii. |
-| E7 Návrhy | Uživatel předem vidí přesný podklad, instrukci, definici a model. Každý potvrzený požadavek používá nový osobní Simple Chat. Uložení do projektu, tagování a odeslání zprávy mají vlastní potvrzení. Při ztrátě spojení lze zkontrolovat původní operaci v Simple Chats. |
+| E7 Návrhy | Uživatel předem vidí podklad. U Simple Chatu zvolí definici a vytvoří soukromou relaci. U krátkého souhrnu v chatu může zvolit také dostupného agenta. Uložení do projektu, tagování a odeslání zprávy mají vlastní potvrzení. |
 | E8 Zapojení agentů | Pro každý požadavek se vede stav, výsledek, zpětná vazba a spotřeba. Obnovení seznamu nevolá poskytovatele. Přihlášení agenta k tématu je dobrovolné. Shoda slov nad sloučenými zprávami proběhne místně. Model dostane podklady až po výslovném potvrzení. |
 | E9 Přenos | Export JSON do 8 MiB obsahuje citlivé texty. Verze 2 pojme až deset konverzací. Import podporuje také verzi 1, kontroluje obsah proti autorizované historii a neumožní zkrátit uloženou kopii. Opakování nevytváří duplicitní kopie ani zprávy. |
 | E9 Odstranění | Vlastník může přesunout svoji kopii do koše, obnovit ji nebo ji po potvrzení trvale odstranit. Ztráta členství zablokuje čtení a obnovu. Zůstane možnost odstranit vlastní kopii a omezený záznam o operaci. Původní konverzaci a kopie ostatních uživatelů tyto operace nemění. |
@@ -72,11 +72,67 @@ U každé části se zvlášť schvaluje předání modelu nebo se napíše vlas
 Dokud nejsou potvrzeny všechny části, nelze zveřejnit společný výsledek.
 Novější příchozí zprávy nemění už vybraný rozsah. Samostatný požadavek na
 tag či název úkolu vychází z jednoho okna viditelných zpráv.
+Pro krátký souhrn v panelu **Review** lze zvolit agenta do limitu deseti zpráv a 4 000 znaků včetně instrukcí.
 
 Pokud není jisté, zda zápis proběhl, zopakujte kontrolu stejné operace
 a ověřte stav v cílovém projektu nebo v Simple Chats. Nový požadavek může
 vytvořit další blok nebo způsobit další účtování. Uživatelské rozhraní při
 neznámém výsledku automaticky neodesílá podklady znovu.
+
+## Návrh úkolu z konverzace
+
+Agent může navrhnout název, popis, kritéria dokončení, začátek v UTC, délku práce a jméno řešitele.
+Adresář pracovníků se modelu neposílá. Přiřazení vyžaduje jednoznačnou shodu s dostupným aktivním pracovníkem.
+Zkontrolujte údaje doplněné aplikací, pokud některé hodnoty ve zprávách chyběly.
+Při ručním zadání se model nevolá. V editoru **Assign details** použijte **Apply to draft**.
+Tím se změny přenesou do návrhu. **Create task and link** vytvoří úkol v hlavním backlogu a vloží odkaz do konverzace.
+
+## Návrh tagu nad vybranými zprávami
+
+**Find existing** dohledá dřívější tagy podle začátku názvu ve zprávách, které smíte číst.
+**Suggest with AI** připraví náhled instrukcí a vybraných zpráv do 12 000 znaků.
+Při změně počtu zpráv se předchozí náhled zneplatní. Z první stránky přístupných
+tagů se do návrhu přidá nejvýše šest názvů nalezených v textu. Toto hledání zatím
+nerozpoznává synonyma. Nastavení `WebHost:Collaboration:Conversations` umožňuje
+správci určit výchozí počet zpráv `TagMessages` a definici Simple Chatu `TagDefinitionId`.
+
+Teprve **Send preview to Simple Chat** odešle náhled vybrané definici. Vznikne
+soukromá relace a poskytovatel může požadavek účtovat. Tlačítko u odpovědi vloží
+návrh do pole k úpravě. **Save tag** označí vybrané zprávy pro jejich čtenáře.
+Ručně lze přidat tag i bez oprávnění k modelu.
+
+## Diktování a předčítání
+
+V rozhovoru mezi lidmi se používá hlasové nastavení pracovního prostoru.
+Diktování ani předčítání zprávy člověka nespouští agenta. Sdílený účet potřebuje
+oprávnění ke čtení a spouštění agentů. Tlačítko **Voice** umožní vybrat hlas aktivního
+účastníka ze seznamu podporovaného poskytovatelem. Volba se ukládá pouze pro
+dvojici posluchač a mluvčí a platí pro všechny jejich konverzace. **Workspace default**
+osobní volbu odstraní. Při čtení odpovědi agenta se místo osobní volby ověřuje
+oprávnění k danému agentovi a používá se jeho vlastní hlasový profil.
+
+Zvuk z mikrofonu nebo text zprávy může opustit aplikaci a poskytovatel může
+službu účtovat. Živý režim mikrofonu posílá zvuk během diktování. Při odepření
+mikrofonu nebo nedostupné hlasové službě lze pokračovat psaním.
+
+## Centrální nastavení
+
+Správce hostu nastaví v sekci `WebHost:Collaboration:Conversations` hodnoty pro oba režimy.
+Při použití proměnných prostředí odpovídá například `WebHost__Collaboration__Conversations__SummaryMessages=10` deseti posledním zprávám.
+Po změně restartujte host. Rozsahy i neprázdnost vyplněných identifikátorů ověřuje při spuštění.
+
+| Akce | Výchozí počet zpráv | Přípustné nastavení | Volitelná předvolba |
+| --- | --- | --- | --- |
+| Úkol | `TaskMessages` 5 | 1–5 | `TaskAgentId` |
+| Souhrn | `SummaryMessages` 5 | 1–50 | `SummaryDefinitionId` |
+| Tag | `TagMessages` 1 | 1–50 | `TagDefinitionId` |
+
+Předvolba pracuje s identifikátorem agenta či definice Simple Chatu. Sama neudělí přístup ani nespustí placený požadavek.
+Pro každé prostředí zvolte existující cíle dostupné daným uživatelům. Samostatný administrační formulář pro tyto volby zatím chybí.
+Hlas se nadále spravuje v nastavení pracovního prostoru, v profilu agenta a v osobních volbách posluchače.
+
+Pro kontrolu souborů nastavte `WebHost:Collaboration:Transfers:LocalClamAvPort` na port místního démona ClamAV.
+Při nedostupnosti kontroly se soubor neuloží. Maximální velikost je 8 MiB. U obrázků se navíc ověřuje formát a limit 24 megapixelů.
 
 ## Nasazení a ověření
 
@@ -87,6 +143,7 @@ Migrace `20261231172347_ConversationContinuity` přidává sedm tabulek pro sdí
 agentní účast, přenosy a potvrzení operací. Nepřepisuje dosavadní zprávy.
 Migrace `20261231211334_ConversationAgentChats` přidává vazby mezi členstvím a agentem,
 původní výběr agentů u potvrzení založení a identitu agenta u odpovědi.
+Migrace `20261231222809_ConversationExperience` přidává přílohy, osobní volby hlasu a kontrolní otisk detailů úkolu.
 Úplný návrhový model zůstává v projektu CanDoItAll.Migrations.PostgreSql.
 Na kopii databáze ověřte nejprve aktualizaci, opakovaný start a oprávnění účtů.
 Před nasazením vytvořte zálohu. Po zahájení provozu by návrat migrace přes
@@ -122,7 +179,7 @@ jeden samostatný dotaz. Měření hodnotí růst velikosti odpovědi a počet d
 
 - Prvním podporovaným druhem eskalace je požadavek na přepracování. Přenos od operátora
   je výslovný. Správu čekajících běhů i formální rozhodnutí nadále zajišťují Processes.
-- Sdílené soubory používají náhled v Resources. Časová osa sama nestahuje náhledy.
+- Přímé obrázkové přílohy mají v časové ose zmenšený náhled. Při otevření ve FileTools a stažení se kontroluje viditelnost zprávy i členství. Projektový odkaz vede do Resources.
 - Rozhraní pro odstranění se týká osobních importovaných kopií. Plošné mazání původní
   historie více uživatelů a dobu jejího uchování musí určit provozovatel.
 - Mimo etapy E1 až E9 zůstávají tajné konverzace, hovory a příjem zpráv z externích sítí.

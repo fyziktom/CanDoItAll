@@ -5,15 +5,42 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CanDoItAll.Tests.Integration.Runtime;
 
-public sealed class PrivateConversationTests {
+public sealed partial class PrivateConversationTests {
     private readonly ConversationPerson anna = new(Guid.NewGuid(), "Anna");
     private readonly ConversationPerson ben = new(Guid.NewGuid(), "Ben");
     private readonly ConversationPerson cara = new(Guid.NewGuid(), "Cara");
     private readonly ConversationPerson dana = new(Guid.NewGuid(), "Dana");
 
-    private PrivateConversationService Connect(TestApplication app, ConversationPerson actor, Links? links = null) =>
+    private PrivateConversationService Connect(TestApplication app, ConversationPerson actor, Links? links = null,
+        InspectConversationFile? inspect = null) =>
         new(app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>(),
-            new Accounts(actor, [anna, ben, cara, dana]), links ?? new(), TimeProvider.System);
+            new Accounts(actor, [anna, ben, cara, dana]), links ?? new(), TimeProvider.System, inspectFile: inspect);
+
+    [Fact]
+    public async Task A_voice_follows_the_speaker_across_threads_only_for_the_listener_who_selected_it() {
+        await using var app = await TestApplication.CreateAsync();
+        var a = Connect(app, anna);
+        var b = Connect(app, ben);
+        var c = Connect(app, cara);
+        var direct = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Direct, "", [ben.UserId]));
+        var pair = (await a.OpenAsync(direct))!.Summary.MembershipKey;
+        await a.SetVoicePreferenceAsync(pair, ben.UserId, "echo", default);
+        Assert.Empty(await b.VoicePreferencesAsync((await b.OpenAsync(direct))!.Summary.MembershipKey, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => c.VoicePreferencesAsync(pair, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.SetVoicePreferenceAsync(pair, anna.UserId, "echo", default));
+
+        var group = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Group, "Launch", [ben.UserId, cara.UserId]));
+        var team = (await a.OpenAsync(group))!.Summary.MembershipKey;
+        Assert.Empty(await a.VoicePreferencesAsync(team, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.SetVoicePreferenceAsync(team, ben.UserId, "nova", default));
+        var invitation = Assert.Single(await b.ListAsync(), row => row.ConversationId == group);
+        await b.ChangeMembershipAsync(invitation.MembershipKey, ConversationMembershipChange.Accept);
+        Assert.Equal("echo", (await Connect(app, anna).VoicePreferencesAsync(team, default))[ben.UserId]);
+        await a.SetVoicePreferenceAsync(team, ben.UserId, "nova", default);
+        Assert.Equal("nova", (await a.VoicePreferencesAsync(pair, default))[ben.UserId]);
+        await a.SetVoicePreferenceAsync(pair, ben.UserId, null, default);
+        Assert.Empty(await a.VoicePreferencesAsync(team, default));
+    }
 
     [Fact]
     public async Task Review_receipts_bind_the_precise_range_actor_version_and_destination_without_repeating_effects() {

@@ -22,6 +22,7 @@ public partial class PrivateConversationArchive {
     private Intent? confirmation;
     private CancellationTokenSource? lifetime;
     private Guid? membership;
+    private Task refresh = Task.CompletedTask;
     private bool busy;
     private bool open => lifetime is not null;
     private bool archived;
@@ -49,6 +50,7 @@ public partial class PrivateConversationArchive {
         lifetime?.Cancel();
         lifetime?.Dispose();
         lifetime = null;
+        refresh = Task.CompletedTask;
         busy = false;
         Reset();
     }
@@ -154,6 +156,9 @@ public partial class PrivateConversationArchive {
     }
 
     private Task ChangeAsync(Intent intent) => RunAsync(async token => {
+        if (confirmation != intent) {
+            throw new ConversationRejectedException("The saved copy has changed. Review it again.");
+        }
         await Archives.ChangeAsync(intent.Copy.Key, intent.Action, token);
         token.ThrowIfCancellationRequested();
         confirmation = null;
@@ -180,7 +185,7 @@ public partial class PrivateConversationArchive {
                 if (busy || token.IsCancellationRequested) {
                     continue;
                 }
-                await RunAsync(async current => {
+                refresh = ExecuteAsync(async current => {
                     if (page is { } visible) {
                         await LoadPageAsync(currentCopy, visible.Offset, current);
                     } else if (copies is not null) {
@@ -192,6 +197,7 @@ public partial class PrivateConversationArchive {
                         await Archives.ValidateReviewAsync(review.ReviewId, current);
                     }
                 });
+                await refresh;
                 if (!token.IsCancellationRequested) {
                     StateHasChanged();
                 }
@@ -201,6 +207,17 @@ public partial class PrivateConversationArchive {
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> operation) {
+        if (!refresh.IsCompleted) {
+            var session = lifetime;
+            await refresh;
+            if (session != lifetime || error is not null) {
+                return;
+            }
+        }
+        await ExecuteAsync(operation);
+    }
+
+    private async Task ExecuteAsync(Func<CancellationToken, Task> operation) {
         if (busy || lifetime is not { } source) {
             return;
         }

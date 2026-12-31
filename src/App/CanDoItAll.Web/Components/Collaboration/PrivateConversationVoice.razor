@@ -2,7 +2,7 @@
 @using CanDoItAll.AgentFramework.Voice
 @using CanDoItAll.Modules.Collaboration
 @using CanDoItAll.Web.Collaboration
-@using FlexWrap = CanDoItAll.Components.Common.FlexWrap
+@using CanDoItAll.Collaboration.UI
 @implements IAsyncDisposable
 @inject IPrivateConversationVoicePolicy Policy
 @inject IAgentVoiceService Voice
@@ -10,72 +10,52 @@
 @inject IJSRuntime JS
 @inject ILogger<PrivateConversationVoice> Log
 
-<Button Text="Voice" Icon="mic" Size="ButtonSize.Small" Tone="ButtonTone.Default" title="Dictate or read aloud"
+<Button Text="Voice" Icon="record_voice_over" Size="ButtonSize.Small" Tone="ButtonTone.Default" title="Voice settings"
         aria-expanded="@(expanded ? "true" : "false")" Disabled="@(loading || Disabled)" Click="ToggleAsync" data-testid="private-voice" />
 @if (expanded) {
-    <aside class="private-tool-pane" aria-label="Voice" data-testid="private-tool-pane">
+    <aside class="private-tool-pane" aria-label="Voice settings" data-testid="private-tool-pane">
         <div class="private-tool-heading">
-            <strong>Voice</strong>
+            <strong>Voice settings</strong>
             <Button Icon="close" aria-label="Close voice" title="Close voice" Disabled="loading" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="ToggleAsync" />
         </div>
-        <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
-            @if (!loading && agents.Count == 0) {
-                <SmallText>No available agent voice profiles.</SmallText>
+        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+            @if (feedback is not null) {
+                <SmallText role="status" data-testid="private-voice-feedback">@feedback</SmallText>
             }
-            @if (notice is not null) {
-                <SmallText role="status" data-testid="private-voice-status">@notice</SmallText>
-            }
-            @if (agents.Count > 0) {
-                <FormField Text="Use voice settings from">
-                    <SelectInput @bind-Value="agentId" @bind-Value:after="ChooseAsync" disabled="@(loading || active is not null)" data-testid="private-voice-agent">
-                        <option value="">Select an agent…</option>
-                        @foreach (var agent in agents) {
-                            <option value="@agent.Id">@agent.Name</option>
-                        }
-                    </SelectInput>
-                </FormField>
-                @if (access is { } profile) {
-                    <SmallText>Audio or the selected text will go to the configured voice service, which may be external and may charge for use.</SmallText>
-                    @if (active is { } run) {
-                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                            @if (recording) {
-                                <Button Text="Stop and add to draft" Size="ButtonSize.Small" Click="@(() => FinishAsync(run))" data-testid="private-voice-finish" />
-                            }
-                            <Button Text="@(run.Message is null ? "Cancel recording" : "Stop playback")" Size="ButtonSize.Small" Tone="ButtonTone.Default"
-                                    Click="CancelAsync" data-testid="private-voice-cancel" />
-                        </Cluster>
-                        @if (!string.IsNullOrWhiteSpace(partialText)) {
-                            <SmallText role="status">@partialText</SmallText>
-                        }
+            @if (options is { } current) {
+                var speakers = Detail.Members.Where(member => member.Person.UserId != current.Listener &&
+                    member.Membership == ConversationMembership.Active).ToArray();
+                <strong>Workspace defaults</strong>
+                <SmallText>Dictation · @(current.Microphone ?? "Disabled")</SmallText>
+                <SmallText>Read aloud · @(current.Speech is null ? "Disabled" : $"{current.Speech} · {current.DefaultVoice}")</SmallText>
+                <SmallText>Use the microphone beside your draft or the speaker on a message. Audio or text may go to a paid external provider.</SmallText>
+                @if (speakers.Length > 0) {
+                    <strong>Voices for people</strong>
+                    <SmallText>Only you hear these voices. Each choice follows the person across conversations.</SmallText>
+                    @if (current.Choices.Count == 0) {
+                        <SmallText>The workspace has no selectable speech voices.</SmallText>
                     }
-                    else {
-                        @if (profile.Microphone is not null && AppendDraft.HasDelegate) {
-                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                                <Button Text="Start dictation" Icon="mic" Size="ButtonSize.Small" Disabled="releasing" Click="@(() => BeginAsync(profile, null))" data-testid="private-voice-start" />
-                                <SmallText>@profile.Microphone · Review the draft before sending.</SmallText>
-                            </Cluster>
-                        }
-                        @if (profile.Speech is not null && Detail.Messages.Count > 0) {
-                            <FormField Text="Message to read aloud">
-                                <SelectInput @bind-Value="messageId" data-testid="private-voice-message">
-                                    <option value="">Select a message…</option>
-                                    @foreach (var entry in Detail.Messages.Reverse()) {
-                                        <option value="@entry.MessageId">@entry.Author.DisplayName · @entry.CreatedAtUtc.LocalDateTime.ToString("g") · @Preview(entry.Body)</option>
-                                    }
-                                </SelectInput>
-                            </FormField>
-                            @if (Detail.Messages.FirstOrDefault(item => item.MessageId == messageId) is { } selected) {
-                                <SmallText Style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:9rem;overflow:auto" data-testid="private-voice-preview">@selected.Body</SmallText>
-                                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                                    <Button Text="Read aloud" Icon="volume_up" Size="ButtonSize.Small" Disabled="releasing" Click="@(() => BeginAsync(profile, selected))" data-testid="private-voice-read" />
-                                    <SmallText>@profile.Speech</SmallText>
-                                </Cluster>
-                            }
-                        }
-                        @if (profile.Microphone is null && profile.Speech is null) {
-                            <SmallText>Voice services are disabled in this profile.</SmallText>
-                        }
+                    @foreach (var member in speakers) {
+                        var person = member.Person;
+                        var chosen = current.Preferences.GetValueOrDefault(person.UserId);
+                        <FormField Text="@person.DisplayName">
+                            <SelectInput @key="(person.UserId, current)" TValue="string" Value="@(chosen ?? string.Empty)"
+                                         ValueChanged="@((string? id) => SaveAsync(person.UserId, id))"
+                                         disabled="@(loading || active is not null || current.Choices.Count == 0 && chosen is null)"
+                                         aria-label="@($"Voice for {person.DisplayName}")" data-testid="private-voice-person">
+                                <option value="">Workspace default</option>
+                                @if (chosen is not null && !current.Choices.Contains(chosen)) {
+                                    <option value="@chosen" disabled>Unavailable · @chosen</option>
+                                }
+                                @foreach (var id in current.Choices) {
+                                    <option value="@id">@id</option>
+                                }
+                            </SelectInput>
+                        </FormField>
                     }
+                }
+                @if (Detail.Agents.Count > 0) {
+                    <SmallText>Agent replies use each agent’s own voice and permissions.</SmallText>
                 }
             }
         </Stack>
@@ -83,6 +63,8 @@
 }
 
 @code {
+    [Parameter] public Guid ComposerId { get; set; }
+    [CascadingParameter] public EventCallback<ConversationVoiceControls> BindVoice { get; set; }
     [Parameter] public bool Visible { get; set; } = true;
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public EventCallback<bool> ExpandedChanged { get; set; }
@@ -101,10 +83,10 @@
     }
 
     private readonly CancellationTokenSource lifetime = new();
-    private IReadOnlyList<PrivateVoiceAgent> agents = [];
-    private PrivateVoiceAccess? access;
-    private Guid? agentId;
-    private Guid? messageId;
+    private ConversationVoices? options;
+    private ConversationVoiceControls? lastControls;
+    private string? feedback;
+    private bool starting;
     private Operation? active;
     private ConversationDetail? previous;
     private bool expanded;
@@ -114,11 +96,24 @@
     private string? notice;
     private string? partialText;
 
+    protected override Task OnAfterRenderAsync(bool firstRender) {
+        if (!BindVoice.HasDelegate || lifetime.IsCancellationRequested) {
+            return Task.CompletedTask;
+        }
+        var controls = new ConversationVoiceControls(ComposerId, loading || releasing || starting, active is not null,
+            recording, active?.Message?.MessageId, notice, partialText, EventCallback.Factory.Create<ConversationEntry?>(this, BeginAsync),
+            EventCallback.Factory.Create(this, FinishAsync), EventCallback.Factory.Create(this, CancelAsync));
+        if (lastControls == controls) {
+            return Task.CompletedTask;
+        }
+        lastControls = controls;
+        return BindVoice.InvokeAsync(controls);
+    }
+
     protected override async Task OnParametersSetAsync() {
         if (!Visible && expanded) {
             expanded = false;
-            access = null;
-            await CancelAsync();
+            options = null;
         }
         if (ReferenceEquals(previous, Detail)) {
             return;
@@ -127,7 +122,7 @@
         previous = Detail;
         if (changed) {
             expanded = false;
-            access = null;
+            options = null;
             await CancelAsync();
         } else if (active is { } run) {
             try {
@@ -138,40 +133,46 @@
         }
     }
 
-    private static string Preview(string text) => text.Length <= 60 ? text : text[..60] + "…";
-
     private async Task ToggleAsync() {
         if (loading) {
             return;
         }
-        await CancelAsync();
         expanded = !expanded;
         await ExpandedChanged.InvokeAsync(expanded);
-        agentId = null;
-        access = null;
-        messageId = null;
-        agents = [];
+        feedback = null;
+        options = null;
         if (expanded) {
-            await LoadAsync(async token => agents = await Policy.ListAsync(token));
+            await RefreshAsync();
         }
     }
 
-    private async Task ChooseAsync() {
-        access = null;
-        messageId = null;
-        if (active is null && agentId is { } id && agents.Any(agent => agent.Id == id)) {
-            await LoadAsync(async token => access = await Policy.SelectAsync(id, token));
-        }
-    }
+    private Task SaveAsync(Guid speaker, string? id) => RefreshAsync(speaker, string.IsNullOrEmpty(id) ? null : id);
 
-    private async Task LoadAsync(Func<CancellationToken, Task> load) {
+    private async Task RefreshAsync(Guid? speaker = null, string? voiceId = null) {
+        if (loading || speaker.HasValue && active is not null) {
+            return;
+        }
         loading = true;
-        notice = null;
+        feedback = "Loading voices…";
+        var summary = Detail.Summary;
+        var token = lifetime.Token;
+        var saved = false;
         try {
-            await load(lifetime.Token);
+            if (speaker.HasValue) {
+                await Policy.SaveAsync(summary, speaker.Value, voiceId, token);
+                saved = true;
+            }
+            var current = await Policy.OptionsAsync(summary, token);
+            if (expanded && Detail.Summary.MembershipKey == summary.MembershipKey) {
+                options = current;
+                feedback = saved ? "Voice saved for all conversations with this person." : null;
+            }
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
         } catch (Exception error) {
-            Log.LogWarning("Private voice profile unavailable ({FailureType}).", error.GetType().Name);
-            notice = "Voice is unavailable for this account or profile.";
+            Log.LogWarning("Private voice settings failed. Saved={Saved}, failure={FailureType}.", saved, error.GetType().Name);
+            options = null;
+            feedback = saved ? "Voice saved. Reopen settings to refresh." : error is ConversationRejectedException ? error.Message :
+                "Could not confirm voice settings. Check your permissions and reopen this panel.";
         } finally {
             loading = false;
         }
@@ -186,14 +187,36 @@
         }
     }
 
-    private async Task BeginAsync(PrivateVoiceAccess profile, ConversationEntry? entry) {
-        if (active is not null || access != profile || loading || releasing || lifetime.IsCancellationRequested ||
-            (entry is null ? profile.Microphone : profile.Speech) is null) {
+    private async Task BeginAsync(ConversationEntry? entry) {
+        if (active is not null || starting || loading || releasing || lifetime.IsCancellationRequested ||
+            entry is null && !AppendDraft.HasDelegate) {
             return;
+        }
+        starting = true;
+        notice = "Checking voice access…";
+        var summary = Detail.Summary;
+        PrivateVoiceAccess profile;
+        try {
+            profile = await Policy.ResolveAsync(summary, entry, lifetime.Token);
+            if (lifetime.IsCancellationRequested || Detail.Summary.MembershipKey != summary.MembershipKey) {
+                return;
+            }
+            if ((entry is null ? profile.Microphone : profile.Speech) is null) {
+                notice = entry is null ? "Dictation is disabled in workspace voice settings." : "Read aloud is disabled for this voice.";
+                return;
+            }
+        } catch (Exception error) {
+            Log.LogWarning("Voice access failed ({FailureType}).", error.GetType().Name);
+            notice = entry?.AgentId is null ? "Voice is unavailable. Check workspace settings and permissions." :
+                "This agent’s voice is unavailable. Check the agent’s voice settings and your access.";
+            return;
+        } finally {
+            starting = false;
         }
         var run = active = new Operation(profile, Detail.Summary, entry);
         var token = run.Lifetime.Token;
-        notice = entry is null ? "Starting microphone…" : "Preparing speech…";
+        notice = entry is null ? "Starting microphone…" : "Reading aloud…";
+        StateHasChanged();
         try {
             await VerifyAsync(run, token);
             run.Listener = DotNetObjectReference.Create(this);
@@ -219,7 +242,7 @@
                 }
                 return;
             }
-            var request = new AgentVoiceSynthesisRequest(entry.Body, profile.Settings) {
+            var request = new AgentVoiceSynthesisRequest(entry.Body, profile.Settings, VoiceIdOverride: profile.VoiceId) {
                 Caller = profile.Caller,
                 RevalidateAsync = ct => VerifyAsync(run, ct)
             };
@@ -234,8 +257,8 @@
         }
     }
 
-    private async Task FinishAsync(Operation run) {
-        if (active != run || !recording) {
+    private async Task FinishAsync() {
+        if (active is not { } run || !recording) {
             return;
         }
         recording = false;
@@ -266,8 +289,11 @@
             return Task.CompletedTask;
         }
         Log.LogWarning("Private voice operation stopped ({FailureType}).", failure.GetType().Name);
-        return EndAsync(run, failure is ConversationRejectedException ? failure.Message :
-            "Voice stopped. Check your access and the voice settings.");
+        return EndAsync(run, failure switch {
+            ConversationRejectedException => failure.Message,
+            JSException when run.Message is null => "Microphone unavailable. Allow microphone access in your browser or continue typing.",
+            _ => "Voice stopped. Check your access and the voice settings."
+        });
     }
 
     private Task CancelAsync() {

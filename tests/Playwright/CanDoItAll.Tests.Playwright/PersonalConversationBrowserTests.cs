@@ -78,7 +78,9 @@ public sealed class PersonalConversationBrowserTests(PlaywrightAppFixture fixtur
         var tag = $"Release {key}";
         await messages.Last.GetByTestId("private-tag").ClickAsync();
         await page.GetByTestId("private-tag-name").FillAsync(tag);
-        await page.GetByTestId("private-tag-count").FillAsync("2");
+        await page.GetByTestId("private-tag-last-2").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-tag-count")).ToHaveValueAsync("2");
+        await Assertions.Expect(page.GetByTestId("private-tag-preview")).ToBeVisibleAsync();
         await page.GetByTestId("private-tag-save").ClickAsync();
         await Assertions.Expect(messages.Filter(new() { HasText = tag })).ToHaveCountAsync(2);
 
@@ -96,7 +98,10 @@ public sealed class PersonalConversationBrowserTests(PlaywrightAppFixture fixtur
         await CheckDialogAsync("private-upload", "private-upload-save");
         await CheckDialogAsync("private-transfer", "private-transfer-home");
         await CheckToolAsync("private-task", "private-task-search");
+        await Assertions.Expect(page.GetByTestId("private-editor").GetByTestId("private-voice-start")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("private-voice-read")).ToHaveCountAsync(2);
         await CheckToolAsync("private-voice", "private-tool-pane");
+        await Assertions.Expect(page.GetByTestId("private-voice-agent")).ToHaveCountAsync(0);
         await CheckToolAsync("private-tools-toggle", "private-agent");
         await CheckToolAsync("private-review", "private-review-first");
 

@@ -18,6 +18,19 @@ internal static class ConversationLinkRegistration {
         services.AddScoped<IConversationAgentRuntime, ConversationAgentRuntime>();
         services.AddScoped<ConversationAgentActions>();
         services.AddScoped<ReadConversationVoiceAccess>(provider => provider.GetRequiredService<SharedProjectAssistant>().VoiceAccessAsync);
+        services.AddScoped<ReadConversationVoiceCaller>(provider => {
+            var session = provider.GetRequiredService<SharedProjectWebSession>();
+            var accounts = provider.GetRequiredService<IConversationAccounts>();
+            return async token => {
+                var person = await accounts.RequireCurrentAsync(token);
+                var (account, caller) = await session.RequireAgentSessionAsync(token);
+                if (account.UserId != person.UserId || !account.Scopes.Contains(ApiAccessScopeNames.ReadAgents) ||
+                    !account.Scopes.Contains(ApiAccessScopeNames.ExecuteAgents)) {
+                    throw new UnauthorizedAccessException();
+                }
+                return (person.UserId, caller);
+            };
+        });
         services.AddScoped<CanGenerateConversationSummary>(provider => {
             var session = provider.GetRequiredService<SharedProjectWebSession>();
             return async (userId, token) => {

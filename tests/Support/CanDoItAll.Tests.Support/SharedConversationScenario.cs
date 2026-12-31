@@ -15,6 +15,7 @@ namespace CanDoItAll.Tests.Support;
 public sealed record SharedConversationScenario(Project Project, Guid SummaryDefinition, Guid CloudProvider, Guid LocalProvider,
     Guid CloudAgent, Guid LocalAgent) {
     public const string CloudName = "Delivery coordinator";
+    public const string CloudProviderName = "OpenAI for project conversations";
     public const string LocalName = "Quality reviewer";
     public const string CloudModel = OpenAiModelIds.Gpt6Luna;
     public const string LocalModel = "qwen3:4b";
@@ -26,13 +27,13 @@ public sealed record SharedConversationScenario(Project Project, Guid SummaryDef
         ApiAccessScopeNames.ReadLlmChats, ApiAccessScopeNames.ManageLlmChats, ApiAccessScopeNames.ExecuteLlmChats
     ];
 
-    public static async Task<SharedConversationScenario> CreateAsync(IServiceProvider services, IReadOnlyList<Guid> editors) {
+    public static async Task<SharedConversationScenario> CreateAsync(IServiceProvider services, IReadOnlyList<Guid> editors, bool enableVoice = false) {
         var catalog = services.GetRequiredService<IAgentFrameworkWorkspaceService>();
         var providers = await catalog.ListProvidersAsync();
         var agents = await catalog.ListAgentsAsync(includeTemplates: false);
         var secret = await CloudCredentialAsync(services.GetRequiredService<SecretService>());
         var cloud = await ProviderAsync(new ProviderProfileEditorModel {
-            Name = "OpenAI for project conversations", Kind = ProviderKind.OpenAi, Transport = ProviderTransportKind.ChatCompletions,
+            Name = CloudProviderName, Kind = ProviderKind.OpenAi, Transport = ProviderTransportKind.ChatCompletions,
             BaseUrl = "https://api.openai.com/v1", ApiKeyEnvironmentVariable = $"secret:{secret:D}", DefaultModel = CloudModel,
             SuggestedModels = [CloudModel], IsEnabled = true
         });
@@ -65,7 +66,8 @@ public sealed record SharedConversationScenario(Project Project, Guid SummaryDef
             var instructions = "Answer only the explicit question. Keep exact milestone IDs, use the user's language, answer in at most two sentences. " + role;
             if (existing is null) {
                 return catalog.SaveAgentAsync(new AgentEditorModel {
-                    Name = name, ProviderProfileId = provider, Model = model, Status = AgentLifecycleStatus.Active, Instructions = instructions
+                    Name = name, ProviderProfileId = provider, Model = model, Status = AgentLifecycleStatus.Active, Instructions = instructions,
+                    VoiceAccess = new() { CanUseVoiceMode = enableVoice }
                 });
             }
             if (existing.ProviderProfileId != provider || existing.Model != model || existing.Instructions != instructions ||

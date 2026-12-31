@@ -81,6 +81,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var audio = await voice.GetSettingsAsync();
         audio.AutoSendRecording = true;
         audio.SpeechToText = new() { IsEnabled = true, ProviderProfileId = provider, Model = "whisper-1", Language = "en" };
+        audio.TextToSpeech = new() { IsEnabled = true, ProviderProfileId = provider, Model = "tts-1", VoiceId = "alloy" };
         await voice.SaveSettingsAsync(audio);
         var agents = new List<Guid>();
         foreach (var name in new[] { "Alpha writer", "Beta reviewer" }) {
@@ -107,16 +108,30 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(messages.Last).ToContainTextAsync(text);
         }
         await page.GetByTestId("private-tools-toggle").ClickAsync();
-        foreach (var agent in agents) {
-            await page.GetByTestId("private-agent").SelectOptionAsync(agent.ToString());
-            await page.GetByRole(AriaRole.Button, new() { Name = "Add to request" }).ClickAsync();
+        var pane = page.GetByTestId("private-tool-pane");
+        foreach (var (agent, name) in agents.Zip(new[] { "Alpha writer", "Beta reviewer" })) {
+            await pane.GetByTestId("private-agent").SelectOptionAsync(agent.ToString());
+            await pane.GetByRole(AriaRole.Button, new() { Name = "Add to request" }).ClickAsync();
+            await Assertions.Expect(pane.GetByRole(AriaRole.Button, new() { Name = name })).ToBeVisibleAsync();
         }
         await page.GetByTestId("private-agent-purpose").SelectOptionAsync("Summary");
         await page.GetByTestId("private-agent-history").SelectOptionAsync("1");
+        await Assertions.Expect(pane.GetByText(selected, new() { Exact = true })).ToBeVisibleAsync();
+        await Assertions.Expect(pane).Not.ToContainTextAsync(hidden);
+        await Assertions.Expect(pane).ToContainTextAsync("2 provider requests");
         Assert.Empty(calls);
         await page.GetByTestId("private-agent-confirm").ClickAsync();
-        var toDraft = page.GetByRole(AriaRole.Button, new() { Name = "Add suggestion to draft" });
-        await Assertions.Expect(toDraft).ToHaveCountAsync(2, new() { Timeout = 30000 });
+        var toDraft = pane.GetByRole(AriaRole.Button, new() { Name = "Add suggestion to draft" });
+        try {
+            await Assertions.Expect(toDraft.First).ToBeVisibleAsync(new() { Timeout = 30000 });
+            await Assertions.Expect(toDraft).ToHaveCountAsync(2, new() { Timeout = 30000 });
+            await Assertions.Expect(pane).ToContainTextAsync("Private suggestion 1");
+            await Assertions.Expect(pane).ToContainTextAsync("Private suggestion 2");
+        } catch (Exception failure) {
+            var states = await pane.GetByRole(AriaRole.Status).AllTextContentsAsync();
+            await CaptureConversationAsync(page, "agents-incomplete");
+            throw new InvalidOperationException($"Expected two agent replies. Provider calls={calls.Count}. {string.Join(" / ", states)}", failure);
+        }
         await VerifyConversationLayoutAsync(page, "agents", pane: true);
         Assert.Equal(2, calls.Count);
         Assert.All(calls, sent => {
@@ -127,10 +142,22 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await toDraft.First.ClickAsync();
         await Assertions.Expect(draft).ToHaveValueAsync("Alpha writer — Private suggestion 1");
         await page.GetByTestId("private-voice").ClickAsync();
-        await page.GetByTestId("private-voice-agent").SelectOptionAsync(agents[0].ToString());
+        await Assertions.Expect(page.GetByTestId("private-voice-agent")).ToHaveCountAsync(0);
+        await Assertions.Expect(page.GetByTestId("private-voice-person")).ToHaveCountAsync(1);
+        await Assertions.Expect(page.GetByTestId("private-voice-read")).ToHaveCountAsync(2);
+        var speaker = page.GetByTestId("private-voice-person");
+        await Assertions.Expect(speaker).ToBeEnabledAsync();
+        await speaker.SelectOptionAsync("nova");
+        await Assertions.Expect(page.GetByTestId("private-voice-feedback")).ToContainTextAsync("Voice saved");
+        await page.GetByTestId("private-voice").ClickAsync();
+        await Assertions.Expect(speaker).ToHaveCountAsync(0);
+        await page.GetByTestId("private-voice").ClickAsync();
+        await Assertions.Expect(speaker).ToHaveValueAsync("nova");
         await Assertions.Expect(page.GetByTestId("private-agent")).ToHaveCountAsync(0);
         await VerifyConversationLayoutAsync(page, "voice", pane: true);
-        var start = page.GetByTestId("private-voice-start");
+        await page.GetByTestId("private-voice").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-tool-pane")).ToHaveCountAsync(0);
+        var start = page.GetByTestId("private-editor").GetByTestId("private-voice-start");
         var stop = page.GetByTestId("private-voice-finish");
         await start.ClickAsync();
         await Assertions.Expect(stop).ToBeVisibleAsync(new() { Timeout = 20000 });
@@ -146,6 +173,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(1, Volatile.Read(ref recordings));
         await Assertions.Expect(messages).ToHaveCountAsync(2);
         Assert.Equal(2, calls.Count);
+        await page.GetByTestId("private-voice").ClickAsync();
+        await Assertions.Expect(speaker).ToHaveValueAsync("nova");
         await VerifyAgentSharesAsync(page, shared, password, browser, options, agents[0], owner, writer, settings);
         Assert.Equal(3, calls.Count);
         var continuation = calls.Last();

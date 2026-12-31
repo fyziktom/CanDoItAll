@@ -59,7 +59,19 @@ public sealed record ConversationSummary(Guid ConversationId, ConversationKind K
 }
 public sealed record ConversationMember(ConversationPerson Person, ConversationMembership Membership, bool IsOwner, Guid? MembershipId = null);
 public sealed record ConversationEntry(Guid MessageId, long Sequence, ConversationPerson Author, string Body,
-    DateTimeOffset CreatedAtUtc, IReadOnlyList<string> Tags, ConversationReference? Reference = null, Guid? AgentId = null);
+    DateTimeOffset CreatedAtUtc, IReadOnlyList<string> Tags, ConversationReference? Reference = null, Guid? AgentId = null) {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ConversationFileInfo? Attachment { get; init; }
+}
+
+public sealed record ConversationFile(string Name, byte[] Content) {
+    public const int MaximumBytes = 8 * 1024 * 1024;
+}
+
+public sealed record ConversationFileInfo(string Name, byte[]? Thumbnail);
+
+public delegate Task<byte[]?> InspectConversationFile(ConversationFile file, CancellationToken token);
+
 public sealed record ConversationDetail(ConversationSummary Summary, IReadOnlyList<ConversationMember> Members,
     IReadOnlyList<ConversationEntry> Messages, bool HasOlder, bool HasNewer) {
     public IReadOnlyList<ConversationChatAgent> Agents { get; init; } = [];

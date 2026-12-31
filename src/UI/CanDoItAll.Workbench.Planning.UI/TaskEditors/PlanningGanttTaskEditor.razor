@@ -194,7 +194,7 @@
     </Stack>
 
     <PlanningTaskFormActions Result="@submissionState.Result" IsBusy="@submissionState.IsBusy" IsEditMode="@IsEditMode"
-                             SubmitBlocked="@(comparison?.BlocksInput == true || ComparisonOwner is { IsActive: false })"
+                             CreateLabel="@CreateLabel" SubmitBlocked="@(comparison?.BlocksInput == true || ComparisonOwner is { IsActive: false })"
                              TestIdPrefix="project-structure-gantt-task" Submitted="SubmitAsync" Cancelled="Cancelled"
                              Readback="@(Readback is null ? default : EventCallback.Factory.Create(this, ReadbackAsync))" />
 </Stack>
@@ -280,6 +280,9 @@
         estimateBeforeDefinitionSelection = null;
         estimateBeforeDirectAssigneeSelection = null;
     }
+    [Parameter] public string CreateLabel { get; set; } = "Create task";
+    [Parameter] public string DefaultTitle { get; set; } = "New task";
+    [Parameter] public ProjectStructureTaskResourceSelection? DefaultResource { get; set; }
     [Parameter] public EventCallback Cancelled { get; set; }
     [Parameter] public Func<Task<PlanningTaskSaveResult>>? Readback { get; set; }
     private Task ReadbackAsync() => Readback is { } read ? submissionState.ReadbackAsync(read, Logger) : Task.CompletedTask;
@@ -413,6 +416,9 @@
             return;
         }
 
+        title = DefaultTitle;
+        selectedResource = DefaultResource;
+        proposedAssignee = DefaultResource?.Kind is ProjectStructureTaskResourceKind.Agent or ProjectStructureTaskResourceKind.Person ? DefaultResource : null;
         startUtc = DefaultStartUtc.ToUniversalTime();
         endUtc = DefaultEndUtc.ToUniversalTime();
         estimate = DefaultEstimate;

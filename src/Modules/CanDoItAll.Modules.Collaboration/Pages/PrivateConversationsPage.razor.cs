@@ -86,7 +86,11 @@ public partial class PrivateConversationsPage {
             return;
         }
         url = new(Navigation, new ConversationLocationCodec(), null, typeof(PrivateConversationsPage));
-        session = new(owner, Accounts.Single(), Links.Single(), Logger, StateHasChanged, (location, mode) => url.Navigate(location, mode),
+        session = new(owner, Accounts.Single(), Links.Single(), Logger, StateHasChanged, (location, mode) => {
+                if (RendererInfo.IsInteractive) {
+                    url.Navigate(location, mode);
+                }
+            },
             route => Navigation.NavigateTo(route),
             () => RefreshPrivateConversations.HasDelegate ? RefreshPrivateConversations.InvokeAsync() : Task.CompletedTask,
             Directories.SingleOrDefault(), Rounds.SingleOrDefault());

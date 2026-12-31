@@ -4,6 +4,8 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.ProviderHistory;
 using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Components.BaseLib;
+using CanDoItAll.Collaboration.UI;
+using Microsoft.AspNetCore.Components;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Web.Collaboration;
 using CanDoItAll.Web.Components.Collaboration;
@@ -14,11 +16,13 @@ namespace CanDoItAll.Tests.Components.Collaboration;
 
 public sealed class PrivateConversationVoiceTests : BunitContext {
     private readonly VoiceOwner owner = new();
+    private ConversationVoiceControls controls = default!;
     private readonly List<string> appended = [];
     private readonly ConversationEntry entry = new(Guid.NewGuid(), 1, new(Guid.NewGuid(), "Member"), "Only this message", DateTimeOffset.UnixEpoch, []);
 
     public PrivateConversationVoiceTests() {
         Services.AddCanDoItAllBaseLib();
+        Services.AddCascadingValue(_ => EventCallback.Factory.Create<ConversationVoiceControls>(this, value => controls = value));
         Services.AddSingleton<IPrivateConversationVoicePolicy>(owner);
         Services.AddSingleton<IAgentVoiceService>(owner);
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -29,13 +33,13 @@ public sealed class PrivateConversationVoiceTests : BunitContext {
 
     [Fact]
     public async Task Only_a_finished_dictation_appends_to_the_original_draft() {
-        var cut = await OpenAsync();
-        await ClickAsync(cut, "start");
-        await ClickAsync(cut, "cancel");
+        var cut = Open();
+        await cut.InvokeAsync(() => controls.Begin.InvokeAsync(null));
+        await cut.InvokeAsync(() => controls.Cancel.InvokeAsync());
         Assert.Empty(appended);
         Assert.Equal(0, owner.Transcriptions);
-        await ClickAsync(cut, "start");
-        await ClickAsync(cut, "finish");
+        await cut.InvokeAsync(() => controls.Begin.InvokeAsync(null));
+        await cut.InvokeAsync(() => controls.Finish.InvokeAsync());
         Assert.Equal("Recorded words", Assert.Single(appended));
         Assert.Equal(1, owner.Transcriptions);
     }
@@ -43,60 +47,88 @@ public sealed class PrivateConversationVoiceTests : BunitContext {
     [Fact]
     public async Task Revocation_during_transcription_prevents_append_even_if_a_provider_returns_text() {
         owner.RevokeAfterTranscription = true;
-        var cut = await OpenAsync();
-        await ClickAsync(cut, "start");
-        await ClickAsync(cut, "finish");
+        var cut = Open();
+        await cut.InvokeAsync(() => controls.Begin.InvokeAsync(null));
+        await cut.InvokeAsync(() => controls.Finish.InvokeAsync());
         Assert.Empty(appended);
         Assert.Equal(1, owner.Transcriptions);
-        Assert.Contains("Voice stopped", cut.Find("[data-testid=private-voice-status]").TextContent);
+        Assert.Contains("Voice stopped", controls.Status);
     }
 
     [Fact]
-    public async Task Speech_requires_a_preview_and_an_explicit_click_after_authorization() {
-        var cut = await OpenAsync();
-        Assert.Empty(cut.FindAll("[data-testid=private-voice-read]"));
-        await cut.InvokeAsync(() => cut.Find("[data-testid=private-voice-message]").Change(entry.MessageId.ToString()));
-        Assert.Equal(entry.Body, cut.Find("[data-testid=private-voice-preview]").TextContent);
+    public async Task Speech_requires_an_explicit_message_action_and_revalidates_before_playback() {
+        var cut = Open();
         Assert.Empty(owner.Spoken);
-        await ClickAsync(cut, "read");
-        Assert.Equal(entry.Body, Assert.Single(owner.Spoken));
+        await cut.InvokeAsync(() => controls.Begin.InvokeAsync(entry));
+        Assert.Equal(entry.Body, Assert.Single(owner.Spoken).Text);
+        Assert.Equal("nova", owner.Spoken[0].VoiceIdOverride);
         owner.Allowed = false;
-        await ClickAsync(cut, "read");
+        await cut.InvokeAsync(() => controls.Begin.InvokeAsync(entry));
         Assert.Single(owner.Spoken);
     }
 
-    private async Task<IRenderedComponent<PrivateConversationVoice>> OpenAsync() {
+    [Fact]
+    public async Task An_agent_uses_its_own_voice_without_a_human_override() {
+        var cut = Open();
+        await cut.InvokeAsync(() => controls.Begin.InvokeAsync(entry with { AgentId = owner.AgentId }));
+        var speech = Assert.Single(owner.Spoken);
+        Assert.Null(speech.VoiceIdOverride);
+        Assert.Equal("echo", speech.AgentVoiceAccess?.PreferredVoiceId);
+    }
+
+    [Fact]
+    public async Task Voice_settings_offer_only_active_people_and_do_not_start_recording() {
+        var cut = Open();
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-voice]").ClickAsync(new MouseEventArgs()));
+        var choice = Assert.Single(cut.FindAll("[data-testid=private-voice-person]"));
+        await cut.InvokeAsync(() => choice.Change("nova"));
+        Assert.Equal(entry.Author.UserId, owner.SavedSpeaker);
+        Assert.Equal("nova", owner.SavedVoice);
+        Assert.Equal(0, owner.Transcriptions);
+        Assert.Empty(owner.Spoken);
+    }
+
+    private IRenderedComponent<PrivateConversationVoice> Open() {
         var detail = new ConversationDetail(new(Guid.NewGuid(), ConversationKind.Group, "Release", ConversationMembership.Active,
-            false, false, 0, DateTimeOffset.UnixEpoch, Guid.NewGuid()), [], [entry], false, false);
+            false, false, 0, DateTimeOffset.UnixEpoch, Guid.NewGuid()), [
+                new(new(owner.Listener, "Me"), ConversationMembership.Active, false),
+                new(entry.Author, ConversationMembership.Active, true),
+                new(new(Guid.NewGuid(), "Invited"), ConversationMembership.Invited, false)
+            ], [entry], false, false);
         var cut = Render<PrivateConversationVoice>(parameters => parameters
             .Add(item => item.Detail, detail)
             .Add(item => item.AppendDraft, (string text) => appended.Add(text)));
-        Assert.Equal(0, owner.Lists);
-        await cut.InvokeAsync(() => cut.Find("[data-testid=private-voice]").ClickAsync(new MouseEventArgs()));
-        await cut.InvokeAsync(() => cut.Find("[data-testid=private-voice-agent]").Change(owner.AgentId.ToString()));
+        Assert.NotNull(controls);
         Assert.Equal(0, owner.Transcriptions);
         Assert.Empty(owner.Spoken);
         return cut;
     }
 
-    private static Task ClickAsync(IRenderedComponent<PrivateConversationVoice> cut, string action) =>
-        cut.InvokeAsync(() => cut.Find($"[data-testid=private-voice-{action}]").ClickAsync(new MouseEventArgs()));
-
     private sealed class VoiceOwner : IPrivateConversationVoicePolicy, IAgentVoiceService {
         public Guid AgentId { get; } = Guid.NewGuid();
         public bool Allowed { get; set; } = true;
         public bool RevokeAfterTranscription { get; set; }
-        public int Lists { get; private set; }
+        public Guid Listener { get; } = Guid.NewGuid();
+        public Guid? SavedSpeaker { get; private set; }
+        public string? SavedVoice { get; private set; }
         public int Transcriptions { get; private set; }
-        public List<string> Spoken { get; } = [];
+        public List<AgentVoiceSynthesisRequest> Spoken { get; } = [];
 
-        public Task<IReadOnlyList<PrivateVoiceAgent>> ListAsync(CancellationToken token) {
-            ++Lists;
-            return Task.FromResult<IReadOnlyList<PrivateVoiceAgent>>([new(AgentId, "Voice profile")]);
+        public Task<ConversationVoices> OptionsAsync(ConversationSummary summary, CancellationToken token) =>
+            Task.FromResult(new ConversationVoices(Listener, "echo", ["echo", "nova"], new Dictionary<Guid, string>(), "Microphone", "Speech"));
+
+        public Task SaveAsync(ConversationSummary summary, Guid speaker, string? voiceId, CancellationToken token) {
+            SavedSpeaker = speaker;
+            SavedVoice = voiceId;
+            return Task.CompletedTask;
         }
 
+        public Task<PrivateVoiceAccess> ResolveAsync(ConversationSummary summary, ConversationEntry? message, CancellationToken token) =>
+            message?.AgentId is { } id ? SelectAsync(id, token) : Task.FromResult(new PrivateVoiceAccess(null, new() { CanUseVoiceMode = true },
+                new(HistoryAuthenticationKind.ManagedCredential), null, null, null, "Microphone", "Speech", message is null ? null : "nova"));
+
         public Task<PrivateVoiceAccess> SelectAsync(Guid agentId, CancellationToken token) =>
-            Task.FromResult(new PrivateVoiceAccess(agentId, new() { CanUseVoiceMode = true },
+            Task.FromResult(new PrivateVoiceAccess(agentId, new() { CanUseVoiceMode = true, PreferredVoiceId = "echo" },
                 new(HistoryAuthenticationKind.ManagedCredential), null, DateTimeOffset.UnixEpoch, null, "Microphone", "Speech"));
 
         public ValueTask VerifyAsync(PrivateVoiceAccess access, ConversationSummary summary, ConversationEntry? message, CancellationToken token) =>
@@ -114,7 +146,7 @@ public sealed class PrivateConversationVoiceTests : BunitContext {
         public async IAsyncEnumerable<AgentVoiceSynthesisResult> SynthesizeChunksAsync(AgentVoiceSynthesisRequest request,
             [EnumeratorCancellation] CancellationToken cancellationToken = default) {
             await request.RevalidateAsync!(cancellationToken);
-            Spoken.Add(request.Text);
+            Spoken.Add(request);
             yield return new([1, 2, 3], "audio/wav", "Fixture", "Speaker", "wav");
         }
 

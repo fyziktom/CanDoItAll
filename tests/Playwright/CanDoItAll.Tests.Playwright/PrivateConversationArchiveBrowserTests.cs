@@ -43,9 +43,16 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(page.GetByTestId("private-archive-result")).ToContainTextAsync("unchanged 1");
         await page.GetByTestId("private-copies").ClickAsync();
         await Assertions.Expect(page.GetByTestId("private-copy")).ToHaveCountAsync(1);
-        foreach (var action in new[] { "remove", "restore", "remove", "purge" }) {
-            await page.GetByTestId($"private-copy-{action}").ClickAsync();
-            await page.GetByTestId("private-copy-confirm").ClickAsync();
+        var remove = ("private-copy-remove", "Personal copy removed.");
+        foreach (var (button, expected) in new[] {
+            remove, ("private-copy-restore", "Personal copy restored."),
+            remove, ("private-copy-purge", "Personal copy permanently erased.")
+        }) {
+            await page.GetByTestId(button).ClickAsync();
+            var confirm = page.GetByTestId("private-copy-confirm");
+            await confirm.ClickAsync();
+            await Assertions.Expect(confirm).ToHaveCountAsync(0);
+            await Assertions.Expect(page.GetByTestId("private-archive-result")).ToContainTextAsync(expected);
         }
         await Assertions.Expect(page.GetByTestId("private-copy")).ToHaveCountAsync(0);
         await page.GetByTestId("private-archive-activity").ClickAsync();

@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261231211334_ConversationAgentChats";
+        public override string LastMigrationId => "20261231222809_ConversationExperience";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -4470,6 +4470,49 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateAttachment", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<byte[]>("Thumbnail")
+                        .HasColumnType("bytea");
+
+                    b.HasKey("MessageId");
+
+                    b.ToTable("Collaboration_Attachments", t =>
+                        {
+                            t.HasCheckConstraint("CK_Attachments_Length", "octet_length(\"Content\") BETWEEN 1 AND 8388608");
+                        });
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateVoicePreference", b =>
+                {
+                    b.Property<Guid>("ListenerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SpeakerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("VoiceId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("ListenerId", "SpeakerId");
+
+                    b.ToTable("Collaboration_VoicePreferences");
+                });
+
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateMessage", b => {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -4584,6 +4627,10 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateTaskReceipt", b => {
+                    b.Property<string>("DetailsHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
@@ -13142,6 +13189,15 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasOne("CanDoItAll.Modules.Collaboration.PrivateConversation", null)
                         .WithMany()
                         .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateAttachment", b =>
+                {
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMessage", null)
+                        .WithOne()
+                        .HasForeignKey("CanDoItAll.Modules.Collaboration.PrivateAttachment", "MessageId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

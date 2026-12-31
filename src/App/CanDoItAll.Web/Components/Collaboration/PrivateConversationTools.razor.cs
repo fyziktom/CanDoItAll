@@ -52,15 +52,6 @@ public partial class PrivateConversationTools {
     private Tool panel;
     private bool busy;
     private string? status;
-    private string search = string.Empty;
-    private string title = string.Empty;
-    private string destination = string.Empty;
-    private Guid projectId;
-    private DateTime start = DateTime.UtcNow.Date.AddDays(1).AddHours(9);
-    private int hours = 1;
-    private IReadOnlyList<ConversationLink> projects = [];
-    private ConversationTaskRequest? request;
-    private bool submitted;
     private IReadOnlyList<ConversationAgent> choices = [];
     private readonly List<ConversationAgent> selected = [];
     private IReadOnlyList<ConversationSessionChoice> sessions = [];
@@ -93,55 +84,6 @@ public partial class PrivateConversationTools {
         } finally {
             busy = false;
         }
-    }
-
-    private Task PrepareTaskAsync(string suggestion) => RunAsync(async () => {
-        if (request is not null || !string.IsNullOrWhiteSpace(title)) {
-            throw new ConversationRejectedException("Finish or clear the current task before using a suggestion.");
-        }
-        title = suggestion;
-        await ShowTaskAsync();
-    });
-
-    private async Task ShowTaskAsync() {
-        ChangePanel(Tool.Project);
-        if (request is null) {
-            await FindProjectsAsync();
-        }
-    }
-
-    private async Task FindProjectsAsync() {
-        projectId = Guid.Empty;
-        projects = (await Links.SearchAsync(search, lifetime.Token)).Where(hit => hit.Reference.Kind == ConversationTargetKind.Project).ToArray();
-    }
-
-    private void ReviewTask() {
-        var project = projects.Single(row => row.Reference.Id == projectId);
-        if (project.Reference.LifetimeId is not { } incarnation || busy || request is not null) {
-            return;
-        }
-        destination = project.Label;
-        var summary = Context.Detail.Summary;
-        request = new(Guid.NewGuid(), summary.ConversationId, summary.MembershipId, projectId, incarnation,
-            title.Trim(), DateTime.SpecifyKind(start, DateTimeKind.Utc), TimeSpan.FromHours(hours));
-    }
-
-    private async Task CommitTaskAsync() {
-        if (request is null) {
-            return;
-        }
-        submitted = true;
-        var result = await Tasks.CreateAsync(request, lifetime.Token);
-        if (!result.Linked) {
-            status = "Task created. Retry the link without creating another task.";
-            return;
-        }
-        request = null;
-        submitted = false;
-        title = string.Empty;
-        panel = Tool.None;
-        status = "Task created and linked.";
-        await Context.Refresh.InvokeAsync();
     }
 
     private async Task ShowAgentsAsync() {
@@ -238,6 +180,8 @@ public partial class PrivateConversationTools {
     }
 
     private void ResetPanel() {
+        EndTaskSource();
+        taskAgents = [];
         StopTopics();
         grants = null;
         panel = Tool.None;

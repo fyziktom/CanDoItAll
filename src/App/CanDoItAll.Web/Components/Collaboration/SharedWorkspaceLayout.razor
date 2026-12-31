@@ -1,4 +1,5 @@
 @using CanDoItAll.Conversations.Components
+@using CanDoItAll.Collaboration.UI
 @using CanDoItAll.Conversations.Shell
 @using CanDoItAll.AgentFramework.Llm.SimpleChats.Components
 @using CanDoItAll.Workspace.ApiAccess.UI
@@ -17,6 +18,7 @@
 @using CanDoItAll.Web.Infrastructure
 @implements IAsyncDisposable
 @inject SharedProjectWebSession Session
+@inject Microsoft.Extensions.Options.IOptions<ConversationDefaults> ChatDefaults
 @inject CanDoItAll.Modules.Collaboration.IPrivateConversations PrivateConversations
 @inject CanDoItAll.Modules.Projects.SharedProjectPortfolio Portfolio
 @inject IConversationShellCoordinator Conversations
@@ -59,7 +61,11 @@
                                 <CascadingValue Value="ConversationTools">
                                     <CascadingValue Value="OperatorAdvice">
                                         <CascadingValue Name="ConversationArchive" Value="ConversationArchive">
-                                            <RouteView RouteData="RouteData" />
+                                            <CascadingValue Value="Attachment" IsFixed="true">
+                                                <CascadingValue Value="@(TagTools(ChatDefaults.Value))" IsFixed="true">
+                                                    <RouteView RouteData="RouteData" />
+                                                </CascadingValue>
+                                            </CascadingValue>
                                         </CascadingValue>
                                     </CascadingValue>
                                 </CascadingValue>
@@ -104,7 +110,13 @@
 }
 
 @code {
+    internal static RenderFragment<(CanDoItAll.Modules.Collaboration.ConversationMembershipKey Source, CanDoItAll.Modules.Collaboration.ConversationEntry Entry)> Attachment =>
+        item => @<PrivateConversationAttachment @key="item.Entry.MessageId" Source="item.Source" Entry="item.Entry" />;
+
     internal static RenderFragment ConversationArchive => @<PrivateConversationArchive />;
+
+    internal static ConversationTagTools TagTools(ConversationDefaults settings) =>
+        new(settings.TagMessages, item => @<PrivateConversationTagAssistant @key="(item.Membership, item.Last.MessageId, item.Count)" Selection="item" />);
 
     internal static RenderFragment<PrivateConversationsPage.ToolContext> ConversationTools =>
         context => @<PrivateConversationTools @key="context.Detail.Summary.MembershipId" Context="context" />;

@@ -1,0 +1,152 @@
+@using CanDoItAll.AgentFramework.Llm.SimpleChats.Components
+@using CanDoItAll.Collaboration.UI
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject ConversationSummaryService Reviews
+@inject Microsoft.Extensions.Options.IOptions<ConversationDefaults> Defaults
+@inject ILogger<PrivateConversationTagAssistant> Logger
+
+@if (source is null) {
+    <Button Text="Suggest with AI" Icon="auto_awesome" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+            Disabled="@(busy || Selection.Disabled)" Click="@(() => RunAsync(PreviewAsync))" data-testid="private-tag-preview" />
+} else if (proposal is null) {
+    <FormField Text="Request preview">
+        <TextAreaInput Value="@ConversationSummaryService.Prompt(ConversationReviewKind.Tags, source, candidates)"
+                       ReadOnly="true" Rows="8" data-testid="private-tag-prompt" />
+    </FormField>
+    @if (!submitted) {
+        <details open="@(choices.Length == 0)">
+            <summary>Find a Simple Chat</summary>
+            <FormField Text="Search definitions">
+                <ChildContent>
+                    <TextInput @bind-Value="search" Immediate="true" disabled="@busy" maxlength="200" />
+                </ChildContent>
+                <End>
+                    <Button Text="Find" Icon="search" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                            Disabled="busy" Click="@(() => RunAsync(ChoicesAsync))" />
+                </End>
+            </FormField>
+        </details>
+    }
+    @if (choices.Length > 0) {
+        <FormField Text="Simple Chat">
+            <SelectInput @bind-Value="definition" disabled="@(busy || submitted)" data-testid="private-tag-chat">
+                <option value="@Guid.Empty">Choose a definition</option>
+                @foreach (var choice in choices) {
+                    <option value="@choice.DefinitionId">@choice.Name · @choice.Model · v@(choice.Revision)</option>
+                }
+            </SelectInput>
+        </FormField>
+        <SmallText>Sending creates a private Simple Chat with this preview. The configured provider may charge for it. No tag is saved until you confirm.</SmallText>
+        <Button Text="@(submitted ? "Check existing request" : "Send preview to Simple Chat")" Size="ButtonSize.Small"
+                Disabled="@(busy || Selection.Disabled || definition == Guid.Empty)" Click="@(() => RunAsync(GenerateAsync))" data-testid="private-tag-generate" />
+    }
+} else {
+    <SmallText data-testid="private-tag-usage">@proposal.Model · @UsageLabel(proposal)</SmallText>
+    @if (suggestion is not null) {
+        <Button Text="@($"Use #{suggestion}")" Icon="auto_awesome" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                Disabled="@(busy || Selection.Disabled)" Click="@(() => Selection.Apply.InvokeAsync(suggestion))" data-testid="private-tag-use" />
+    }
+}
+@if (status is not null) {
+    <SmallText role="status" data-testid="private-tag-status">@status</SmallText>
+}
+
+@code {
+    [Parameter, EditorRequired] public ConversationTagSelection Selection { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Guid request = Guid.NewGuid();
+    private ConversationReviewSource? source;
+    private ConversationProposal? proposal;
+    private string[] candidates = [];
+    private LlmChatDefinitionListItem[] choices = [];
+    private Guid definition;
+    private string search = string.Empty;
+    private string? suggestion;
+    private string? status;
+    private bool busy;
+    private bool submitted;
+
+    private async Task PreviewAsync() {
+        var end = Selection.Last;
+        var range = await Reviews.SelectAsync(Selection.Membership, end.Sequence - Selection.Count + 1, end.Sequence, lifetime.Token);
+        if (range.Parts.Length != 1 || range.Whole.Messages.Length != Selection.Count || range.Whole.Messages[^1] != end.MessageId) {
+            throw new ConversationRejectedException("Choose a shorter range ending at this message.");
+        }
+        candidates = await Reviews.CandidatesAsync(range.Whole, lifetime.Token);
+        source = range.Whole;
+        await ChoicesAsync();
+    }
+
+    private async Task ChoicesAsync() {
+        definition = Guid.Empty;
+        choices = [];
+        choices = await Reviews.ChoicesAsync(source!, search, lifetime.Token);
+        if (choices.Length == 0) {
+            status = "No matching Simple Chat is available. You can still enter a tag below.";
+        } else if (Defaults.Value.TagDefinitionId is { } configured && string.IsNullOrWhiteSpace(search)) {
+            if (choices.Any(choice => choice.DefinitionId == configured)) {
+                definition = configured;
+            } else {
+                status = "The default Simple Chat is not listed. Search for it or select another one.";
+            }
+        } else if (choices.Length == 1) {
+            definition = choices[0].DefinitionId;
+        }
+    }
+
+    private async Task GenerateAsync() {
+        if (proposal is not null || choices.SingleOrDefault(item => item.DefinitionId == definition) is not { } choice) {
+            return;
+        }
+        submitted = true;
+        status = "Waiting for a tag suggestion…";
+        proposal = await Reviews.GenerateAsync(request, source!, ConversationReviewKind.Tags, choice, lifetime.Token, candidates);
+        var label = proposal.Text.Trim().TrimStart('#').Trim();
+        if (label.Length is < 1 or > ConversationLimits.Tag || label.Any(char.IsControl)) {
+            status = "The reply was not a single short tag. Enter a tag below, or check the private Simple Chat.";
+            return;
+        }
+        suggestion = candidates.FirstOrDefault(candidate => candidate.Equals(label, StringComparison.OrdinalIgnoreCase)) ?? label;
+        status = "Use the suggestion to fill the tag field. You can edit it before saving.";
+    }
+
+    private static string UsageLabel(ConversationProposal result) => result.Usage switch {
+        { Unpriced: 0 } usage => $"{usage.Tokens} tokens · USD {usage.KnownUsd:G}",
+        { } usage => $"{usage.Tokens} tokens · price unavailable",
+        _ => "Check usage in Simple Chats"
+    };
+
+    private async Task RunAsync(Func<Task> work) {
+        if (busy || Selection.Disabled || lifetime.IsCancellationRequested) {
+            return;
+        }
+        busy = true;
+        status = null;
+        try {
+            await Selection.BusyChanged.InvokeAsync(true);
+            await work();
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception failure) {
+            Logger.LogWarning("Conversation tag assistance failed. Submitted={Submitted}, failure={FailureType}.", submitted, failure.GetType().Name);
+            status = failure switch {
+                ConversationRejectedException => failure.Message,
+                UnauthorizedAccessException => "The selection is unavailable. Check your access or shorten the range.",
+                _ when submitted => "The result is unconfirmed. Check the existing request before starting another one.",
+                _ => "Could not prepare a suggestion. You can still enter a tag."
+            };
+        } finally {
+            busy = false;
+            if (!lifetime.IsCancellationRequested) {
+                await Selection.BusyChanged.InvokeAsync(false);
+            }
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

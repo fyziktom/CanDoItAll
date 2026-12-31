@@ -8,7 +8,7 @@ internal sealed class ConversationAgentDirectory(IConversationAgentRuntime runti
         (await runtime.AvailableAsync(token)).Select(agent =>
             new ConversationAgentCard(agent.Id, agent.Name, Avatar(agent.AvatarUrl), agent.Profile.Trim())).ToArray();
 
-    private static string? Avatar(string? value) => AgentAvatarImageCatalog.IsBundledAvatarUrl(value) ||
+    internal static string? Avatar(string? value) => AgentAvatarImageCatalog.IsBundledAvatarUrl(value) ||
         value?.StartsWith("data:", StringComparison.OrdinalIgnoreCase) == true ? RemoteTemplateAvatar.ForDisplay(value) : null;
 }
 

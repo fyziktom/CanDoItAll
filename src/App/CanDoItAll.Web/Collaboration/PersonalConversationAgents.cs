@@ -12,7 +12,7 @@ namespace CanDoItAll.Web.Collaboration;
 internal sealed class PersonalConversationAgents(PersonalConversationAccounts accounts, IAgentFrameworkWorkspaceService workspace,
     IProviderRuntimeProfileSource profiles, IAgentChatLauncher launcher, ILlmInvocationPort model,
     IPromptFirewall firewall, ILogger<PersonalConversationAgents> log) : IConversationAgentRuntime {
-    private static readonly HistoryCaller Caller = new(HistoryAuthenticationKind.TrustedLocalOperator,
+    internal static readonly HistoryCaller Caller = new(HistoryAuthenticationKind.TrustedLocalOperator,
         Subject: LocalOperatorAuthenticationStateProvider.ActorId, DisplayName: "Local operator");
 
     internal static bool CanAsk(AgentDefinition agent, ProviderProfile? provider) =>

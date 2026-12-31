@@ -6,11 +6,20 @@ namespace CanDoItAll.Web.Collaboration;
 
 internal static class PersonalConversationServices {
     public static IServiceCollection AddPersonalConversationServices(this IServiceCollection services) {
+        services.AddConversationFileInspection();
         services.AddScoped<PersonalConversationAccounts>();
         services.AddScoped<IConversationAccounts>(scope => scope.GetRequiredService<PersonalConversationAccounts>());
         services.AddScoped<PersonalConversationAgents>();
+        services.AddScoped<PersonalFloatingChatHistory>();
         services.AddScoped<IConversationAgentRuntime>(scope => scope.GetRequiredService<PersonalConversationAgents>());
         services.AddScoped<ReadConversationVoiceAccess>(scope => scope.GetRequiredService<PersonalConversationAgents>().VoiceAccessAsync);
+        services.AddScoped<ReadConversationVoiceCaller>(scope => {
+            var accounts = scope.GetRequiredService<PersonalConversationAccounts>();
+            return async token => {
+                var person = await accounts.RequireCurrentAsync(token);
+                return (person.UserId, PersonalConversationAgents.Caller);
+            };
+        });
         services.AddScoped<IPrivateConversationVoicePolicy, PrivateConversationVoicePolicy>();
         services.AddScoped<ConversationAgentActions>();
         services.AddScoped<IConversationWorkLinks, PersonalWorkLinks>();
@@ -41,7 +50,7 @@ internal static class PersonalConversationServices {
     private static ConversationProjects CreateProjects(IServiceProvider scope) {
         var session = scope.GetRequiredService<PersonalConversationAccounts>();
         var portfolio = ActivatorUtilities.CreateInstance<SharedProjectPortfolio>(scope, session);
-        var scanner = ActivatorUtilities.CreateInstance<SharedTransferScanner>(scope);
+        var scanner = scope.GetRequiredService<ISharedTransferScanner>();
         ScanSharedAttachment scan = (bytes, token) => SharedProjectUploads.ScanAsync(scanner, bytes, token);
         var attachments = ActivatorUtilities.CreateInstance<SharedProjectAttachments>(scope);
         var files = ActivatorUtilities.CreateInstance<SharedProjectFileAccess>(scope, session, attachments, scan);

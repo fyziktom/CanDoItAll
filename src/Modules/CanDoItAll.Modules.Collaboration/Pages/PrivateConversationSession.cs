@@ -115,6 +115,11 @@ public sealed class PrivateConversationSession(
             var actor = await accounts.RequireCurrentAsync(token);
             var items = await owner.ListAsync(Archived, Offset, token);
             token.ThrowIfCancellationRequested();
+            if (!quiet && IsPersonal && !Archived && location is { ConversationId: null, MessageId: null, StartWithAgents: false, SummaryDestination: null } &&
+                items.FirstOrDefault() is { Membership: ConversationMembership.Active } recent) {
+                location = location with { ConversationId = recent.ConversationId };
+                publish(location, UrlHistoryMode.Replace);
+            }
             var listed = items.FirstOrDefault(item => item.ConversationId == location.ConversationId);
             var invite = listed is { Membership: ConversationMembership.Invited } ? listed : null;
             var resume = previous is null && Anchor is null && window is null && Actor?.UserId == actor.UserId &&

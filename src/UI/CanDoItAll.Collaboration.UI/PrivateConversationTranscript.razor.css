@@ -94,6 +94,10 @@ header ::deep .private-label {
     border: 0;
 }
 
+header ::deep .private-read + .private-label {
+    margin-inline-start: 0;
+}
+
 header ::deep .private-label:is(:hover,:focus-visible) {
     color: var(--tone-info-soft-fg);
     background: var(--tone-surface);

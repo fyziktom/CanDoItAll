@@ -121,6 +121,7 @@ public sealed class PersonalAgentSummaryLiveBrowserTests {
         var messageId = await response.GetAttributeAsync("data-message-id");
         Assert.True(Guid.TryParse(messageId, out _));
         await page.GetByTestId("private-review").ClickAsync();
+        await page.GetByTestId("private-review-single").ClickAsync();
         await Assertions.Expect(page.GetByTestId("private-review-first")).ToHaveValueAsync(messageId!);
         await Assertions.Expect(page.GetByTestId("private-review-last")).ToHaveValueAsync(messageId!);
         await page.GetByTestId("private-review-preview").ClickAsync();

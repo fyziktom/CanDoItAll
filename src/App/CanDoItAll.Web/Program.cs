@@ -120,6 +120,9 @@ var sharedHosting = hosting.Mode == WorkspaceHostingMode.Shared;
 var transferSettings = builder.Configuration.GetSection(SharedTransferOptions.SectionName).Get<SharedTransferOptions>() ?? new();
 builder.Services.AddScoped<IConversationAgentDirectory, ConversationAgentDirectory>();
 builder.Services.AddScoped<IConversationRounds, ConversationRounds>();
+builder.Services.AddOptions<ConversationDefaults>().BindConfiguration(ConversationDefaults.SectionName)
+    .Validate(options => options.IsValid(), "Conversation defaults require 1–5 task messages, 1–50 summary or tag messages and non-empty IDs.")
+    .ValidateOnStart();
 if (sharedHosting || transferSettings.Enabled || transferSettings.LocalClamAvPort.HasValue) {
     builder.Services.AddOptions<SharedTransferOptions>()
         .BindConfiguration(SharedTransferOptions.SectionName)
@@ -129,6 +132,7 @@ if (sharedHosting || transferSettings.Enabled || transferSettings.LocalClamAvPor
         .ValidateOnStart();
 }
 if (sharedHosting) {
+    builder.Services.AddConversationFileInspection();
     builder.Services.AddSharedWebAuthentication(builder.Configuration, hosting);
     builder.Services.AddSingleton<IShellNavigationContributor, SharedWorkspaceNavigation>();
     builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, SharedAuthenticationStateProvider>();
@@ -178,7 +182,6 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedStructureScope>(services => services.GetRequiredService<SharedProjectPortfolio>().RequireProjectAsync);
     builder.Services.AddScoped<SharedStructureReader>();
     builder.Services.AddScoped<SharedProjectUploads>();
-    builder.Services.AddSingleton<ISharedTransferScanner, SharedTransferScanner>();
     builder.Services.AddScoped<SharedPasswordRecovery>();
     builder.Services.AddKeyedSingleton<ApiLoginThrottle>(SharedWebAuthentication.RecoveryPath);
     builder.Services.AddScoped<SharedAutomationReader>();

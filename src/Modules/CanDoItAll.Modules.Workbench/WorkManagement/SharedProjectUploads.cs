@@ -112,7 +112,7 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
         return catalog;
     }
 
-    internal static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch {
+    public static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch {
             ".txt" or ".log" => "text/plain", ".md" => "text/markdown", ".json" => "application/json", ".csv" => "text/csv",
             ".pdf" => "application/pdf", ".png" => "image/png", ".jpeg" or ".jpg" => "image/jpeg", ".webp" => "image/webp",
             ".xlsx" => ProjectStructureFileInteractionPolicy.XlsxMediaType,

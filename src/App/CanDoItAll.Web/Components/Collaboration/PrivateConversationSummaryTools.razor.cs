@@ -23,7 +23,34 @@ public partial class PrivateConversationSummaryTools {
     private ConversationReviewSource? whole;
     private ConversationReviewSource[] sections = [];
     private readonly List<string> completed = [];
+    [Inject] private Microsoft.Extensions.Options.IOptions<ConversationDefaults> Defaults { get; set; } = default!;
+    [Inject] private IConversationAgentRuntime Agents { get; set; } = default!;
+    [Inject] private ConversationAgentActions Actions { get; set; } = default!;
+    private Guid agentId;
+    private IReadOnlyList<ConversationAgent> agents = [];
+    private ConversationSuggestion? agentAnswer;
     private Guid definition;
+    private int RecentCount => Math.Min(Defaults.Value.SummaryMessages, Context.Detail.Messages.Count);
+    private string Stage => saved is not null ? "Saved" : destinations is not null ? "3 · Publish" :
+        source is null ? "1 · Select messages" : "2 · Review draft";
+    private string Prompt => ConversationSummaryService.Prompt(kind, source!);
+    private bool CanAskAgent => source is not null && source.Messages.Length <= ConversationRound.MaximumMessages &&
+        Prompt.Length <= ConversationRound.MaximumCharacters;
+    private bool Generated => proposal is not null || agentAnswer is not null;
+    private string? rangeLabel;
+
+    private void Recent(int count) {
+        var messages = Context.Detail.Messages;
+        if (messages.Count == 0) {
+            return;
+        }
+        earlier = null;
+        first = messages[^Math.Min(messages.Count, count)].MessageId;
+        last = messages[^1].MessageId;
+    }
+
+    private void ModelChanged() => agentId = Guid.Empty;
+    private void AgentChanged() => definition = Guid.Empty;
     private Guid project;
     private Guid publication;
     private Guid parent;
@@ -64,16 +91,22 @@ public partial class PrivateConversationSummaryTools {
             await ExpandedChanged.InvokeAsync(true);
             return;
         }
-        open = !open;
-        if (open) {
-            first = last = Context.Detail.Messages[^1].MessageId;
+        if (open && (source is not null || saved is not null)) {
+            await ExpandedChanged.InvokeAsync(false);
+            return;
         }
+        open = !open;
         Reset();
         await ExpandedChanged.InvokeAsync(open);
     }
 
     private void Reset() {
         status = null;
+        Recent(RecentCount);
+        agents = [];
+        agentAnswer = null;
+        agentId = Guid.Empty;
+        rangeLabel = null;
         request = Guid.NewGuid();
         publication = Guid.NewGuid();
         definition = project = Guid.Empty;
@@ -119,10 +152,14 @@ public partial class PrivateConversationSummaryTools {
 
     private async Task CaptureAsync() {
         var detail = Context.Detail;
+        var start = earlier ?? detail.Messages.SingleOrDefault(row => row.MessageId == first)?.Sequence;
+        var end = detail.Messages.SingleOrDefault(row => row.MessageId == last)?.Sequence;
+        if (start is null || end is null || start > end) {
+            throw new ConversationRejectedException("Choose an available start and end in chronological order.");
+        }
+        rangeLabel = $"#{start}–#{end} · {end - start + 1} messages";
         if (kind == ConversationReviewKind.Summary) {
-            var start = earlier ?? detail.Messages.Single(row => row.MessageId == first).Sequence;
-            var end = detail.Messages.Single(row => row.MessageId == last).Sequence;
-            var range = await Reviews.SelectAsync(detail.Summary.MembershipKey, start, end, lifetime.Token);
+            var range = await Reviews.SelectAsync(detail.Summary.MembershipKey, start.Value, end.Value, lifetime.Token);
             sections = range.Parts;
             whole = range.Whole;
             source = sections[0];
@@ -147,6 +184,8 @@ public partial class PrivateConversationSummaryTools {
             return;
         }
         index++;
+        agentAnswer = null;
+        agentId = Guid.Empty;
         source = sections[index];
         request = Guid.NewGuid();
         submitted = false;
@@ -159,21 +198,41 @@ public partial class PrivateConversationSummaryTools {
         if (submitted) {
             return;
         }
-        definition = Guid.Empty;
         choices = await Reviews.ChoicesAsync(source!, search, lifetime.Token);
-        if (choices.Length == 0) {
-            status = "No matching Simple Chat is available. You can still write a draft.";
+        agents = kind == ConversationReviewKind.Summary && CanAskAgent ? await Agents.AvailableAsync(lifetime.Token) : [];
+        var preferred = kind == ConversationReviewKind.Tags ? Defaults.Value.TagDefinitionId : Defaults.Value.SummaryDefinitionId;
+        definition = choices.Any(item => item.DefinitionId == definition) ? definition :
+            choices.SingleOrDefault(item => item.DefinitionId == preferred)?.DefinitionId ?? Guid.Empty;
+        if (preferred.HasValue && definition == Guid.Empty && search.Length == 0) {
+            status = "The configured Simple Chat is unavailable. Choose another source or edit the draft yourself.";
+        } else if (choices.Length == 0 && agents.Count == 0) {
+            status = "No matching Simple Chat or agent is available for this selection. You can still write a draft.";
+        } else if (!preferred.HasValue && choices.Length == 1 && agentId == Guid.Empty) {
+            definition = choices[0].DefinitionId;
         }
     }
 
     private async Task GenerateAsync() {
-        if (text.Length > 0 || proposal is not null) {
+        if (text.Length > 0 || Generated || source is null) {
             return;
         }
         submitted = true;
-        var choice = choices.Single(row => row.DefinitionId == definition);
-        proposal = await Reviews.GenerateAsync(request, source!, kind, choice, lifetime.Token);
-        text = proposal.Text;
+        if (agentId != Guid.Empty) {
+            if (!CanAskAgent || !agents.Any(agent => agent.Id == agentId) ||
+                Context.Detail.Summary.MembershipId != source.MembershipId) {
+                throw new ConversationRejectedException("Check your agent and selection.");
+            }
+            await Reviews.RequireSourceAsync(source, lifetime.Token);
+            var response = await Actions.RequestAsync(Context.Detail.Summary, source.Messages, Prompt, agentId,
+                request, request, lifetime.Token);
+            await Reviews.RequireSourceAsync(source, lifetime.Token);
+            agentAnswer = response;
+            text = response.Text;
+        } else {
+            var choice = choices.Single(row => row.DefinitionId == definition);
+            proposal = await Reviews.GenerateAsync(request, source, kind, choice, lifetime.Token);
+            text = proposal.Text;
+        }
         if (!Valid) {
             status = $"Shorten the draft to {Limit} characters.";
         }
@@ -186,6 +245,10 @@ public partial class PrivateConversationSummaryTools {
     }
 
     private async Task ProjectsAsync() {
+        if (title.Length == 0) {
+            var proposed = $"{Context.Detail.Summary.Title} · Summary";
+            title = proposed[..Math.Min(proposed.Length, 200)];
+        }
         ready = false;
         project = Guid.Empty;
         parents = [];

@@ -3,9 +3,9 @@
     if (picker.Panel == ConversationPanel.None) {
         return;
     }
-    var busy = View.Loading || View.Saving;
+    var busy = View.Loading || View.Saving || tagging;
     var locked = View.Saving || picker.Unconfirmed;
-    Task CloseAsync() => View.Saving || View.Picker != picker
+    Task CloseAsync() => View.Saving || tagging || View.Picker != picker
         ? Task.CompletedTask : View.ShowAsync(ConversationPanel.None);
 }
 
@@ -252,23 +252,47 @@
                 <SmallText>No matching messages.</SmallText>
             }
         }
-        else if (picker.Panel == ConversationPanel.Tag) {
-            <FormField Text="Tag">
-                <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="@ConversationLimits.Tag" data-testid="private-tag-name" />
-            </FormField>
-            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                <Button Text="Suggest tags" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="@(() => View.FindAsync(picker))" />
-                @foreach (var suggestion in picker.Suggestions) {
-                    <Button Text="@suggestion" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => picker.Query = suggestion)" />
+        else if (picker.Panel == ConversationPanel.Tag && picker.Entry is { } target) {
+            var maximum = MaximumCount(target);
+            var valid = picker.TagCount >= 1 && picker.TagCount <= maximum;
+            <SmallText>Through #@target.Sequence · @target.Author.DisplayName · @target.CreatedAtUtc.LocalDateTime.ToString("g")</SmallText>
+            <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
+                <strong>Last messages</strong>
+                @foreach (var count in TagCounts) {
+                    <Button Text="@count.ToString()" Size="ButtonSize.Small" Tone="@(picker.TagCount == count ? ButtonTone.Info : ButtonTone.Default)"
+                            Disabled="@(busy || count > maximum)" aria-pressed="@(picker.TagCount == count ? "true" : "false")"
+                            Click="@(() => picker.TagCount = count)" data-testid="@($"private-tag-last-{count}")" />
                 }
+                <SmallText>Custom</SmallText>
+                <NumberInput @bind-Value="picker.TagCount" min="1" max="@maximum" step="1" Style="width:5rem"
+                             disabled="@busy" aria-label="Number of messages ending here" data-testid="private-tag-count" />
             </Cluster>
-            @if (picker.Entry is { } target) {
-                <SmallText>Through #@target.Sequence · @target.Author.DisplayName · @target.CreatedAtUtc.LocalDateTime.ToString("g")</SmallText>
+            @if (!valid) {
+                <SmallText role="alert">Choose between 1 and @maximum messages.</SmallText>
+            } else if (TagTools is not null && View.Detail is { } chat) {
+                var selection = new ConversationTagSelection(chat.Summary.MembershipKey, target, picker.TagCount, View.Saving || View.Loading,
+                    EventCallback.Factory.Create<string>(this, tag => picker.Query = tag),
+                    EventCallback.Factory.Create<bool>(this, value => tagging = value));
+                @TagTools.Assistant(selection)
             }
-            <FormField Text="Number of messages ending here">
-                <NumberInput @bind-Value="picker.TagCount" min="1" max="@CollaborationMessageWindow.Size" step="1" data-testid="private-tag-count" />
+            <FormField Text="Tag">
+                <ChildContent>
+                    <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="@ConversationLimits.Tag" disabled="@tagging"
+                               placeholder="Write a tag or choose a suggestion" data-testid="private-tag-name" />
+                </ChildContent>
+                <End>
+                    <Button Text="Find existing" Icon="search" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="@(() => View.FindAsync(picker))" />
+                </End>
             </FormField>
-            <Button Text="Save tag" Size="ButtonSize.Small" Disabled="@(busy || string.IsNullOrWhiteSpace(picker.Query) || picker.TagCount is < 1 or > CollaborationMessageWindow.Size)"
+            @if (picker.Suggestions.Count > 0) {
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    @foreach (var suggestion in picker.Suggestions) {
+                        <Button Text="@suggestion" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                                Click="@(() => picker.Query = suggestion)" data-testid="private-tag-existing" />
+                    }
+                </Cluster>
+            }
+            <Button Text="Save tag" Size="ButtonSize.Small" Disabled="@(busy || string.IsNullOrWhiteSpace(picker.Query) || !valid)"
                     Click="@(() => View.TagAsync(picker))" data-testid="private-tag-save" />
         }
     </Stack>
@@ -277,7 +301,7 @@
 @if (picker.Panel == ConversationPanel.Search) {
     @Content
 } else {
-    <Dialog IsOpen="true" DenseChrome="true" Size="ModalSize.Medium" CloseOnBackdrop="false" ShowCloseButton="@(!View.Saving)"
+    <Dialog IsOpen="true" DenseChrome="true" Size="ModalSize.Medium" CloseOnBackdrop="false" ShowCloseButton="@(!View.Saving && !tagging)"
             Title="@Title(picker.Panel)" OnClose="CloseAsync" TestId="private-picker">
         @if (View.Error is { } error) {
             <Alert>@error</Alert>
@@ -289,6 +313,21 @@
 
 @code {
     [Parameter, EditorRequired] public IPrivateConversationsView View { get; set; } = default!;
+
+    [CascadingParameter] public ConversationTagTools? TagTools { get; set; }
+    private static readonly int[] TagCounts = [1, 2, 3, 5];
+    private bool tagging;
+
+    protected override void OnInitialized() {
+        if (TagTools is not null && View.Picker is { Panel: ConversationPanel.Tag, Entry: { } target } picker) {
+            picker.TagCount = Math.Min(TagTools.DefaultCount, MaximumCount(target));
+        }
+    }
+
+    private int MaximumCount(ConversationEntry target) {
+        var first = View.Detail is { HasOlder: false, Messages.Count: > 0 } detail ? detail.Messages[0].Sequence : 1;
+        return (int)Math.Clamp(target.Sequence - first + 1, 1, CollaborationMessageWindow.Size);
+    }
 
     private ConversationMember? removal;
     private bool leaving;

@@ -2,6 +2,8 @@
 @{
     var panel = View.Picker.Panel;
     var busy = View.Saving || View.Loading;
+    var personalStart = View.IsPersonal && View.Detail is null && !View.Archived && View.Items.Count == 0 &&
+        View.Invitation is null && View.Error is null;
 }
 
 @if (Interactive && KeepsEditor is not null) {
@@ -14,6 +16,9 @@
     <Header>
         <PageHeader Eyebrow="Private" Title="Conversations" Compact="true">
             <Actions>
+                @if (View.IsPersonal && View.Actor is not null && !personalStart) {
+                    @FloatingHistory
+                }
                 @if (View.Actor is not null && View.Detail is null) {
                     @Archive
                 }
@@ -118,9 +123,10 @@
                         </Stack>
                     }
                     else if (View.Detail is { } selected && View.Composer is { } editor) {
+                        var speech = voice?.ComposerId == editor.SubmissionId ? voice : null;
                         <div @key="selected.Summary.MembershipId" class="private-thread">
                             <section class="private-main" aria-label="Conversation">
-                                <PrivateConversationTranscript View="View" Detail="selected" />
+                                <PrivateConversationTranscript View="View" Detail="selected" Speech="speech" />
                                 <footer @key="editor" class="private-editor" data-testid="private-editor">
                                     @if (editor.Unconfirmed) {
                                         <Alert>Delivery is unconfirmed. Retry the same message or clear the draft after checking the conversation.</Alert>
@@ -131,6 +137,9 @@
                                             <Button Text="Remove link" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(View.Saving || editor.Unconfirmed)" Click="@(() => editor.Reference = null)" />
                                         </Cluster>
                                     }
+                                    @if (speech?.Status is { } status) {
+                                        <SmallText role="status" data-testid="private-voice-status" Style="max-height:3rem;overflow:auto;overflow-wrap:anywhere">@status @speech.PartialText</SmallText>
+                                    }
                                     <div class="private-compose-line">
                                         <Button Icon="link" Size="ButtonSize.Small" Tone="ButtonTone.Default" title="Add a work link" aria-label="Add link"
                                                 Disabled="@(busy || editor.Unconfirmed)" Click="@(() => View.ShowAsync(ConversationPanel.Link))" data-testid="private-link" />
@@ -140,23 +149,50 @@
                                             <Button Icon="close" title="Clear draft" aria-label="Clear draft" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                                     Disabled="View.Saving" Click="@(() => View.Discard(editor))" />
                                         }
+                                        @if (speech is { Active: true }) {
+                                            @if (speech.Recording) {
+                                                <Button Icon="stop_circle" title="Stop and add to draft" aria-label="Stop and add to draft"
+                                                        Tone="ButtonTone.Info" Size="ButtonSize.Small" Click="@(() => speech.Finish.InvokeAsync())" data-testid="private-voice-finish" />
+                                            }
+                                            var cancel = speech.Reading.HasValue ? "Stop playback" : "Cancel dictation";
+                                            <Button Icon="cancel" title="@cancel" aria-label="@cancel" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                                    Click="@(() => speech.Cancel.InvokeAsync())" data-testid="private-voice-cancel" />
+                                        }
+                                        else if (speech is not null) {
+                                            <Button Icon="mic" title="Dictate into this draft using the workspace voice service. Audio may be sent to a paid external provider."
+                                                    aria-label="Start dictation" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(busy || editor.Unconfirmed || speech.Busy)"
+                                                    Click="@(() => speech.Begin.InvokeAsync(null))" data-testid="private-voice-start" />
+                                        }
                                         @if (selected.Agents.Any(agent => agent.SponsorId == View.Actor?.UserId)) {
                                             <Button Text="Ask AI" Icon="auto_awesome" Size="ButtonSize.Small" Tone="ButtonTone.Default"
                                                     title="Review your question and recent messages before asking agents" aria-haspopup="dialog"
-                                                    Disabled="@(busy || editor.Unconfirmed || editor.Reference is not null || string.IsNullOrWhiteSpace(editor.Body))"
+                                                    Disabled="@(busy || speech?.Active == true || editor.Unconfirmed || editor.Reference is not null || string.IsNullOrWhiteSpace(editor.Body))"
                                                     Click="@(() => View.ShowAsync(ConversationPanel.Ask))" data-testid="private-ask" />
                                         }
                                         <Button Text="@(editor.Unconfirmed ? "Retry" : "Send")" Icon="send" Tone="ButtonTone.Info"
-                                                Disabled="@(busy || panel == ConversationPanel.Link || string.IsNullOrWhiteSpace(editor.Body))"
+                                                Disabled="@(busy || speech?.Active == true || panel == ConversationPanel.Link || string.IsNullOrWhiteSpace(editor.Body))"
                                                 Click="@(() => View.SendAsync(editor))" data-testid="private-send" />
                                     </div>
                                 </footer>
                             </section>
-                            @Tools?.Invoke(selected)
+                            <CascadingValue Value="@(EventCallback.Factory.Create<ConversationVoiceControls>(this, BindVoice))" IsFixed="true">
+                                @Tools?.Invoke(selected)
+                            </CascadingValue>
                         </div>
                     }
+                    else if (personalStart) {
+                        <EmptyState Eyebrow="Private conversations" Title="Start a chat with your agents"
+                                    Description="Choose up to three agents to work on a task, review messages or share files. Open Floating chats to continue a previous conversation.">
+                            <Actions>
+                                <Button Icon="group_add" Text="Choose agents" Click="@(() => View.ShowAsync(ConversationPanel.New))"
+                                        Disabled="busy" data-testid="private-start-agents" />
+                                @FloatingHistory
+                            </Actions>
+                        </EmptyState>
+                    }
                     else if (!View.Loading && View.Error is null) {
-                        <EmptyState Eyebrow="Private conversations" Title="Choose a conversation" Description="Select a conversation or start a direct message or group." />
+                        <EmptyState Eyebrow="Private conversations" Title="Choose a conversation"
+                                    Description="@(View.IsPersonal ? "Select an agent chat or start a new one." : "Select a conversation or start a direct message or group.")" />
                     }
                 </DetailContent>
             </ListDetailShell>
@@ -174,6 +210,16 @@
     [Parameter] public Func<string, bool>? KeepsEditor { get; set; }
     [Parameter] public RenderFragment<ConversationDetail>? Tools { get; set; }
     [Parameter] public RenderFragment? Archive { get; set; }
+
+    [Parameter] public RenderFragment? FloatingHistory { get; set; }
+
+    private ConversationVoiceControls? voice;
+
+    private void BindVoice(ConversationVoiceControls value) {
+        if (View.Composer?.SubmissionId == value.ComposerId) {
+            voice = value;
+        }
+    }
 
     private static RenderFragment Portrait(ConversationSummary summary) => @<span class="private-avatar" aria-hidden="true">
         @if (summary.Kind == ConversationKind.Group) {

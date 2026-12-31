@@ -5,7 +5,9 @@ using Microsoft.Extensions.Logging;
 namespace CanDoItAll.Modules.Collaboration;
 
 public sealed record ConversationTaskRequest(Guid OperationId, Guid ConversationId, Guid MembershipId,
-    Guid ProjectId, Guid LifetimeId, string Title, DateTimeOffset StartUtc, TimeSpan Duration);
+    Guid ProjectId, Guid LifetimeId, string Title, DateTimeOffset StartUtc, TimeSpan Duration) {
+    public string? DetailsHash { get; init; }
+}
 
 public sealed record ConversationTaskResult(Guid TaskId, bool Linked);
 
@@ -26,7 +28,7 @@ public sealed class ConversationTaskOperations(
         IConversationTaskDestination destination, CancellationToken token = default) {
         if (request.OperationId == Guid.Empty || request.ConversationId == Guid.Empty || request.MembershipId == Guid.Empty ||
             request.ProjectId == Guid.Empty || request.LifetimeId == Guid.Empty || string.IsNullOrWhiteSpace(request.Title) ||
-            request.Title.Length > 200 || request.Title.Any(char.IsControl) || request.StartUtc == default ||
+            request.DetailsHash is { Length: not 64 } || request.Title.Length > 200 || request.Title.Any(char.IsControl) || request.StartUtc == default ||
             request.Duration <= TimeSpan.Zero || request.Duration.TotalSeconds > int.MaxValue ||
             request.Duration > DateTimeOffset.MaxValue - request.StartUtc) {
             throw new ConversationRejectedException("Select a destination, enter a task title and confirm the planned interval.");
@@ -94,13 +96,14 @@ public sealed class ConversationTaskOperations(
             receipt = new() {
                 UserId = user, OperationId = request.OperationId, MembershipId = request.MembershipId,
                 ConversationId = request.ConversationId, ProjectId = request.ProjectId, LifetimeId = request.LifetimeId,
-                Title = request.Title.Trim(), StartUtcTicks = request.StartUtc.UtcTicks, DurationTicks = request.Duration.Ticks
+                Title = request.Title.Trim(), StartUtcTicks = request.StartUtc.UtcTicks, DurationTicks = request.Duration.Ticks,
+                DetailsHash = request.DetailsHash
             };
             db.Add(receipt);
             await db.SaveChangesAsync(token);
         } else if (receipt.ConversationId != request.ConversationId || receipt.MembershipId != request.MembershipId ||
                    receipt.ProjectId != request.ProjectId || receipt.LifetimeId != request.LifetimeId ||
-                   receipt.Title != request.Title.Trim() || receipt.StartUtcTicks != request.StartUtc.UtcTicks ||
+                   receipt.DetailsHash != request.DetailsHash || receipt.Title != request.Title.Trim() || receipt.StartUtcTicks != request.StartUtc.UtcTicks ||
                    receipt.DurationTicks != request.Duration.Ticks) {
             throw new ConversationRejectedException("This task operation was already used with different details.");
         }

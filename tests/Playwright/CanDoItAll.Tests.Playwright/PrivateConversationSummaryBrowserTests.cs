@@ -11,6 +11,72 @@ using Microsoft.Playwright;
 namespace CanDoItAll.Tests.Playwright;
 
 public sealed partial class SharedWorkspaceBrowserTests {
+    [SharedWorkspaceFixtureFact("CANDOITALL_LIVE_PRIVATE_CONVERSATIONS", "1")]
+    public async Task Live_private_tag_previews_only_the_chosen_range_and_saves_only_the_edited_suggestion() {
+        await using var host = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        var (settings, _) = await CreatePrivatePairAsync(host, password, simpleChat: true);
+        await using var owner = await TestApplicationBootstrap.BuildServiceProviderAsync(host.OwnedDatabaseProfile,
+            "CanDoItAll.Tests.PrivateConversationTags", TestSchemaBootstrapModules.Full, settings);
+        await using var scope = owner.CreateAsyncScope();
+        var provider = await AddLiveProviderAsync(host, scope.ServiceProvider);
+        var chats = scope.ServiceProvider.GetRequiredService<ILlmChatDefinitionApplicationService>();
+        var created = await chats.CreateAsync(new("Delivery tags", "Review selected messages", "",
+            "Return the exact existing matching tag when supplied. Only return the tag text.", provider, SharedChatModel,
+            new(), null, null, "Topic selection"));
+        Assert.True(created.IsSuccess);
+        var definition = created.Value!.Definition;
+        if (definition.Status != LlmChatDefinitionStatus.Active) {
+            Assert.True((await chats.ChangeStatusAsync(new(definition.Id, LlmChatDefinitionStatus.Active, definition.ConcurrencyToken))).IsSuccess);
+        }
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync();
+        await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1680, Height = 1000 } });
+        var page = await OpenPrivatePairAsync(context, host, password);
+        var messages = page.GetByTestId("private-message");
+        var bodies = new[] { "Earlier detail TOPAZ86", "MCU firmware is ready.", "MCU tests passed.", "Later detail RUBY56" };
+        foreach (var text in bodies) {
+            await page.GetByTestId("private-compose").FillAsync(text);
+            await page.GetByTestId("private-send").ClickAsync();
+            await Assertions.Expect(messages.Last).ToContainTextAsync(text, new() { Timeout = 20000 });
+        }
+        var name = page.GetByTestId("private-tag-name");
+        await messages.First.GetByTestId("private-tag").ClickAsync();
+        await name.FillAsync("MCU");
+        await page.GetByTestId("private-tag-save").ClickAsync();
+        await Assertions.Expect(messages.First.GetByTestId("private-topic")).ToHaveTextAsync("#MCU");
+
+        await messages.Nth(2).GetByTestId("private-tag").ClickAsync();
+        await page.GetByTestId("private-tag-last-2").ClickAsync();
+        await page.GetByTestId("private-tag-preview").ClickAsync();
+        var preview = await page.GetByTestId("private-tag-prompt").InputValueAsync();
+        Assert.Contains(bodies[1], preview);
+        Assert.Contains(bodies[2], preview);
+        Assert.DoesNotContain(bodies[0], preview);
+        Assert.DoesNotContain(bodies[3], preview);
+        Assert.Contains("Existing labels", preview);
+        await page.GetByTestId("private-tag-last-1").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-tag-prompt")).ToHaveCountAsync(0);
+        await page.GetByTestId("private-tag-last-2").ClickAsync();
+        await page.GetByTestId("private-tag-preview").ClickAsync();
+        await page.GetByTestId("private-tag-chat").SelectOptionAsync(definition.Id.Value.ToString("D"));
+        await CaptureConversationAsync(page, "tag-preview");
+        await page.GetByTestId("private-tag-generate").ClickAsync();
+        var use = page.GetByTestId("private-tag-use");
+        await Assertions.Expect(use).ToContainTextAsync("#MCU", new() { Timeout = 90000 });
+        await Assertions.Expect(name).ToHaveValueAsync("");
+        await use.ClickAsync();
+        await Assertions.Expect(name).ToHaveValueAsync("MCU");
+        await Assertions.Expect(page.GetByTestId("private-topic")).ToHaveCountAsync(1);
+        await name.FillAsync("MCU delivery");
+        await CaptureConversationAsync(page, "tag-edit");
+        await page.GetByTestId("private-tag-save").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-topic")).ToHaveCountAsync(3);
+        await Assertions.Expect(messages.Nth(1).GetByTestId("private-topic")).ToHaveTextAsync("#MCU delivery");
+        await Assertions.Expect(messages.Nth(2).GetByTestId("private-topic")).ToHaveTextAsync("#MCU delivery");
+        await Assertions.Expect(messages.Last.GetByTestId("private-topic")).ToHaveCountAsync(0);
+    }
+
     private static async Task SelectReviewRangeAsync(IPage page, int first, int last) {
         await page.GetByTestId("private-review").ClickAsync();
         await page.GetByTestId("private-review-first").SelectOptionAsync(new SelectOptionValue { Index = first });

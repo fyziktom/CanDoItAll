@@ -7,12 +7,15 @@
     <EmptyState Eyebrow="Conversations" Title="Private conversations are unavailable" Description="Open an authorized workspace to continue." />
 }
 else {
-    <PrivateConversationsSurface View="session" Interactive="interactive" KeepsEditor="KeepsEditor" Tools="RenderTools" Archive="ConversationArchive" />
+    <PrivateConversationsSurface View="session" Interactive="interactive" KeepsEditor="KeepsEditor" Tools="RenderTools" Archive="ConversationArchive"
+                                 FloatingHistory="@(FloatingHistory?.Invoke(ReplyTarget(session.Composer)))" />
 }
 
 @code {
     public sealed record ToolContext(ConversationDetail Detail, Guid ComposerId, EventCallback<string> AppendDraft, EventCallback Refresh,
-        EventCallback<ConversationReference> AttachFile = default, ConversationSummaryDestination? SummaryDestination = null, bool IsPersonal = false);
+        EventCallback<ConversationReference> AttachFile = default, ConversationSummaryDestination? SummaryDestination = null, bool IsPersonal = false) {
+        public Func<string>? ReadUnsentDraft { get; init; }
+    }
 
     [CascadingParameter]
     public RenderFragment<ToolContext>? ConversationTools { get; set; }
@@ -20,12 +23,15 @@ else {
     [CascadingParameter(Name = nameof(ConversationArchive))]
     public RenderFragment? ConversationArchive { get; set; }
 
-    private RenderFragment RenderTools(ConversationDetail detail) => builder => {
-        if (ConversationTools is null || session?.Composer is not { } composer || composer.MembershipId != detail.Summary.MembershipId) {
-            return;
+    [CascadingParameter(Name = nameof(FloatingHistory))]
+    public RenderFragment<EventCallback<string>>? FloatingHistory { get; set; }
+
+    private EventCallback<string> ReplyTarget(ConversationComposer? composer) {
+        if (composer is null) {
+            return default;
         }
-        void Append(string text) {
-            if (!ReferenceEquals(session.Composer, composer) || composer.Unconfirmed || session.Saving) {
+        return EventCallback.Factory.Create<string>(this, (string text) => {
+            if (session is null || !ReferenceEquals(session.Composer, composer) || composer.Unconfirmed || session.Saving) {
                 throw new ConversationRejectedException("The reply changed. Reopen the conversation.");
             }
             var body = string.IsNullOrWhiteSpace(composer.Body) ? text : $"{composer.Body}\n\n{text}";
@@ -33,6 +39,12 @@ else {
                 throw new ConversationRejectedException("This text would exceed the message length limit.");
             }
             composer.Body = body;
+        });
+    }
+
+    private RenderFragment RenderTools(ConversationDetail detail) => builder => {
+        if (ConversationTools is null || session?.Composer is not { } composer || composer.MembershipId != detail.Summary.MembershipId) {
+            return;
         }
         void AttachFile(ConversationReference target) {
             if (target.Kind != ConversationTargetKind.File || !ReferenceEquals(session.Composer, composer) ||
@@ -41,9 +53,12 @@ else {
             }
             composer.Reference = target;
         }
-        var context = new ToolContext(detail, composer.SubmissionId, EventCallback.Factory.Create<string>(this, Append),
+        var context = new ToolContext(detail, composer.SubmissionId, ReplyTarget(composer),
             EventCallback.Factory.Create(this, session.RefreshAsync), EventCallback.Factory.Create<ConversationReference>(this, AttachFile),
-            session.SummaryDestination, session.IsPersonal);
+            session.SummaryDestination, session.IsPersonal) {
+            ReadUnsentDraft = () => ReferenceEquals(session.Composer, composer) && !composer.Unconfirmed && !session.Saving
+                ? composer.Body ?? string.Empty : string.Empty
+        };
         builder.AddContent(0, ConversationTools(context));
     };
 }

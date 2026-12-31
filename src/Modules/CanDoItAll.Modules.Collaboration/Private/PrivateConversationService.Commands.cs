@@ -133,7 +133,7 @@ public sealed partial class PrivateConversationService {
     public Task<Guid> PublishAgentReplyAsync(ConversationMembershipKey membership, Guid operation, Guid agentId, string text,
         CancellationToken token) => SendCoreAsync(new(membership.ConversationId, operation, text, MembershipId: membership.MembershipId), agentId, token);
 
-    private async Task<Guid> SendCoreAsync(SendConversationMessage request, Guid? agentId, CancellationToken token) {
+    private async Task<Guid> SendCoreAsync(SendConversationMessage request, Guid? agentId, CancellationToken token, ConversationFile? file = null, byte[]? thumbnail = null) {
         var actor = await ActorAsync(token);
         var body = request.Body.Trim();
         var reference = request.Reference;
@@ -168,7 +168,8 @@ public sealed partial class PrivateConversationService {
                 var replay = await messages.SingleOrDefaultAsync(
                     item => item.AuthorId == actor.UserId && item.SubmissionId == request.SubmissionId, token);
                 if (replay is not null) {
-                    if (replay.MembershipId != member.Id || replay.AgentId != agentId || replay.Body != body || ReferenceOf(replay) != reference) {
+                    if (replay.MembershipId != member.Id || replay.AgentId != agentId || replay.Body != body || ReferenceOf(replay) != reference ||
+                        !await IsSameAttachmentAsync(db, replay.Id, file, token)) {
                         throw new ConversationRejectedException(ReplayConflict, ConversationFailure.SubmissionConflict);
                     }
                     return replay.Id;
@@ -183,6 +184,9 @@ public sealed partial class PrivateConversationService {
                     TargetLifetimeId = reference?.LifetimeId
                 };
                 db.Add(message);
+                if (file is not null) {
+                    db.Add(new PrivateAttachment { MessageId = message.Id, Name = file.Name, Content = file.Content, Thumbnail = thumbnail });
+                }
                 var archived = await CurrentMembers(db).Where(row => row.ConversationId == chat.Id && row.Archived).ToListAsync(token);
                 foreach (var account in archived) {
                     account.Archived = false;

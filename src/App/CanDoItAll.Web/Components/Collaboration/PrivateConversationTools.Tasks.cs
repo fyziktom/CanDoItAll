@@ -1,0 +1,240 @@
+using CanDoItAll.Components.BaseLib;
+using CanDoItAll.Modules.Collaboration;
+using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.Workbench.Pages;
+using CanDoItAll.Web.Collaboration;
+using CanDoItAll.Workbench.Planning.UI;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Options;
+
+namespace CanDoItAll.Web.Components.Collaboration;
+
+public partial class PrivateConversationTools {
+    [Inject] private IOptions<ConversationDefaults> TaskDefaults { get; set; } = default!;
+    [Inject] private DialogService Dialogs { get; set; } = default!;
+
+    private string search = string.Empty;
+    private string title = string.Empty;
+    private string taskNotes = string.Empty;
+    private Guid projectId;
+    private DateTime start = NextStart();
+    private decimal hours = 1;
+    private IReadOnlyList<ConversationLink> projects = [];
+    private IReadOnlyList<ConversationAgent> taskAgents = [];
+    private Guid taskAgent;
+    private bool taskDefaultUnavailable;
+    private int taskCount;
+    private bool showTaskSource;
+    private bool includeTaskDraft;
+    private string taskDraft = string.Empty;
+    private ConversationReview? taskSource;
+    private string? taskSuggestion;
+    private bool submitted;
+    private ConversationTaskRequest? request;
+    private ProjectTaskEstimate? taskEstimate;
+    private ProjectStructureTaskResourceOption? taskResource;
+
+    private static DateTime NextStart() => DateTime.UtcNow.Date.AddDays(1).AddHours(9);
+    private int TaskMessageLimit => Context.Detail.HasNewer ? 0 : Math.Min(5, Context.Detail.Messages.Count);
+    private string TaskSourceText => string.Join("\n\n", new[] { includeTaskDraft ? taskDraft : null, taskSource?.Text }
+        .Where(item => !string.IsNullOrWhiteSpace(item)));
+    private string TaskEstimateLabel => string.Join(" · ", new[] {
+        taskEstimate?.ExpectedEffortHours is { } effort ? $"Effort {effort:0.##} h" : null,
+        taskEstimate?.ExpectedCostAmount is { } amount ? $"Cost {amount:0.##} {taskEstimate.ExpectedCostCurrencyCode}" : null
+    }.Where(value => value is not null));
+    private bool ValidSchedule => projectId != Guid.Empty && hours is >= 0.25m and <= 8760m && start != default &&
+        start <= DateTime.MaxValue.AddHours(-(double)hours);
+    private bool ValidTask => !busy && ValidSchedule && !string.IsNullOrWhiteSpace(title);
+    private bool HasTaskInput => !string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(taskNotes) ||
+        taskResource is not null || taskEstimate is not null;
+    private ConversationLink? TaskProject => projects.SingleOrDefault(row => row.Reference.Id == projectId);
+    private Guid TaskLifetime => TaskProject?.Reference.LifetimeId ??
+        throw new ConversationRejectedException("Select a project before planning a task.");
+    private ProjectStructureTaskResourceSelection? TaskSelection => taskResource is { } item
+        ? new(item.Kind, item.ResourceId, item.VersionId) : null;
+
+    private Task PrepareTaskAsync(string suggestion) => RunAsync(async () => {
+        if (request is not null || HasTaskInput) {
+            throw new ConversationRejectedException("Finish or clear the current task before using a suggestion.");
+        }
+        title = suggestion;
+        await ShowTaskAsync();
+    });
+
+    private async Task ShowTaskAsync() {
+        ChangePanel(Tool.Project);
+        if (request is not null) {
+            return;
+        }
+        if (projects.Count == 0) {
+            await FindProjectsAsync();
+        }
+        taskAgents = await Agents.AvailableAsync(lifetime.Token);
+        var configured = TaskDefaults.Value.TaskAgentId;
+        taskDefaultUnavailable = configured.HasValue && taskAgents.All(item => item.Id != configured);
+        taskAgent = taskDefaultUnavailable ? Guid.Empty : configured
+            ?? taskAgents.FirstOrDefault(agent => Context.Detail.Agents.Any(item => item.Id == agent.Id))?.Id
+            ?? taskAgents.FirstOrDefault()?.Id ?? Guid.Empty;
+    }
+
+    private void ProjectChanged() {
+        taskResource = null;
+        taskEstimate = null;
+    }
+
+    private async Task FindProjectsAsync() {
+        projectId = Guid.Empty;
+        ProjectChanged();
+        projects = (await Links.SearchAsync(search, lifetime.Token)).Where(hit => hit.Reference.Kind == ConversationTargetKind.Project).ToArray();
+        if (projects.Count == 1) {
+            projectId = projects[0].Reference.Id;
+        }
+    }
+
+    private void BeginTaskSource() {
+        includeTaskDraft = false;
+        taskDraft = Context.ReadUnsentDraft?.Invoke() ?? string.Empty;
+        showTaskSource = true;
+        taskCount = Math.Min(TaskDefaults.Value.TaskMessages, TaskMessageLimit);
+        CaptureTaskSource();
+    }
+
+    private void CaptureTaskSource() {
+        taskSource = null;
+        status = null;
+        try {
+            taskSource = ConversationReview.From(Context.Detail, taskCount);
+        } catch (ConversationRejectedException error) {
+            status = error.Message;
+        }
+    }
+
+    private async Task GenerateTaskAsync() {
+        if (taskSource is not { } source || HasTaskInput || request is not null || source.MembershipId != Context.Detail.Summary.MembershipId) {
+            return;
+        }
+        var draft = includeTaskDraft ? taskDraft : string.Empty;
+        if (includeTaskDraft && Context.ReadUnsentDraft?.Invoke() != draft) {
+            BeginTaskSource();
+            throw new ConversationRejectedException("Your unsent draft changed. Review it before including it again.");
+        }
+        if (string.IsNullOrWhiteSpace(source.Text) && string.IsNullOrWhiteSpace(draft)) {
+            throw new ConversationRejectedException("Select recent messages or explicitly include your draft.");
+        }
+        var instruction = ConversationTaskProposal.Instruction(draft);
+        if (instruction.Length > 2000) {
+            throw new ConversationRejectedException("Shorten your unsent draft before asking the agent.");
+        }
+        var token = lifetime.Token;
+        var options = await Tasks.OptionsAsync(projectId, TaskLifetime, token);
+        var response = await Actions.AskAsync(source, ConversationPurpose.Question, instruction,
+            taskAgent, Guid.NewGuid(), token);
+        token.ThrowIfCancellationRequested();
+        var proposal = ConversationTaskProposal.Parse(response.Text);
+        title = proposal.Title.Trim();
+        taskNotes = proposal.Notes();
+        start = proposal.Start() ?? NextStart();
+        hours = proposal.Hours ?? 1;
+        taskResource = proposal.Match($"{source.Text}\n{draft}", options.Resources);
+        taskSuggestion = $"AI draft · {response.Tokens} tokens.";
+        if (proposal.Start() is null || proposal.Hours is null) {
+            taskSuggestion += " Check the schedule. Missing values use tomorrow at 09:00 UTC or one hour.";
+        }
+        if (!string.IsNullOrWhiteSpace(proposal.Assignee) && taskResource is null) {
+            taskSuggestion += $" Unconfirmed assignee: {proposal.Assignee}. Select a resource in Assign details.";
+        }
+        EndTaskSource();
+    }
+
+    private void EndTaskSource() {
+        showTaskSource = false;
+        includeTaskDraft = false;
+        taskDraft = string.Empty;
+        taskSource = null;
+        status = null;
+    }
+
+    private void ClearTask() {
+        title = string.Empty;
+        taskNotes = string.Empty;
+        start = NextStart();
+        hours = 1;
+        taskSuggestion = null;
+        ProjectChanged();
+        EndTaskSource();
+    }
+
+    private async Task AssignDetailsAsync() {
+        var token = lifetime.Token;
+        var options = await Tasks.OptionsAsync(projectId, TaskLifetime, token);
+        var plannedStart = new DateTimeOffset(DateTime.SpecifyKind(start, DateTimeKind.Utc));
+        var result = await Dialogs.OpenAsync<ProjectStructureGanttTaskDialog>("Assign task details",
+            new Dictionary<string, object?> {
+                [nameof(ProjectStructureGanttTaskDialog.ProjectId)] = projectId,
+                [nameof(ProjectStructureGanttTaskDialog.QuoteContext)] = new ProjectTaskQuoteContext(
+                    options.Project.DatabaseProfileId, options.Project.LifetimeId, Guid.NewGuid()),
+                [nameof(ProjectStructureGanttTaskDialog.DefaultTitle)] = title,
+                [nameof(ProjectStructureGanttTaskDialog.DefaultResource)] = TaskSelection,
+                [nameof(ProjectStructureGanttTaskDialog.DefaultStartUtc)] = plannedStart,
+                [nameof(ProjectStructureGanttTaskDialog.DefaultEndUtc)] = plannedStart.AddHours((double)hours),
+                [nameof(ProjectStructureGanttTaskDialog.DefaultCurrencyCode)] = options.CurrencyCode,
+                [nameof(ProjectStructureGanttTaskDialog.DefaultEstimate)] = taskEstimate ??
+                    new ProjectTaskEstimate(hours, ProjectWorkItemEffortUnit.Hours, null, string.Empty),
+                [nameof(ProjectStructureGanttTaskDialog.ResourceOptions)] = options.Resources,
+                [nameof(ProjectStructureGanttTaskDialog.CreateLabel)] = "Apply to draft",
+                [nameof(ProjectStructureGanttTaskDialog.CreateSubmitted)] =
+                    new Func<ProjectStructureTaskCreateRequest, Task<PlanningTaskSaveResult>>(_ => Task.FromResult(PlanningTaskSaveResult.Accepted))
+            }, new DialogOptions {
+                Eyebrow = TaskProject?.Label,
+                Subtitle = "Review workforce, estimates and timing. Applying changes updates your draft only.",
+                Size = ModalSize.Wide,
+                DenseChrome = true,
+                TestId = "private-task-details-dialog"
+            }, token);
+        token.ThrowIfCancellationRequested();
+        if (result is not ProjectStructureTaskCreateRequest plan) {
+            return;
+        }
+        taskResource = plan.Resource is { } selection ? options.Resources.Single(item =>
+            item.Kind == selection.Kind && item.ResourceId == selection.ResourceId && item.VersionId == selection.VersionId) : null;
+        title = plan.Title;
+        start = plan.StartUtc.UtcDateTime;
+        hours = (decimal)plan.Duration.TotalHours;
+        taskEstimate = plan.Estimate;
+    }
+
+    private void ReviewTask() {
+        if (!ValidTask || request is not null) {
+            return;
+        }
+        var summary = Context.Detail.Summary;
+        request = new(Guid.NewGuid(), summary.ConversationId, summary.MembershipId, projectId, TaskLifetime,
+            title.Trim(), DateTime.SpecifyKind(start, DateTimeKind.Utc), TimeSpan.FromHours((double)hours));
+    }
+
+    private Task ConfirmProposalAsync() {
+        if (taskSuggestion is null || request is not null || !ValidTask) {
+            return Task.CompletedTask;
+        }
+        ReviewTask();
+        return RunAsync(CommitTaskAsync);
+    }
+
+    private async Task CommitTaskAsync() {
+        if (request is null) {
+            return;
+        }
+        submitted = true;
+        var result = await Tasks.CreateAsync(request, lifetime.Token, new(taskNotes.Trim(), TaskSelection, taskEstimate));
+        if (!result.Linked) {
+            status = "Task created. Retry the link without creating another task.";
+            return;
+        }
+        request = null;
+        submitted = false;
+        ClearTask();
+        panel = Tool.None;
+        status = "Task created and linked.";
+        await Context.Refresh.InvokeAsync();
+    }
+}

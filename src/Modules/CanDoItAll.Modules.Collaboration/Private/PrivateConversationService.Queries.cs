@@ -117,6 +117,9 @@ public sealed partial class PrivateConversationService {
         var tags = (await db.Set<PrivateMessageTag>().Where(tag => ids.Contains(tag.MessageId))
             .OrderBy(tag => tag.Key).Select(tag => new { tag.MessageId, tag.Label }).ToArrayAsync(token))
             .ToLookup(tag => tag.MessageId, tag => tag.Label);
+        var attachments = await db.Set<PrivateAttachment>().Where(file => ids.Contains(file.MessageId))
+            .Select(file => new { file.MessageId, file.Name, file.Thumbnail })
+            .ToDictionaryAsync(file => file.MessageId, file => new ConversationFileInfo(file.Name, file.Thumbnail), token);
         var result = new ConversationEntry[messages.Length];
         var authorization = new Dictionary<ConversationReference, bool>();
         for (var index = 0; index < messages.Length; index++) {
@@ -132,7 +135,7 @@ public sealed partial class PrivateConversationService {
                 }
             }
             result[index] = new(message.Id, message.Sequence, new(message.AuthorId, message.AuthorName),
-                message.Body, message.CreatedAtUtc, tags[message.Id].ToArray(), reference, message.AgentId);
+                message.Body, message.CreatedAtUtc, tags[message.Id].ToArray(), reference, message.AgentId) { Attachment = attachments.GetValueOrDefault(message.Id) };
         }
         return result;
     }

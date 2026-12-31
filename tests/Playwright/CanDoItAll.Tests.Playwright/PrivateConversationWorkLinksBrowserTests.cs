@@ -13,6 +13,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("private-message").First).ToBeVisibleAsync(new() { Timeout = 20000 });
         var before = await author.GetByTestId("private-message").CountAsync();
         await author.GetByTestId("private-upload").ClickAsync();
+        await author.GetByTestId("private-upload-to-project").ClickAsync();
         await author.GetByTestId("private-upload-project").SelectOptionAsync(project.Id.ToString("D"));
         const string name = "conversation-handover.txt";
         const string marker = "Private project file reviewed before handover";
@@ -25,6 +26,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var scan = scanner.VerifyScanAsync(Convert.ToHexString(SHA256.HashData(bytes)), true, deadline.Token);
         await author.GetByTestId("private-upload-save").ClickAsync();
         await scan;
+        await Assertions.Expect(author.GetByTestId("private-upload-dialog")).ToBeHiddenAsync(new() { Timeout = 30000 });
         await Assertions.Expect(author.GetByText("Linked File", new() { Exact = true })).ToBeVisibleAsync();
         await Assertions.Expect(author.GetByTestId("private-message")).ToHaveCountAsync(before);
         const string body = "See the handover file.";

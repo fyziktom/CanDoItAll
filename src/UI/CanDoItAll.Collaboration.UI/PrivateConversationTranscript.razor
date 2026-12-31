@@ -52,11 +52,23 @@ else {
                                 @if (linked) {
                                     <small>Linked message</small>
                                 }
+                                @if (Speech is { } speech && !string.IsNullOrWhiteSpace(entry.Body)) {
+                                    var playing = speech.Reading == entry.MessageId;
+                                    <Button Icon="@(playing ? "stop_circle" : "volume_up")" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                            Class="private-label private-read" Disabled="@(!playing && (busy || speech.Busy || speech.Active))"
+                                            title="@(playing ? "Stop playback" : "Read aloud. This text may be sent to a paid external voice service.")"
+                                            aria-label="@(playing ? "Stop playback" : $"Read message {entry.Sequence} aloud")"
+                                            Click="@(() => playing ? speech.Cancel.InvokeAsync() : speech.Begin.InvokeAsync(entry))" data-testid="private-voice-read" />
+                                }
                                 <Button Icon="label" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
                                         Class="private-label" title="Tag this message or a range ending here" aria-label="@($"Tag message {entry.Sequence}")"
                                         Click="@(() => View.ShowAsync(ConversationPanel.Tag, entry))" data-testid="private-tag" />
                             </header>
-                            <p>@entry.Body</p>
+                            @if (entry.Attachment is not null && Attachment is not null) {
+                                @Attachment((current.Summary.MembershipKey, entry))
+                            } else {
+                                <p>@entry.Body</p>
+                            }
                             @if (entry.Reference is not null || entry.Tags.Count > 0) {
                                 <footer>
                                     @if (entry.Reference is { } reference) {
@@ -84,8 +96,10 @@ else {
 }
 
 @code {
+    [CascadingParameter] public RenderFragment<(ConversationMembershipKey Source, ConversationEntry Entry)>? Attachment { get; set; }
     [Parameter, EditorRequired] public IPrivateConversationsView View { get; set; } = default!;
     [Parameter, EditorRequired] public ConversationDetail Detail { get; set; } = default!;
+    [Parameter] public ConversationVoiceControls? Speech { get; set; }
     private DotNetObjectReference<PrivateConversationTranscript>? receiver;
     private ElementReference viewport;
     private long jumpVersion;

@@ -35,6 +35,10 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         cut.Render();
         Assert.Single(cut.FindAll("[data-testid=private-picker]"));
         Assert.Equal("Unsent reply", view.Composer.Body);
+        foreach (var count in new[] { 1, 2, 3, 5 }) {
+            await cut.InvokeAsync(() => cut.Find($"[data-testid=private-tag-last-{count}]").ClickAsync(new MouseEventArgs()));
+            Assert.Equal(count, view.Picker.TagCount);
+        }
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-name]").Input("Review"));
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-save]").ClickAsync(new MouseEventArgs()));
         Assert.Same(view.Picker, view.Tagged);

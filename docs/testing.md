@@ -431,6 +431,15 @@ Run `FullyQualifiedName~ConversationApiScopeTests` in the general unit project a
 `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_conversation_api_` in the
 Playwright project to verify shared HTTPS, SSE, revocation, and disabled and personal hosts.
 
+For personal workspace coverage run `FullyQualifiedName~PersonalConversationAccessTests`
+in the integration project. In Playwright run `FullyQualifiedName~PersonalConversationBrowserTests`
+and `FullyQualifiedName~PersonalFloatingChatBrowserTests` for the tool rail, participant cards,
+draft preservation and resuming an existing floating session. Use
+`FullyQualifiedName~SharedWorkspaceBrowserTests.Private_chat_files` to check a direct
+document and image, independent draft, thumbnail, FileTools preview and download across accounts.
+The scanner fixture checks the expected bytes. To forward them to a real local ClamAV daemon,
+set `CANDOITALL_TESTS_CLAMD_PORT` to its loopback port for this test process.
+
 For paid text-provider qualification use the filters
 `FullyQualifiedName~SharedWorkspaceBrowserTests.Live_private_chat_across` and
 `FullyQualifiedName~SharedWorkspaceBrowserTests.Live_private_summary` separately.
@@ -442,6 +451,15 @@ Test price fixtures are illustrative. Check per-agent provider and token records
 in `output/playwright/collaboration-review/private-live-agents.json` and the private
 Simple Chat result in `private-live-summary.txt`. Check timestamps against the current
 run before using these files as evidence. Never commit credentials or host logs.
+
+With the same explicit provider opt-in, run these Playwright filters separately with synthetic data.
+
+| Filter after `FullyQualifiedName~` | Verify |
+| --- | --- |
+| `SharedWorkspaceBrowserTests.Live_private_project_discussion` | Two accounts, two providers, a 57-message discussion, approved sections and the saved project block |
+| `PersonalAgentSummaryLiveBrowserTests` | Single-user selection and saved project content |
+| `SharedWorkspaceBrowserTests.Live_private_task_draft` | Excluded message and unsent draft, editable schedule, Gantt assignment and exactly one linked task |
+| `SharedWorkspaceBrowserTests.Live_private_tag` | Chosen range, existing label, invalidated preview and explicit save of an edited proposal |
 
 Use `--list-tests` and compare source-derived counts before each new filter, then execute
 the same filter on current assemblies. The existing `CollaborationDbContextTests` is the
