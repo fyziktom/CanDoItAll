@@ -78,7 +78,7 @@ internal sealed class SharedProjectWebSession(AuthenticationStateProvider authen
             http.HttpContext?.Features.Get<ValidatedApiCredential>()?.Issuer, record.Subject, record.DisplayName));
     }
 
-    private async Task<(ApiTokenRecord Credential, ApiSessionIdentity Account)> RequireSessionAsync(CancellationToken cancellationToken) {
+    internal async Task<(ApiTokenRecord Credential, ApiSessionIdentity Account)> RequireSessionAsync(CancellationToken cancellationToken) {
         if (http.HttpContext?.Features.Get<SharedWebEndpoints.FileDownloadSession>() is { } file) {
             return await resolver.ResolveAsync(file.Principal, cancellationToken) ?? throw new UnauthorizedAccessException();
         }

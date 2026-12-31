@@ -6485,7 +6485,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Collaboration/SharedAgentConversations.cs",
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAgentConversations.cs",
-      "sha256_lf": "6db17f4d76929013be54705ac53ada7c0462096df6c42c02f6b127e2aeb58b00",
+      "sha256_lf": "c25c6af41d49a6a46a05029291d48a502ac2255017ffad506f3ed22b4ede1a2c",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Collaboration.SharedAgentConversations",
@@ -6504,12 +6504,12 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Provides authorized participants and a circuit-local registry to ConversationShellHost. Both agent contributors invoke the same native history and close dialogs."
+      "rationale": "Provides authorized participants and a circuit-local registry to ConversationShellHost. Both agent contributors invoke the same native history and close dialogs. Reopening a private source focuses its authorized owner window or opens that exact owned session. A shared grant never uses the owner window."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs",
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs",
-      "sha256_lf": "257f5cfb858a63352a48cbc61b905fac0cc0bf6f0ca6d5af8913844d0cb70467",
+      "sha256_lf": "59b7df5d7ad9ae8d274df765230b5f422cb7b94370b90302f461d4e23e4bf555",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Collaboration.SharedWebEndpoints",
@@ -6527,7 +6527,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Registers production module pages and admits real endpoints according to the validated cookie, current role, and grants; file downloads preserve separate resource checks."
+      "rationale": "Registers production module pages and admits real endpoints according to the validated cookie, current role, and grants; file downloads preserve separate resource checks. Shared conversation endpoints require the corresponding scoped user session. They do not publish agent transcript routes as API resources."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/App.razor",
@@ -6642,14 +6642,15 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationArchive.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationArchive.razor",
-      "sha256_lf": "bb864f9e51b37f7141db607a7fe45c5c002f3262e90d6143311925b1324a1b0f",
+      "sha256_lf": "d3e3e870a28347ff34d55047fe748b8e456f1ede64dbf86bcf0c63d9d52f4257",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationArchive",
       "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
       "classification": "NATIVE_HOST",
       "caller": [
-        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor"
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
       ],
       "native_owner": "ConversationArchiveService and the current membership",
       "visual_owner": "PrivateConversationArchive",
@@ -6660,17 +6661,109 @@
         "Alert",
         "TextBlock",
         "Cluster",
-        "InputFile"
+        "InputFile",
+        "SmallText",
+        "CheckBox"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The shared account host downloads a verified text archive through the browser stream helper. A matching membership and explicit review are required to open its read-only session copy. Closing the dialog releases the copy."
+      "rationale": "The signed-in account can review and download exports, confirm imports, and page through personal copies. Destructive copy actions require confirmation and disclose their precise scope."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationArchive.razor.cs",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationArchive.razor.cs",
+      "sha256_lf": "71523e664e547c5f80f420563a235152354f1eaf2ba633b326bb3db7cad5f357",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationArchive",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationArchive.razor"
+      ],
+      "native_owner": "ConversationArchiveService and current account access",
+      "visual_owner": "PrivateConversationArchive",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Coordinates archive preview, explicit confirmation and independent personal-copy actions. Closing the dialog or changing membership retires the active preview."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
+      "sha256_lf": "00bffe6b1d3ec345f7734574524d026af3564f0b4a4ad82635b5fd0569392f8e",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSummaryTools",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor"
+      ],
+      "native_owner": "PrivateConversationsPage.ToolContext and ConversationSummaryService",
+      "visual_owner": "PrivateConversationSummaryTools",
+      "descendants": [
+        "Button",
+        "SectionCard",
+        "Stack",
+        "Cluster",
+        "FormField",
+        "SelectInput",
+        "TextInput",
+        "TextAreaInput",
+        "SmallText"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "The user reviews an ordered message range and model instructions. A proposed summary, tag or task title stays editable until a separate destination action."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor.cs",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor.cs",
+      "sha256_lf": "0c7ee47488699d7f77ad969938b2fc86ec2ea92e97fe6296807bd0d4ef9160d9",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSummaryTools",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor"
+      ],
+      "native_owner": "ConversationSummaryService and ConversationReviewOperations",
+      "visual_owner": "PrivateConversationSummaryTools",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Coordinates preview, private Simple Chat execution and the reviewed publication or task handoff. The current membership owns the operation lifetime."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.Agents.cs",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.Agents.cs",
+      "sha256_lf": "57c25dd15b1b7c0011fd5dd9b1fa44c8de0e6f8a3b319225345ba5968e79db77",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor"
+      ],
+      "native_owner": "ConversationAgentActions and ConversationAgentLedger",
+      "visual_owner": "PrivateConversationTools",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Coordinates current agent access, read-only grants, result recovery and local suggestions for the active membership. Closing the panel cancels outstanding suggestion checks."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
-      "sha256_lf": "28c43de3efca32ebf277fc93f71b6ccb8347d1bf74acf538a2902be85c07b1e0",
+      "sha256_lf": "b5f4bf522b389cc0bc159e42e60639fc20325f4107f98f040e535302da1d87b2",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
@@ -6694,17 +6787,19 @@
         "SelectInput",
         "InputDate",
         "SmallText",
-        "TextAreaInput"
+        "TextAreaInput",
+        "PrivateConversationSummaryTools",
+        "PrivateConversationUpload"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The shared layout supplies optional controls keyed to the current membership. The user reviews the task destination and title or material selected for an agent before any write or model call."
+      "rationale": "The shared layout supplies optional controls keyed to the current membership. The user reviews the task destination and title or material selected for an agent before any write or model call. Local relevance suggestions and feedback are separate from the explicit paid request. Approved transcript sharing shows the exact reader and text before posting a revocable link. The selected history offers its checked project context in a separate tab and can reopen the current user’s original Agent Chat."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.cs",
-      "sha256_lf": "365de7d6a48fe44bf81cfd22dfce2d640cf1eaa9604d8d76785c88c75e967804",
+      "sha256_lf": "d7d528577244a30b27494fd3a084dc62ef9b01e655c60a1df6cb35df1b2b93aa",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
@@ -6719,12 +6814,44 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The host coordinates project admission, task retries and agent requests. Draft insertion and refresh use callbacks bound to the open conversation."
+      "rationale": "The host coordinates project admission, task retries and agent requests. Draft insertion and refresh use callbacks bound to the open conversation. Each selected agent receives its own operation ID. Only the owner can reopen a completed result and append it to the active draft."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationUpload.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationUpload.razor",
+      "sha256_lf": "acc63601b97bd12bc7ce21451e211fa83f983ef5e7f68db4e2d9330b47fccc11",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationUpload",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor"
+      ],
+      "native_owner": "ConversationProjectFiles and the current composer",
+      "visual_owner": "PrivateConversationUpload",
+      "descendants": [
+        "Button",
+        "Dialog",
+        "Stack",
+        "Alert",
+        "SmallText",
+        "FormField",
+        "TextInput",
+        "SelectInput",
+        "FileUpload",
+        "TextBlock",
+        "Cluster"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "A separate dialog shows project visibility and asks for a destination and one file. After the project owner confirms the upload, only a revalidated link enters the original draft."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationVoice.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationVoice.razor",
-      "sha256_lf": "c4ebc476d56cfdf7af4506b8aa16f7057cab8777679658e6a0bedefaf2d4c5b7",
+      "sha256_lf": "5cc82faed32bb55957630d1d9f1cb5247460062e5368ce7ea9c7fb5900a623ee",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationVoice",
@@ -6771,7 +6898,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/ProcessAdviceRequest.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/ProcessAdviceRequest.razor",
-      "sha256_lf": "11033f6462e8d4e304b91bd89abfce56a3d48746bfd87663833cc219efb2ae4a",
+      "sha256_lf": "f5292d2d589bd08ecd18a4771f43a892d1146ea0d5b94001a9d7364433b93777",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.ProcessAdviceRequest",
@@ -6794,7 +6921,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The shared layout supplies an optional advice action for an eligible live process step. The native owner checks the incident and the selected account before opening a conversation."
+      "rationale": "The shared layout supplies an optional advice action for an eligible live step. The owner checks both operators and the exact attempt before delivery and before showing the requester's private recommendations. The operator can review their private recommendations for the current attempt and open a specific source message. This read action never approves or restarts a step."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/ProcessRecommendation.razor",
@@ -7158,7 +7285,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
-      "sha256_lf": "05bc63e512d055de85ec340530e5e9e5fdab0bd9eaa5223b0766c5c03dc8a562",
+      "sha256_lf": "46c951ac046e012ca238a25dc7fef8a8dabbb8f5c4a0509495c5c2f773412ef5",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedResourceBrowser",
@@ -7181,7 +7308,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Resolves account-scoped projects, file grants, signed content and deep links for the native file browser and viewer."
+      "rationale": "Resolves account-scoped projects, file grants, signed content and deep links for the native file browser and viewer. A supplied project lifetime must match the selected project before its files and upload destinations can appear."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedRunActivity.razor",
@@ -7238,7 +7365,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureBoundary.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedStructureBoundary.razor",
-      "sha256_lf": "ddbf5681a17aaf767a93a29f8642b2b42c7c179c9eb3f1aa85da7020359a24f1",
+      "sha256_lf": "686d8b74ab47628b724c091b8f8dc85152bfe5e7abd46e0aa77997714569191f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedStructureBoundary",
@@ -7252,12 +7379,40 @@
       "descendants": [
         "RouteView",
         "EmptyState",
-        "TextBlock"
+        "TextBlock",
+        "Button"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Revalidates the project admission and scopes the routed Workbench page to its lifetime. The Workbench owns all structure rendering and commands."
+      "rationale": "Revalidates the project admission, scopes the routed Workbench page to its lifetime and supplies a conversation link for eligible selections. The Workbench owns the selection and structure commands."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTranscriptPage.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTranscriptPage.razor",
+      "sha256_lf": "135d13060c7e943ce2f819e52c8b9ffcbadb8737b0e53f324215ce164649fe79",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedTranscriptPage",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
+      ],
+      "native_owner": "SharedAgentHistory, ConversationAgentLedger and the owner’s SharedAgentConversations",
+      "visual_owner": "SharedTranscriptPage",
+      "descendants": [
+        "PageTitle",
+        "SectionCard",
+        "Stack",
+        "Cluster",
+        "SmallText",
+        "Button"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "The shared shell checks the grant, source revision and current permissions. Readers see the approved exchanges only. After a fresh check the owner may continue in their own Agent Chat."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedTransferPanel.razor",
@@ -7290,6 +7445,33 @@
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
       "rationale": "A destination manager issues a named ticket. The recipient supplies the agreed ZIP through the ticket service. The issuer reviews its inventory, conflict projections and scan before deciding or creating a private workflow draft."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkTargetPage.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkTargetPage.razor",
+      "sha256_lf": "a735af0fd7e8dcce2674c7ed90190257f4a95eaa509084aeeda08570dd917df2",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkTargetPage",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
+      ],
+      "native_owner": "SharedWorkLinks and current account permissions",
+      "visual_owner": "SharedWorkTargetPage",
+      "descendants": [
+        "PageTitle",
+        "SectionCard",
+        "Stack",
+        "TextBlock",
+        "Button",
+        "SmallText"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Routed contact and run previews are rechecked with the shared session and removed when the source becomes unavailable."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkforceAssignments.razor",
@@ -7365,7 +7547,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
-      "sha256_lf": "fba3bfaf19df29c9bde74e9c414d5e358a71863242c0eaa13c81fd8281ad77f2",
+      "sha256_lf": "fbbb7d9983a365469e955edb03e605087a91f5fcc82485662e491a69ad2b129c",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceLayout",
@@ -7391,12 +7573,13 @@
         "SharedAutomationCatalog",
         "CascadingValue",
         "PrivateConversationTools",
-        "ProcessAdviceRequest"
+        "ProcessAdviceRequest",
+        "PrivateConversationArchive"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Selects permitted routes and conversation contributors. MainLayout owns the workbench, toolbar and floating windows for every account. Shared accounts receive a personal unread counter and optional conversation and process advice fragments."
+      "rationale": "Selects permitted routes and conversation contributors. MainLayout owns the workbench, toolbar and floating windows for every account. Shared accounts receive a personal unread counter and optional conversation and process advice fragments. A separate archive fragment remains accessible outside an open conversation."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceUnavailable.razor",
@@ -7769,7 +7952,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Routes.razor",
       "path": "src/App/CanDoItAll.Web/Components/Routes.razor",
-      "sha256_lf": "33ba84ebac87a1d6fc4675b1e08cd78ca0e211e0d3eb645d7dab747e4812d877",
+      "sha256_lf": "677c692c668b5d83895c97cbd1549271e95e3f031741da50153cff4d64757ded",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Routes",
@@ -7790,7 +7973,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Native Blazor routing selects the allowed shared layout or the local MainLayout. Shared-only bodies are excluded from personal route activation. The private conversations route is reserved for shared hosting.",
+      "rationale": "Native Blazor routing selects the allowed shared layout or the local MainLayout. Shared-only bodies are excluded from personal route activation. The private conversations route is reserved for shared hosting. Shared transcript and work previews can only be activated under the shared account layout.",
       "excluded_lexical_candidates": [
         "src/Sandboxes/CanDoItAll.AgentFramework.CapabilityAuthoring.UiSandbox/Components/App.razor",
         "src/Sandboxes/CanDoItAll.AgentFramework.Editor.UiSandbox/Components/App.razor",
@@ -7889,7 +8072,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Program.cs",
       "path": "src/App/CanDoItAll.Web/Program.cs",
-      "sha256_lf": "f823378891a3bf5d116402ceead6ab57dd59c29693acac83a78ce37454187a15",
+      "sha256_lf": "32136ff925839e7fb4b9c7af595e551b69f23192dd985300386b614b456c125d",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.PostgreSqlDevDatabaseProfileRequest, CanDoItAll.Web.Program",
@@ -7904,7 +8087,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Composes the authenticated shared circuit, native editing identity and registered business modules. Personal hosting retains the existing local registrations. Conversation accounts, project links, advice, agent actions and voice policy are composed in the shared host."
+      "rationale": "Composes the authenticated shared circuit, native editing identity and registered business modules. Personal hosting retains the existing local registrations. Conversation accounts, project links, advice, agent actions and voice policy are composed in the shared host. Conversation API and process advice adapters are registered in the shared workspace host."
     },
     {
       "identity": "src/App/CanDoItAll.Web/wwwroot/app.css",
@@ -13788,7 +13971,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/PrivateConversationsPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/PrivateConversationsPage.razor",
-      "sha256_lf": "30fc0dcd9c59fe86427fa177f38408ca0c995d4cd285e44ae4d90ffcb23d7ec7",
+      "sha256_lf": "951fd8e9d77a55ae44625ad245face57c2bd28e9c02291b13a151939ba7eec2e",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Collaboration.Pages.PrivateConversationsPage",
@@ -13808,12 +13991,12 @@
       "assets": "CanDoItAll.Modules.Collaboration",
       "scenario": "CanDoItAll.Modules.Collaboration",
       "evidence": "CanDoItAll.Modules.Collaboration",
-      "rationale": "The route binds the signed-in account to the private session. Optional host tools receive only the current detail and callbacks tied to the active composer."
+      "rationale": "The route binds the signed-in account to the private session. Optional host tools receive only the current detail and callbacks tied to the active composer. When there is no selected thread, the signed-in user can still open the archive fragment supplied by the shared host. The upload callback only accepts a verified file reference for the original composer when it can still accept an attachment."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/PrivateConversationsPage.razor.cs",
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/PrivateConversationsPage.razor.cs",
-      "sha256_lf": "d47da7d0606957438ca90f7bc39f5d4661ffd1a508e399b4f22067c5ff789660",
+      "sha256_lf": "07e8e67bbb02c7088f1c209082e27638aee87c65e6645677af9d5bd64952e3a3",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Collaboration.Pages.PrivateConversationsPage",
@@ -13828,7 +14011,7 @@
       "assets": "CanDoItAll.Modules.Collaboration",
       "scenario": "CanDoItAll.Modules.Collaboration",
       "evidence": "CanDoItAll.Modules.Collaboration",
-      "rationale": "The route binds conversation and message identifiers, controls polling and draft navigation, and notifies the shell when personal unread state changes."
+      "rationale": "The route binds conversation, message and optional destination identifiers, controls polling and draft navigation, and notifies the shell when personal unread state changes."
     },
     {
       "identity": "src/Modules/CanDoItAll.Modules.Collaboration/_Imports.razor",
@@ -16621,7 +16804,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Access.cs",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.Access.cs",
-      "sha256_lf": "8658d526a8cbea338db67d180517f24dca83c155e61ffca7c4c8441e963c9bea",
+      "sha256_lf": "e19c547b9a4f8e812354ae3d2756cc2c3d5b8439ca496399a7d84c5362712a2a",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -17259,7 +17442,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Workbench/Pages/ProjectStructurePage.razor",
-      "sha256_lf": "8b3f40f539962f5d2a9809cff67cdd3974986e5b7883efa22295c3071171c313",
+      "sha256_lf": "926cce5b2eaf5f570afb0acc5949b3b43ab879e14efbdf529d7611fc2dd4c841",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Workbench.Pages.ProjectStructurePage",
@@ -31674,7 +31857,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
-      "sha256_lf": "367c5b2c34c8c3217e61963ae687f79fd4b08dee8818559a2621cdb9559316bf",
+      "sha256_lf": "d4216d241297bed0082b6917929b8e369797d0477fe9c0112a8b29a4ce10fd7f",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.PrivateConversationPicker",
@@ -31703,7 +31886,7 @@
       "assets": "CanDoItAll.Collaboration.UI",
       "scenario": "CanDoItAll.Collaboration.UI",
       "evidence": "CanDoItAll.Collaboration.UI",
-      "rationale": "The picker displays authorized people, references, tag suggestions and search hits supplied by the session. Selection and confirmation return typed actions to the host."
+      "rationale": "The picker displays authorized people, references, tag suggestions and search hits supplied by the session. Selection and confirmation return typed actions to the host. The picker explains the authorized source prefixes and labels approved transcript, definition and run links by target type."
     },
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor",

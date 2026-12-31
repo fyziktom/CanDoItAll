@@ -6,6 +6,29 @@ namespace CanDoItAll.Tests.Unit.Processes;
 
 public sealed class ProcessReworkIncidentTests {
     [Fact]
+    public void Review_event_distinguishes_run_step_attempt_and_operator_pair_without_runtime_content() {
+        var incident = new ProcessReworkIncident(ProcessRunId.New(), ProcessRunId.New(), ProcessStepInstanceId.New(),
+            2, ProcessRuntimeStepStatus.Blocked);
+        var requester = Guid.NewGuid();
+        var peer = Guid.NewGuid();
+        var review = incident.RequestOperatorReview(requester, peer);
+        Assert.Equal(review, incident.RequestOperatorReview(requester, peer));
+        Assert.NotEqual(review.EventId, incident.RequestOperatorReview(peer, requester).EventId);
+        Assert.NotEqual(review.EventId, incident.RequestOperatorReview(requester, Guid.NewGuid()).EventId);
+        foreach (var other in new[] {
+            incident with { RootRunId = ProcessRunId.New() }, incident with { RunId = ProcessRunId.New() },
+            incident with { StepInstanceId = ProcessStepInstanceId.New() }, incident with { AttemptNumber = 3 }
+        }) {
+            Assert.NotEqual(incident.IncidentId, other.IncidentId);
+            Assert.NotEqual(review.EventId, other.RequestOperatorReview(requester, peer).EventId);
+        }
+        Assert.DoesNotContain(incident.StepInstanceId.ToString(), review.OperatorMessage, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => incident.RequestOperatorReview(requester, requester));
+        Assert.Throws<InvalidOperationException>(() =>
+            (incident with { StepStatus = ProcessRuntimeStepStatus.Completed }).RequestOperatorReview(requester, peer));
+    }
+
+    [Fact]
     public void Only_unclaimed_actionable_rework_is_available_for_advice() {
         var now = DateTimeOffset.UtcNow;
         var step = new ProcessRuntimeStepState(ProcessStepInstanceId.New(), ProcessStepDefinitionId.New(),

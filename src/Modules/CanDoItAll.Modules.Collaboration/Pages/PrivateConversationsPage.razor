@@ -8,13 +8,20 @@
 }
 else {
     <PrivateConversationsSurface View="session" Interactive="interactive" KeepsEditor="KeepsEditor" Tools="RenderTools" />
+    @if (session.Actor is not null && session.Detail is null) {
+        @ConversationArchive
+    }
 }
 
 @code {
-    public sealed record ToolContext(ConversationDetail Detail, Guid ComposerId, EventCallback<string> AppendDraft, EventCallback Refresh);
+    public sealed record ToolContext(ConversationDetail Detail, Guid ComposerId, EventCallback<string> AppendDraft, EventCallback Refresh,
+        EventCallback<ConversationReference> AttachFile = default, ConversationSummaryDestination? SummaryDestination = null);
 
     [CascadingParameter]
     public RenderFragment<ToolContext>? ConversationTools { get; set; }
+
+    [CascadingParameter(Name = nameof(ConversationArchive))]
+    public RenderFragment? ConversationArchive { get; set; }
 
     private RenderFragment RenderTools(ConversationDetail detail) => builder => {
         if (ConversationTools is null || session?.Composer is not { } composer || composer.MembershipId != detail.Summary.MembershipId) {
@@ -30,8 +37,16 @@ else {
             }
             composer.Body = body;
         }
+        void AttachFile(ConversationReference target) {
+            if (target.Kind != ConversationTargetKind.File || !ReferenceEquals(session.Composer, composer) ||
+                composer.Unconfirmed || composer.Reference is not null || session.Saving) {
+                throw new ConversationRejectedException("The draft changed. Use the project link picker to attach the saved file.");
+            }
+            composer.Reference = target;
+        }
         var context = new ToolContext(detail, composer.SubmissionId, EventCallback.Factory.Create<string>(this, Append),
-            EventCallback.Factory.Create(this, session.RefreshAsync));
+            EventCallback.Factory.Create(this, session.RefreshAsync), EventCallback.Factory.Create<ConversationReference>(this, AttachFile),
+            session.SummaryDestination);
         builder.AddContent(0, ConversationTools(context));
     };
 }

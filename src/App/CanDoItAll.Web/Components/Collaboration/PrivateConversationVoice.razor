@@ -47,7 +47,7 @@
             else {
                 @if (profile.Microphone is not null && AppendDraft.HasDelegate) {
                     <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                        <Button Text="Start dictation" Icon="mic" Size="ButtonSize.Small" Click="@(() => BeginAsync(profile, null))" data-testid="private-voice-start" />
+                        <Button Text="Start dictation" Icon="mic" Size="ButtonSize.Small" Disabled="releasing" Click="@(() => BeginAsync(profile, null))" data-testid="private-voice-start" />
                         <SmallText>@profile.Microphone · Review the draft before sending.</SmallText>
                     </Cluster>
                 }
@@ -63,7 +63,7 @@
                     @if (Detail.Messages.FirstOrDefault(item => item.MessageId == messageId) is { } selected) {
                         <SmallText Style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:9rem;overflow:auto" data-testid="private-voice-preview">@selected.Body</SmallText>
                         <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                            <Button Text="Read aloud" Icon="volume_up" Size="ButtonSize.Small" Click="@(() => BeginAsync(profile, selected))" data-testid="private-voice-read" />
+                            <Button Text="Read aloud" Icon="volume_up" Size="ButtonSize.Small" Disabled="releasing" Click="@(() => BeginAsync(profile, selected))" data-testid="private-voice-read" />
                             <SmallText>@profile.Speech</SmallText>
                         </Cluster>
                     }
@@ -101,6 +101,7 @@
     private bool expanded;
     private bool loading;
     private bool recording;
+    private bool releasing;
     private string? notice;
     private string? partialText;
 
@@ -171,7 +172,7 @@
     }
 
     private async Task BeginAsync(PrivateVoiceAccess profile, ConversationEntry? entry) {
-        if (active is not null || access != profile || loading || lifetime.IsCancellationRequested ||
+        if (active is not null || access != profile || loading || releasing || lifetime.IsCancellationRequested ||
             (entry is null ? profile.Microphone : profile.Speech) is null) {
             return;
         }
@@ -264,6 +265,7 @@
             return;
         }
         active = null;
+        releasing = true;
         recording = false;
         partialText = null;
         notice = status;
@@ -280,6 +282,7 @@
         } finally {
             run.Listener?.Dispose();
             run.Lifetime.Dispose();
+            releasing = false;
         }
     }
 

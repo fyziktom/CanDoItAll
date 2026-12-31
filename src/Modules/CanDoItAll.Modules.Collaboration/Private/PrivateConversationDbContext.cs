@@ -11,6 +11,13 @@ public sealed class PrivateConversationDbContext(DbContextOptions<PrivateConvers
         modelBuilder.ApplyConfiguration(new PrivateMessageTagConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateStartReceiptConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateTaskReceiptConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateAgentShareConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateAgentParticipationConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateAgentActivityConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateReviewReceiptConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateArchiveCopyConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateArchiveEntryConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateArchiveEventConfiguration());
         base.OnModelCreating(modelBuilder);
     }
 }

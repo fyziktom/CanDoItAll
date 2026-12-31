@@ -18,7 +18,10 @@ public interface IConversationAccounts {
 public enum ConversationKind { Direct, Group }
 public enum ConversationMembership { Invited, Active }
 public enum ConversationMembershipChange { Invite, Accept, Leave, Remove }
-public enum ConversationTargetKind { Project, Node, Task, File, Workflow, Process, ProcessRun, Contact, ProcessRecommendation, GanttTask }
+public enum ConversationTargetKind {
+    Project, Node, Task, File, Workflow, Process, ProcessRun, Contact, ProcessRecommendation, GanttTask, AgentTranscript,
+    WorkflowDefinition, ProcessDefinition, WorkflowExecution, ProcessExecution, CrmAccount, CrmOpportunity, CrmInteraction
+}
 public sealed record ConversationReference(ConversationTargetKind Kind, Guid Id, Guid? ProjectId = null, Guid? LifetimeId = null);
 public sealed record ConversationLink(ConversationReference Reference, string Label, string Route);
 
@@ -42,7 +45,13 @@ public sealed record StartConversation(Guid SubmissionId, ConversationKind Kind,
 public sealed record SendConversationMessage(Guid ConversationId, Guid SubmissionId, string Body,
     ConversationReference? Reference = null, Guid? MembershipId = null);
 
-public sealed class ConversationRejectedException(string message) : Exception(message);
+public enum ConversationFailure { Invalid, Unavailable, SubmissionConflict, StateConflict }
+
+public sealed class ConversationRejectedException(string message, ConversationFailure failure) : Exception(message) {
+    public ConversationRejectedException(string message) : this(message, ConversationFailure.Invalid) { }
+
+    public ConversationFailure Failure { get; } = failure;
+}
 
 public interface IPrivateConversations {
     Task<int> UnreadAsync(CancellationToken token = default);

@@ -8,7 +8,7 @@ public sealed partial class PrivateConversationService(
     IDbContextFactory<PrivateConversationDbContext> dbContextFactory,
     IConversationAccounts accounts,
     IConversationLinks links,
-    TimeProvider clock) : IPrivateConversations {
+    TimeProvider clock, ConversationAgentLedger? agentLedger = null) : IPrivateConversations {
     private const int PageSize = CollaborationMessageWindow.Size;
     private const string Unavailable = "That conversation or message is unavailable.";
     private const string ReplayConflict = "This submission was already used. Refresh before trying again.";
@@ -22,7 +22,7 @@ public sealed partial class PrivateConversationService(
     private static IQueryable<PrivateMessage> Visible(PrivateConversationDbContext db, PrivateMembership member) =>
         db.Set<PrivateMessage>().Where(message => message.ConversationId == member.ConversationId && message.Sequence > member.JoinedAfter);
 
-    private static string ConversationLock(Guid id) => $"private-conversation:{id:D}";
+    internal static string ConversationLock(Guid id) => $"private-conversation:{id:D}";
     private static string SubmissionLock(Guid actor, Guid id) => $"private-submission:{actor:D}:{id:D}";
 
     private async Task<ConversationPerson> ActorAsync(CancellationToken token) {
@@ -44,7 +44,7 @@ public sealed partial class PrivateConversationService(
         var recipient = await accounts.FindAsync(id, token);
         if (recipient is null || recipient.UserId != id || string.IsNullOrWhiteSpace(recipient.DisplayName) ||
             recipient.DisplayName.Length > CollaborationTextLimits.DisplayName) {
-            throw new ConversationRejectedException("The selected account is unavailable.");
+            throw new ConversationRejectedException("The selected account is unavailable.", ConversationFailure.Unavailable);
         }
         return recipient;
     }
@@ -75,7 +75,7 @@ public sealed partial class PrivateConversationService(
             await transaction.CommitAsync(token);
             return result;
         } catch (Exception error) when (SerializableMutationScope.IsConflict(error)) {
-            throw new ConversationRejectedException("The conversation changed. Refresh and retry.");
+            throw new ConversationRejectedException("The conversation changed. Refresh and retry.", ConversationFailure.StateConflict);
         }
     }
 
@@ -89,9 +89,9 @@ public sealed partial class PrivateConversationService(
                              where member.ConversationId == conversationId && member.UserId == actor.UserId &&
                                  (allowInvitation || member.State == ConversationMembership.Active)
                              select new { Member = member, Chat = chat }).SingleOrDefaultAsync(token)
-                ?? throw new ConversationRejectedException(Unavailable);
+                ?? throw new ConversationRejectedException(Unavailable, ConversationFailure.Unavailable);
             if (expected is { } key && (key.MembershipId != row.Member.Id || key.State != row.Member.State)) {
-                throw new ConversationRejectedException(Unavailable);
+                throw new ConversationRejectedException(Unavailable, ConversationFailure.Unavailable);
             }
             await change(db, row.Chat, row.Member, actor);
             return conversationId;

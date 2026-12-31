@@ -1,4 +1,7 @@
 @using CanDoItAll.Modules.Workbench
+@using CanDoItAll.Modules.Workbench.Pages
+@using CanDoItAll.Modules.Collaboration.Pages
+@using CanDoItAll.AppComponents.Navigation
 @using CanDoItAll.Web.Collaboration
 @implements IAsyncDisposable
 @inject SharedStructureReader Reader
@@ -6,7 +9,10 @@
 
 @if (access is not null && (!Calendar || access.Features.HasFlag(CanDoItAll.Modules.Projects.ProjectWorkspaceFeatures.Gantt))) {
     <CascadingValue @key="access" Value="access" IsFixed="true">
-        <RouteView RouteData="RouteData" />
+        <CascadingValue Name="@nameof(ProjectStructurePage.ConversationSummaryAction)" TValue="RenderFragment<Guid?>"
+                        Value="@SummaryAction(access)" IsFixed="true">
+            <RouteView RouteData="RouteData" />
+        </CascadingValue>
     </CascadingValue>
 } else if (unavailable || access is not null) {
     <EmptyState Title="Project unavailable" Description="Return to your projects or request access." />
@@ -15,6 +21,14 @@
 }
 
 @code {
+    private static RenderFragment<Guid?> SummaryAction(ProjectStructureMemberAccess member) => parent =>
+        @<Button Text="From conversation" Icon="chat" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                 Href="@SummaryRoute(member, parent)" data-testid="project-structure-from-conversation" />;
+
+    private static string SummaryRoute(ProjectStructureMemberAccess member, Guid? parent) =>
+        new ConversationLocationCodec().Href(PrivateConversationsPage.RoutePath, new ConversationLocation(
+            SummaryDestination: new(member.Project.ProjectId, member.Project.LifetimeId, parent)));
+
     [Parameter] public bool Calendar { get; set; }
     [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
     [Parameter, EditorRequired] public Guid ProjectId { get; set; }

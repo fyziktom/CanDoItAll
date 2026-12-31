@@ -16,6 +16,69 @@ public sealed class PrivateConversationTests {
             new Accounts(actor, [anna, ben, cara, dana]), links ?? new(), TimeProvider.System);
 
     [Fact]
+    public async Task Review_receipts_bind_the_precise_range_actor_version_and_destination_without_repeating_effects() {
+        await using var app = await TestApplication.CreateAsync();
+        var a = Connect(app, anna);
+        var b = Connect(app, ben);
+        var id = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Group, "Team", [ben.UserId, cara.UserId]));
+        await b.ChangeMembershipAsync(Assert.Single(await b.ListAsync()).MembershipKey, ConversationMembershipChange.Accept);
+        var first = await a.SendAsync(new(id, Guid.NewGuid(), "One"));
+        var second = await b.SendAsync(new(id, Guid.NewGuid(), "Two"));
+        var last = await a.SendAsync(new(id, Guid.NewGuid(), "Three"));
+        var detail = (await b.OpenAsync(id))!;
+        var source = ConversationReviewSource.Capture(detail, first, second);
+        Assert.Equal("One\n\nTwo", source.Text);
+        Assert.Throws<ConversationRejectedException>(() => ConversationReviewSource.Capture(detail, last, first));
+        Assert.Throws<ConversationRejectedException>(() => ConversationReviewSource.Capture(detail, Guid.NewGuid(), last));
+        var factory = app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>();
+        var review = new ConversationReviewOperations(factory, new Accounts(ben, [anna, ben, cara]), TimeProvider.System);
+        var other = new ConversationReviewOperations(factory, new Accounts(anna, [anna, ben, cara]), TimeProvider.System);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => other.RequireAsync(source, default).AsTask());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.RequireAsync(source with { Text = "Forged" }, default).AsTask());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            review.RequireAsync(source with { Messages = [first, last], Text = "One\n\nThree" }, default).AsTask());
+        var selection = await review.SelectAsync(detail.Summary.MembershipKey, 1, 2, default);
+        Assert.Equal(source.Text, Assert.Single(selection.Parts).Text);
+        await a.SendAsync(new(id, Guid.NewGuid(), new string('a', 7500)));
+        await a.SendAsync(new(id, Guid.NewGuid(), new string('b', 7500)));
+        var longReview = await review.SelectAsync(detail.Summary.MembershipKey, 2, 5, default);
+        Assert.Equal(2, longReview.Parts.Length);
+        Assert.Equal(longReview.Whole.Messages, longReview.Parts.SelectMany(part => part.Messages));
+        Assert.Equal(4, longReview.Whole.Messages.Length);
+        await a.SendAsync(new(id, Guid.NewGuid(), "Outside the pinned window"));
+        await review.RequireAsync(longReview.Whole, default);
+        Assert.DoesNotContain("Outside", longReview.Whole.Text);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.SelectAsync(detail.Summary.MembershipKey, 2, 7, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => review.SelectAsync(detail.Summary.MembershipKey, 2, 1, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => review.SelectAsync(detail.Summary.MembershipKey, 1, 8001, default));
+        var resultId = Guid.NewGuid();
+        var calls = 0;
+        Task<Guid> PublishAsync(ConversationPerson actor, CancellationToken token) {
+            Assert.Equal(ben.UserId, actor.UserId);
+            calls++;
+            return Task.FromResult(resultId);
+        }
+        var command = new ConversationReviewCommand(Guid.NewGuid(), source, ConversationReviewKind.PublishBlock,
+            Guid.NewGuid(), Guid.NewGuid(), "Reviewed summary");
+        Assert.Equal(resultId, await review.RunOnceAsync(command, PublishAsync, default));
+        Assert.Equal(resultId, await review.RunOnceAsync(command, PublishAsync, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() =>
+            review.RunOnceAsync(command with { Payload = "Changed" }, PublishAsync, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() =>
+            review.RunOnceAsync(command with { Lifetime = Guid.NewGuid() }, PublishAsync, default));
+        var uncertain = command with { Id = Guid.NewGuid(), Kind = ConversationReviewKind.Summary };
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            review.RunOnceAsync(uncertain, (_, _) => throw new TimeoutException(), default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => review.RunOnceAsync(uncertain, PublishAsync, default));
+        await b.ChangeMembershipAsync(detail.Summary.MembershipKey, ConversationMembershipChange.Leave);
+        await a.ChangeMembershipAsync(Assert.Single(await a.ListAsync()).MembershipKey, ConversationMembershipChange.Invite, ben.UserId);
+        await b.ChangeMembershipAsync(Assert.Single(await b.ListAsync()).MembershipKey, ConversationMembershipChange.Accept);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.RunOnceAsync(command, PublishAsync, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.SelectAsync(detail.Summary.MembershipKey, 1, 2, default));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task Concurrent_direct_starts_and_replays_share_one_chat_but_never_share_personal_state() {
         await using var app = await TestApplication.CreateAsync();
         var a = Connect(app, anna);

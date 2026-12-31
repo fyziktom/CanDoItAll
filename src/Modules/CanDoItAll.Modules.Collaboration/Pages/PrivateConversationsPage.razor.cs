@@ -4,19 +4,37 @@ using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.Modules.Collaboration.Pages;
 
-public sealed record ConversationLocation(Guid? ConversationId = null, Guid? MessageId = null);
+public sealed record ConversationSummaryDestination(Guid ProjectId, Guid LifetimeId, Guid? ParentId = null);
+
+public sealed record ConversationLocation(Guid? ConversationId = null, Guid? MessageId = null,
+    ConversationSummaryDestination? SummaryDestination = null);
 
 public sealed class ConversationLocationCodec : IUrlStateCodec<ConversationLocation> {
     public const string ConversationKey = "conversationId";
     public const string MessageKey = "messageId";
-    public IReadOnlyList<string> Keys { get; } = [ConversationKey, MessageKey];
+    public const string SummaryProjectKey = "summaryProject";
+    public const string SummaryLifetimeKey = "summaryLifetime";
+    public const string SummaryParentKey = "summaryParent";
+    public IReadOnlyList<string> Keys { get; } = [ConversationKey, MessageKey, SummaryProjectKey, SummaryLifetimeKey, SummaryParentKey];
 
-    public ConversationLocation Read(UrlQuery query) => query.GetId(ConversationKey) is { } id
-        ? new(id, query.GetId(MessageKey)) : new();
+    public ConversationLocation Read(UrlQuery query) {
+        var id = query.GetId(ConversationKey);
+        var parent = query.GetId(SummaryParentKey);
+        ConversationSummaryDestination? destination = null;
+        if (query.GetAll(SummaryProjectKey).Count == 1 && query.GetId(SummaryProjectKey) is { } project &&
+            query.GetAll(SummaryLifetimeKey).Count == 1 && query.GetId(SummaryLifetimeKey) is { } lifetime &&
+            query.GetAll(SummaryParentKey).Count == (parent.HasValue ? 1 : 0)) {
+            destination = new(project, lifetime, parent);
+        }
+        return new(id, id.HasValue ? query.GetId(MessageKey) : null, destination);
+    }
 
     public void Write(ConversationLocation state, UrlQueryWriter query) {
         query.Id(ConversationKey, state.ConversationId);
         query.Id(MessageKey, state.ConversationId.HasValue ? state.MessageId : null);
+        query.Id(SummaryProjectKey, state.SummaryDestination?.ProjectId);
+        query.Id(SummaryLifetimeKey, state.SummaryDestination?.LifetimeId);
+        query.Id(SummaryParentKey, state.SummaryDestination?.ParentId);
     }
 }
 
@@ -28,6 +46,15 @@ public partial class PrivateConversationsPage {
 
     [SupplyParameterFromQuery(Name = ConversationLocationCodec.MessageKey)]
     public string? MessageIdQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = ConversationLocationCodec.SummaryProjectKey)]
+    public string? SummaryProjectQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = ConversationLocationCodec.SummaryLifetimeKey)]
+    public string? SummaryLifetimeQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = ConversationLocationCodec.SummaryParentKey)]
+    public string? SummaryParentQuery { get; set; }
 
     [Inject] private IEnumerable<IPrivateConversations> Owners { get; set; } = default!;
     [Inject] private IEnumerable<IConversationAccounts> Accounts { get; set; } = default!;

@@ -9,17 +9,24 @@ namespace CanDoItAll.Web.Collaboration;
 internal static class ConversationLinkRegistration {
     public static IServiceCollection AddConversationLinks(this IServiceCollection services) {
         services.AddScoped<IConversationLinks, ConversationLinks>();
+        services.AddScoped<SharedWorkLinks>();
+        services.AddScoped<ConversationProjectFiles>();
         services.AddScoped<IConversationTaskActions, ConversationTaskService>();
         services.AddScoped<IConversationAgentRuntime, ConversationAgentRuntime>();
         services.AddScoped<ConversationAgentActions>();
+        services.AddScoped<ConversationSummaryService>();
         return services;
     }
 }
 
 internal sealed class ConversationLinks(SharedProjectPortfolio projects, SharedProjectStructure structure,
-    IConversationAccounts accounts, SharedAdviceLinks advice, TimeProvider clock) : IConversationLinks {
+    IConversationAccounts accounts, SharedAdviceLinks advice, TimeProvider clock, SharedAgentHistory history,
+    SharedWorkLinks work) : IConversationLinks {
     public async Task<IReadOnlyList<ConversationLink>> SearchAsync(string query, CancellationToken token = default) {
         var actor = await accounts.RequireCurrentAsync(token);
+        if (SharedWorkLinks.Parse(query) is { } search) {
+            return await work.SearchAsync(search, actor.UserId, token);
+        }
         var parts = query.Split(" /", 2, StringSplitOptions.TrimEntries);
         var matches = await projects.SearchAsync(parts[0], token);
         IReadOnlyList<ConversationLink> results;
@@ -47,12 +54,20 @@ internal sealed class ConversationLinks(SharedProjectPortfolio projects, SharedP
 
     public async Task<ConversationLink?> ResolveAsync(ConversationReference reference, CancellationToken token = default) {
         var actor = await accounts.RequireCurrentAsync(token);
-        if (reference.LifetimeId is not { } lifetime || lifetime == Guid.Empty || reference.Id == Guid.Empty) {
+        var workTarget = SharedWorkLinks.Supports(reference.Kind);
+        if (reference.Id == Guid.Empty || !workTarget && reference.Kind != ConversationTargetKind.AgentTranscript &&
+            (reference.LifetimeId is not { } lifetime || lifetime == Guid.Empty)) {
             return null;
         }
         ConversationLink? link = null;
         try {
-            if (reference.Kind is ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation) {
+            if (workTarget) {
+                link = await work.ResolveAsync(reference, actor.UserId, token);
+            } else if (reference is { Kind: ConversationTargetKind.AgentTranscript, ProjectId: null, LifetimeId: null }) {
+                if (await history.ReadShareAsync(reference.Id, token) is not null) {
+                    link = new(reference, "Shared agent transcript", $"/conversations/transcript/{reference.Id:D}");
+                }
+            } else if (reference.Kind is ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation) {
                 link = await advice.ResolveAsync(reference, token);
             } else if (reference.Kind == ConversationTargetKind.Project && reference.ProjectId is null) {
                 var project = await projects.RequireProjectAsync(reference.Id, token);
@@ -95,7 +110,10 @@ internal sealed class ConversationLinks(SharedProjectPortfolio projects, SharedP
         };
         var target = new ConversationReference(kind, node.RecordId, graph.Project.ProjectId, graph.Project.LifetimeId);
         var anchor = new ProjectStructureAnchor(node.RecordId, graph.Project.LifetimeId);
-        yield return new(target, node.Title, ProjectStructureUrlCodec.ObjectRoute(graph.Project.ProjectId, anchor));
+        var route = kind == ConversationTargetKind.File
+            ? $"/resources?project={graph.Project.ProjectId:D}&lifetime={graph.Project.LifetimeId:D}&file={node.RecordId:D}"
+            : ProjectStructureUrlCodec.ObjectRoute(graph.Project.ProjectId, anchor);
+        yield return new(target, node.Title, route);
         if (graph.CanLinkGanttTask(node)) {
             yield return new(target with { Kind = ConversationTargetKind.GanttTask }, node.Title,
                 ProjectStructureUrlCodec.ObjectRoute(graph.Project.ProjectId, anchor, ProjectStructureView.Gantt));

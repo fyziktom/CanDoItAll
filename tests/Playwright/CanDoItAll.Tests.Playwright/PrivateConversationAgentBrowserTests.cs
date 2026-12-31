@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
@@ -37,7 +38,12 @@ public sealed partial class SharedWorkspaceBrowserTests {
             using var body = await JsonDocument.ParseAsync(request.Body);
             var messages = body.RootElement.GetProperty("messages");
             calls.Enqueue(messages.GetRawText());
-            var answer = $"Private suggestion {calls.Count}";
+            var answer = messages.GetRawText().Contains(ContinueOriginalQuestion, StringComparison.Ordinal)
+                ? """
+                    {"action":"Answer","language":"en","answer":"Original chat continued.","edits":[],"name":null,
+                     "input":null,"instructionsText":null,"steps":null,"affiliation":null,"rename":null}
+                    """
+                : $"Private suggestion {calls.Count}";
             return Results.Json(new {
                 id = "chatcmpl-private", @object = "chat.completion", created = 1000, model = "gpt-4.1-mini",
                 choices = new[] { new { index = 0, message = new { role = "assistant", content = answer }, finish_reason = "stop" } },
@@ -57,19 +63,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
         await using var shared = new ApiAccessProductionHost();
         var password = ApiAccessProductionHost.Secret();
-        var settings = SharedServiceSettings(shared);
-        await shared.StartAsync(password, overrides: settings, readinessPath: "/health");
-        using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
-        login.EnsureSuccessStatusCode();
-        var bearer = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
-        shared.ProtectSecrets(bearer);
-        shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        using var writer = await shared.Client.PostAsJsonAsync("/api/access/users",
-            new ApiUserCreateRequest("writer", "Private writer", password, true, [ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.ExecuteAgents]));
-        writer.EnsureSuccessStatusCode();
-        using var peer = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("peer", "Private peer", password, true, []));
-        peer.EnsureSuccessStatusCode();
-        shared.Client.DefaultRequestHeaders.Authorization = null;
+        var (settings, writer) = await CreatePrivatePairAsync(shared, password);
         await using var owner = await TestApplicationBootstrap.BuildServiceProviderAsync(shared.OwnedDatabaseProfile,
             "CanDoItAll.Tests.PrivateConversationAgents", TestSchemaBootstrapModules.Full, settings);
         await using var scope = owner.CreateAsyncScope();
@@ -101,28 +95,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
             Headless = true, Args = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
         });
         var options = new BrowserNewContextOptions { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } };
-        await using var adminContext = await browser.NewContextAsync(options);
-        var admin = await SignInAsync(adminContext, shared, "admin", password);
-        await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
-        await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Private writer" }).GetByTestId("open-account-access").ClickAsync();
-        var dialog = admin.GetByTestId("account-access-dialog");
-        await dialog.GetByRole(AriaRole.Tab, new() { Name = "Agents" }).ClickAsync();
-        foreach (var agent in agents) {
-            await SelectGrantAsync(dialog, agent, "Agent");
-            await dialog.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
-            await dialog.GetByTestId("save-account-access").ClickAsync();
-            await Assertions.Expect(dialog.GetByText("Access updated.")).ToBeVisibleAsync();
-        }
+        await GrantPrivateAgentsAsync(shared, password, browser, options, agents);
 
         await using var context = await browser.NewContextAsync(options);
-        var page = await SignInAsync(context, shared, "writer", password);
-        await OpenPageAsync(page, "Conversations");
-        await Assertions.Expect(page.GetByTestId("private-workspace")).ToHaveAttributeAsync("data-interactive", "true");
-        await page.GetByTestId("private-new").ClickAsync();
-        var recipient = page.GetByTestId("private-directory-user").Filter(new() { HasText = "Private peer" });
-        await recipient.ClickAsync();
-        await Assertions.Expect(recipient).ToHaveAttributeAsync("aria-pressed", "true");
-        await page.GetByTestId("private-create").ClickAsync();
+        var page = await OpenPrivatePairAsync(context, shared, password);
         var draft = page.GetByTestId("private-compose");
         var messages = page.GetByTestId("private-message");
         foreach (var text in new[] { hidden, selected }) {
@@ -151,18 +127,170 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(draft).ToHaveValueAsync("Alpha writer — Private suggestion 1");
         await page.GetByTestId("private-voice").ClickAsync();
         await page.GetByTestId("private-voice-agent").SelectOptionAsync(agents[0].ToString());
-        await page.GetByTestId("private-voice-start").ClickAsync();
+        var start = page.GetByTestId("private-voice-start");
+        var stop = page.GetByTestId("private-voice-finish");
+        await start.ClickAsync();
+        await Assertions.Expect(stop).ToBeVisibleAsync(new() { Timeout = 20000 });
         await page.GetByTestId("private-voice-cancel").ClickAsync();
+        await Assertions.Expect(start).ToBeEnabledAsync(new() { Timeout = 20000 });
         await Assertions.Expect(draft).ToHaveValueAsync("Alpha writer — Private suggestion 1");
         Assert.Equal(0, Volatile.Read(ref recordings));
-        await page.GetByTestId("private-voice-start").ClickAsync();
-        var stop = page.GetByTestId("private-voice-finish");
-        await Assertions.Expect(stop).ToBeVisibleAsync();
+        await start.ClickAsync();
+        await Assertions.Expect(stop).ToBeVisibleAsync(new() { Timeout = 20000 });
         await Task.Delay(TimeSpan.FromMilliseconds(600));
         await stop.ClickAsync();
         await Assertions.Expect(draft).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("Private suggestion 1\\s+Synthetic voice input$"), new() { Timeout = 20000 });
         Assert.Equal(1, Volatile.Read(ref recordings));
         await Assertions.Expect(messages).ToHaveCountAsync(2);
         Assert.Equal(2, calls.Count);
+        await VerifyAgentSharesAsync(page, shared, password, browser, options, agents[0], owner, writer, settings);
+        Assert.Equal(3, calls.Count);
+        var continuation = calls.Last();
+        Assert.Contains(ContinueOriginalQuestion, continuation);
+        Assert.Contains("Shareable deadline is Thursday.", continuation);
+        Assert.DoesNotContain(hidden, continuation);
+        Assert.DoesNotContain(transcript, continuation);
+    }
+
+    private static async Task<(Dictionary<string, string?> Settings, Guid Writer)> CreatePrivatePairAsync(ApiAccessProductionHost shared, string password, bool simpleChat = false) {
+        var settings = SharedServiceSettings(shared);
+        await shared.StartAsync(password, overrides: settings, readinessPath: "/health");
+        using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
+        login.EnsureSuccessStatusCode();
+        var bearer = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
+        shared.ProtectSecrets(bearer);
+        shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        var permissions = new List<string> { ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.ExecuteAgents };
+        if (simpleChat) {
+            permissions.AddRange([ApiAccessScopeNames.ReadLlmChats, ApiAccessScopeNames.ManageLlmChats, ApiAccessScopeNames.ExecuteLlmChats]);
+        }
+        using var writer = await shared.Client.PostAsJsonAsync("/api/access/users",
+            new ApiUserCreateRequest("writer", "Private writer", password, true, permissions.ToArray()));
+        writer.EnsureSuccessStatusCode();
+        using var peer = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("peer", "Private peer", password, true, [ApiAccessScopeNames.ReadAgents]));
+        peer.EnsureSuccessStatusCode();
+        shared.Client.DefaultRequestHeaders.Authorization = null;
+        return (settings, (await writer.Content.ReadFromJsonAsync<ApiUserDetails>())!.Id);
+    }
+
+    private static async Task GrantPrivateAgentsAsync(ApiAccessProductionHost shared, string password, IBrowser browser,
+        BrowserNewContextOptions options, IReadOnlyList<Guid> agents) {
+        await using var adminContext = await browser.NewContextAsync(options);
+        var admin = await SignInAsync(adminContext, shared, "admin", password);
+        await admin.GotoAsync(shared.HttpsUrl + "/settings?tab=api-access");
+        await admin.GetByTestId("api-user-card").Filter(new() { HasText = "Private writer" }).GetByTestId("open-account-access").ClickAsync();
+        var dialog = admin.GetByTestId("account-access-dialog");
+        await dialog.GetByRole(AriaRole.Tab, new() { Name = "Agents" }).ClickAsync();
+        foreach (var agent in agents) {
+            await SelectGrantAsync(dialog, agent, "Agent");
+            await dialog.GetByLabel("Execute", new() { Exact = true }).CheckAsync();
+            await dialog.GetByTestId("save-account-access").ClickAsync();
+            await Assertions.Expect(dialog.GetByText("Access updated.")).ToBeVisibleAsync();
+        }
+    }
+
+    private static async Task<IPage> OpenPrivatePairAsync(IBrowserContext context, ApiAccessProductionHost shared, string password) {
+        var page = await SignInAsync(context, shared, "writer", password);
+        await OpenPageAsync(page, "Conversations");
+        await Assertions.Expect(page.GetByTestId("private-workspace")).ToHaveAttributeAsync("data-interactive", "true");
+        await page.GetByTestId("private-new").ClickAsync();
+        var recipient = page.GetByTestId("private-directory-user").Filter(new() { HasText = "Private peer" });
+        await recipient.ClickAsync();
+        await Assertions.Expect(recipient).ToHaveAttributeAsync("aria-pressed", "true");
+        await page.GetByTestId("private-create").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-title")).ToHaveTextAsync("Private peer");
+        return page;
+    }
+
+    [SharedWorkspaceFixtureFact("CANDOITALL_LIVE_PRIVATE_CONVERSATIONS", "1")]
+    public async Task Live_private_chat_across_two_accounts_uses_OpenAI_and_Ollama_once_after_review() {
+        const string localModel = "qwen3:4b";
+        const string approved = "The code for this delivery is COBALT73.";
+        const string withheld = "Never include the older message with code TOPAZ86.";
+        await using var shared = new ApiAccessProductionHost();
+        var password = ApiAccessProductionHost.Secret();
+        var (settings, account) = await CreatePrivatePairAsync(shared, password);
+        await using var owner = await TestApplicationBootstrap.BuildServiceProviderAsync(shared.OwnedDatabaseProfile,
+            "CanDoItAll.Tests.PrivateConversationAgents", TestSchemaBootstrapModules.Full, settings);
+        await using var scope = owner.CreateAsyncScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>();
+        var cloud = await AddLiveProviderAsync(shared, scope.ServiceProvider);
+        var local = await catalog.SaveProviderAsync(new ProviderProfileEditorModel {
+            Name = "Ollama local", Kind = ProviderKind.Ollama, Transport = ProviderTransportKind.ChatCompletions,
+            BaseUrl = "http://127.0.0.1:11434", DefaultModel = localModel, SuggestedModels = [localModel],
+            IsEnabled = true, SupportsStreaming = false, SupportsTools = false
+        });
+        var agents = new List<Guid>();
+        foreach (var (name, provider, model) in new[] { ("Cloud reviewer", cloud, "gpt-4.1-mini"), ("Local reviewer", local, localModel) }) {
+            agents.Add(await catalog.SaveAgentAsync(new AgentEditorModel {
+                Name = name, Instructions = "Extract the exact delivery code from the supplied text. Answer with only that code." +
+                    (provider == local ? " /no_think" : string.Empty),
+                ProviderProfileId = provider, Model = model, Status = AgentLifecycleStatus.Active
+            }));
+        }
+        using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
+        var options = new BrowserNewContextOptions { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1680, Height = 1080 } };
+        await GrantPrivateAgentsAsync(shared, password, browser, options, agents);
+        await using var context = await browser.NewContextAsync(options);
+        await using var other = await browser.NewContextAsync(options);
+        var page = await OpenPrivatePairAsync(context, shared, password);
+        var peer = await SignInAsync(other, shared, "peer", password);
+        await peer.GotoAsync(page.Url);
+        await Assertions.Expect(peer.GetByTestId("private-title")).ToHaveTextAsync("Private writer");
+        await page.GetByTestId("private-compose").FillAsync(withheld);
+        await page.GetByTestId("private-send").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-message")).ToHaveCountAsync(1);
+        await peer.GetByTestId("private-compose").FillAsync(approved);
+        await peer.GetByTestId("private-send").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-message").Last).ToContainTextAsync(approved, new() { Timeout = 20000 });
+        await peer.GetByTestId("private-tools-toggle").ClickAsync();
+        await Assertions.Expect(peer.GetByTestId("private-agent")).ToHaveCountAsync(0);
+        await page.GetByTestId("private-tools-toggle").ClickAsync();
+        foreach (var agent in agents) {
+            await page.GetByTestId("private-agent").SelectOptionAsync(agent.ToString());
+            await page.GetByRole(AriaRole.Button, new() { Name = "Add to request" }).ClickAsync();
+            Assert.Empty(await ReadUsageAsync(shared, account, agent));
+        }
+        await page.GetByTestId("private-agent-purpose").SelectOptionAsync("Summary");
+        await page.GetByTestId("private-agent-history").SelectOptionAsync("1");
+        var results = page.GetByRole(AriaRole.Button, new() { Name = "Add suggestion to draft" });
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var output = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "output", "playwright", "collaboration-review");
+        Directory.CreateDirectory(output);
+        await page.GetByTestId("private-agent-confirm").ClickAsync();
+        try {
+            await Assertions.Expect(results).ToHaveCountAsync(2, new() { Timeout = 150000 });
+        } finally {
+            await page.ScreenshotAsync(new() { Path = Path.Combine(output, "private-live-agents.png"), FullPage = true });
+        }
+        var billed = new List<object>();
+        await using var history = new AgentHistoryDbContext(new DbContextOptionsBuilder<AgentHistoryDbContext>()
+            .UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options);
+        var charges = await history.Set<AccountAgentUsage>().AsNoTracking().ToArrayAsync();
+        Assert.Equal(agents.Count, charges.Length);
+        foreach (var agent in agents) {
+            var record = Assert.Single(charges, row => row.AgentId == agent);
+            Assert.Equal(account, record.AccountId);
+            Assert.Equal(agent == agents[0] ? cloud : local, record.ProviderId);
+            Assert.Equal(agent == agents[0] ? ProviderKind.OpenAi : ProviderKind.Ollama, record.ProviderKind);
+            Assert.StartsWith(agent == agents[0] ? "gpt-4.1-mini" : localModel, record.Model, StringComparison.Ordinal);
+            Assert.True(record.InputTokens > 0);
+            Assert.True(record.OutputTokens > 0);
+            billed.Add(new { Provider = record.ProviderKind.ToString(), record.Model, record.InputTokens, record.OutputTokens, record.CompletedAtUtc });
+        }
+        await Assertions.Expect(peer.GetByTestId("private-message")).ToHaveCountAsync(2);
+        await Assertions.Expect(page.GetByTestId("private-compose")).ToHaveValueAsync("");
+        await results.First.ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-compose")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("COBALT73"));
+        await results.Last.ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-compose")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("COBALT73[\\s\\S]*COBALT73"));
+        var draft = await page.GetByTestId("private-compose").InputValueAsync();
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(draft, "COBALT73").Count);
+        Assert.DoesNotContain("TOPAZ86", draft);
+        await page.GetByTestId("private-send").ClickAsync();
+        await Assertions.Expect(peer.GetByTestId("private-message").Last).ToContainTextAsync("COBALT73", new() { Timeout = 20000 });
+        await File.WriteAllTextAsync(Path.Combine(output, "private-live-agents.json"),
+            JsonSerializer.Serialize(new { ProviderRuns = billed, ElapsedMs = started.ElapsedMilliseconds, SharedText = draft }));
     }
 }

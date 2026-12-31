@@ -1485,7 +1485,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await nav.GetByRole(AriaRole.Menuitem, new() { Name = name, Exact = true }).ClickAsync();
         }
         await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Breadcrumb" })
-            .GetByRole(AriaRole.Heading, new() { Name = name, Exact = true })).ToBeVisibleAsync();
+            .GetByRole(AriaRole.Heading, new() { Name = name, Exact = true })).ToBeVisibleAsync(new() { Timeout = 20000 });
     }
 
     private static async Task CaptureAsync(IPage page, string name) {

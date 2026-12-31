@@ -648,6 +648,13 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         return await ReadActiveAgentAsync(id, token);
     }
 
+    internal async Task<AgentDefinition> RequireReadableAgentAsync(Guid id, CancellationToken token) {
+        if (!(await resources.ReadAsync(AccountResourceKind.Agent, token)).Has(id, AccountResourceRights.Read)) {
+            throw new UnauthorizedAccessException();
+        }
+        return await ReadActiveAgentAsync(id, token);
+    }
+
     private async Task<AgentDefinition> ReadActiveAgentAsync(Guid id, CancellationToken token) =>
         (await catalog.ListAgentsAsync(includeTemplates: false, token)).SingleOrDefault(agent =>
             agent.Id == id && !agent.IsTemplate && agent.Status == AgentLifecycleStatus.Active) ?? throw new UnauthorizedAccessException();

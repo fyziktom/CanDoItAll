@@ -17,7 +17,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
     public async Task Private_conversations_isolate_inboxes_history_tags_and_project_access_across_browser_sessions() {
         await using var shared = new ApiAccessProductionHost();
         var password = ApiAccessProductionHost.Secret();
-        await shared.StartAsync(password, overrides: SharedSettings(shared), readinessPath: "/health");
+        using var scanner = new TransferScannerFixture();
+        var settings = SharedSettings(shared);
+        settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scanner.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await shared.StartAsync(password, overrides: settings, readinessPath: "/health");
         var route = shared.HttpsUrl + "/conversations";
         using var anonymous = await shared.Client.GetAsync("/conversations");
         Assert.Equal(HttpStatusCode.Redirect, anonymous.StatusCode);
@@ -26,7 +29,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var bearer = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
         shared.ProtectSecrets(bearer);
         shared.Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
-        var authorAccount = await CreatePersonAsync("author", "Alex Author", [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects]);
+        var authorAccount = await CreatePersonAsync("author", "Alex Author", [ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects, ApiAccessScopeNames.ReadCrmHr]);
         var readerAccount = await CreatePersonAsync("reader", "Robin Reader", [ApiAccessScopeNames.ReadProjects]);
         var guestAccount = await CreatePersonAsync("guest", "Glen Guest", []);
         await CreatePersonAsync("disabled", "Disabled account", [], enabled: false);
@@ -139,7 +142,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("private-conversation")).ToContainTextAsync(readerAccount.DisplayName);
 
         await CheckConversationArchiveAsync(author, message, tag);
+        await CheckConversationEntryAsync(author, shared, project, privateUrl);
         await CheckConversationTaskAsync(author, shared, project, privateUrl);
+        await CheckReviewedBlockAsync(author, shared, project, message);
+        await CheckConversationParentAsync(author, shared, project, privateUrl);
         const string group = "Delivery group";
         await author.GetByTestId("private-new").ClickAsync();
         await author.GetByTestId("private-kind").SelectOptionAsync(nameof(ConversationKind.Group));
@@ -168,6 +174,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("private-confirm")).ToHaveCountAsync(0);
         await guest.GetByTestId("private-refresh").ClickAsync();
         await ExpectNoPrivateAccessAsync(guest, afterJoining);
+        await CheckConversationWorkLinksAsync(author, reader, shared, privateUrl);
+        await CheckConversationUploadAsync(author, guest, project, scanner);
 
         async Task<ApiUserDetails> CreatePersonAsync(string user, string name, string[] scopes, bool enabled = true) {
             using var response = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest(user, name, password, enabled, scopes));

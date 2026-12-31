@@ -58,7 +58,9 @@
                             <CascadingValue Value="@(new PromptGalleryPage.Access(shell.Account.Scopes.Contains(ApiAccessScopeNames.WritePrompts)))">
                                 <CascadingValue Value="ConversationTools">
                                     <CascadingValue Value="OperatorAdvice">
-                                        <RouteView RouteData="RouteData" />
+                                        <CascadingValue Name="ConversationArchive" Value="ConversationArchive">
+                                            <RouteView RouteData="RouteData" />
+                                        </CascadingValue>
                                     </CascadingValue>
                                 </CascadingValue>
                             </CascadingValue>
@@ -102,6 +104,8 @@
 }
 
 @code {
+    private static RenderFragment ConversationArchive => @<PrivateConversationArchive />;
+
     private static RenderFragment<PrivateConversationsPage.ToolContext> ConversationTools =>
         context => @<PrivateConversationTools @key="context.Detail.Summary.MembershipId" Context="context" />;
 

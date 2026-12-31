@@ -1,36 +1,42 @@
+using System.Security.Cryptography;
+using System.Text;
 using CanDoItAll.Modules.Collaboration;
 
 namespace CanDoItAll.Web.Collaboration;
 
-public sealed record ConversationAgent(Guid Id, string Name);
+public sealed record ConversationAgent(Guid Id, string Name, string Profile = "");
 public sealed record ConversationSessionChoice(Guid Id, string Title);
-public sealed record ConversationExcerpt(Guid AgentId, Guid SessionId, Guid? Revision, int Index, string Answer);
+public sealed record ConversationExcerpt(Guid AgentId, Guid SessionId, Guid? Revision, int Index, string Answer,
+    string Question = "", string? OriginRoute = null);
 public sealed record ConversationSuggestion(string Text, long Tokens, decimal? CostUsd);
 public enum ConversationPurpose { Question, Summary, Tags, TaskTitle }
 
 public interface IConversationAgentRuntime {
     Task<IReadOnlyList<ConversationAgent>> AvailableAsync(CancellationToken token);
     Task<IReadOnlyList<ConversationSessionChoice>> HistoryAsync(Guid agentId, CancellationToken token);
-    Task<IReadOnlyList<ConversationExcerpt>> AnswersAsync(Guid agentId, Guid sessionId, CancellationToken token);
+    Task<IReadOnlyList<ConversationExcerpt>> AnswersAsync(Guid agentId, Guid sessionId, CancellationToken token, int? before = null);
+    Task OpenOwnAsync(Guid agentId, Guid sessionId, CancellationToken token);
     Task<ConversationSuggestion> AskAsync(Guid agentId, string prompt, Guid operationId, Func<Task> revalidate, CancellationToken token);
 }
 
-internal sealed class ConversationAgentRuntime(SharedProjectAssistant assistant, SharedAgentHistory history)
+internal sealed class ConversationAgentRuntime(SharedProjectAssistant assistant, SharedAgentHistory history, SharedAgentConversations chats)
     : IConversationAgentRuntime {
     public async Task<IReadOnlyList<ConversationAgent>> AvailableAsync(CancellationToken token) {
         var catalog = await assistant.ListAsync(token);
         return catalog.Agents.Where(item => catalog.Executable.Contains(item.Id))
             .OrderBy(item => item.Name).ThenBy(item => item.Id).Take(50)
-            .Select(item => new ConversationAgent(item.Id, item.Name)).ToArray();
+            .Select(item => new ConversationAgent(item.Id, item.Name, $"{item.RoleTitle} {item.Summary} {string.Join(' ', item.Tags)}")).ToArray();
     }
 
     public async Task<IReadOnlyList<ConversationSessionChoice>> HistoryAsync(Guid agentId, CancellationToken token) =>
         (await history.ListAsync(agentId, token)).Take(50).Select(item => new ConversationSessionChoice(item.Id, item.Title)).ToArray();
 
-    public async Task<IReadOnlyList<ConversationExcerpt>> AnswersAsync(Guid agentId, Guid sessionId, CancellationToken token) {
-        var thread = await history.ReadAsync(agentId, sessionId, token);
-        return thread.Turns.Select((turn, index) => new ConversationExcerpt(agentId, sessionId, thread.Revision, index, turn.Answer))
-            .TakeLast(10).Reverse().ToArray();
+    public Task<IReadOnlyList<ConversationExcerpt>> AnswersAsync(Guid agentId, Guid sessionId, CancellationToken token, int? before = null) =>
+        history.ReadAnswersAsync(agentId, sessionId, before, token);
+
+    public async Task OpenOwnAsync(Guid agentId, Guid sessionId, CancellationToken token) {
+        await chats.RefreshAsync(token);
+        await chats.OpenOwnedThreadAsync(agentId, sessionId, token);
     }
 
     public async Task<ConversationSuggestion> AskAsync(Guid agentId, string prompt, Guid operationId, Func<Task> revalidate, CancellationToken token) {
@@ -54,7 +60,9 @@ public sealed record ConversationReview(Guid ConversationId, Guid MembershipId, 
     }
 }
 
-public sealed class ConversationAgentActions(IPrivateConversations owner, IConversationAgentRuntime agents) {
+public sealed class ConversationAgentActions(IPrivateConversations owner, IConversationAgentRuntime agents, ConversationAgentLedger ledger) {
+    public ConversationAgentLedger Ledger => ledger;
+
     public async Task RequireAgentAsync(ConversationSummary summary, Guid agentId, CancellationToken token) {
         if (!(await agents.AvailableAsync(token)).Any(candidate => candidate.Id == agentId)) {
             throw new ConversationRejectedException("The selected agent is no longer available.");
@@ -63,7 +71,7 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
     }
 
     public async Task<string> ReviewExcerptAsync(ConversationSummary summary, ConversationExcerpt selected, CancellationToken token) {
-        var answers = await agents.AnswersAsync(selected.AgentId, selected.SessionId, token);
+        var answers = await agents.AnswersAsync(selected.AgentId, selected.SessionId, token, selected.Index + 1);
         if (!answers.Contains(selected)) {
             throw new ConversationRejectedException("The source changed. Review the answer again.");
         }
@@ -71,8 +79,28 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
         return selected.Answer;
     }
 
+    public async Task ShareAsync(ConversationSummary summary, Guid readerMembership, Guid approval,
+        IReadOnlyList<ConversationExcerpt> turns, CancellationToken token) {
+        if (turns.Count is < 1 or > 10 || turns[0].Revision is not { } revision) {
+            throw new ConversationRejectedException("Choose up to ten consecutive exchanges.");
+        }
+        var first = turns[0];
+        var source = await agents.AnswersAsync(first.AgentId, first.SessionId, token, checked(first.Index + turns.Count));
+        if (!source.Take(turns.Count).Reverse().SequenceEqual(turns)) {
+            throw new ConversationRejectedException("The source changed. Review the selected exchanges again.");
+        }
+        await RequireActiveAsync(summary.ConversationId, summary.MembershipId, token);
+        await ledger.GrantAsync(summary.MembershipId, readerMembership, approval,
+            new(first.AgentId, first.SessionId, revision, first.Index, turns.Count), token);
+        await NotifyAsync(summary, approval, token);
+    }
+
+    public Task NotifyAsync(ConversationSummary summary, Guid approval, CancellationToken token) =>
+        owner.SendAsync(new(summary.ConversationId, approval, "", new(ConversationTargetKind.AgentTranscript, approval),
+            summary.MembershipId), token);
+
     public async Task<ConversationSuggestion> AskAsync(ConversationReview review, ConversationPurpose purpose, string question,
-        Guid agentId, Guid operationId, CancellationToken token) {
+        Guid agentId, Guid operationId, CancellationToken token, Guid? batchId = null) {
         if (review.MessageIds.Length > 5 || question.Length > 2000 || review.Text.Length > ConversationLimits.Body ||
             operationId == Guid.Empty || agentId == Guid.Empty) {
             throw new ConversationRejectedException("Check the agent, request and message selection.");
@@ -97,9 +125,27 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
         if (prompt.Length > SharedProjectAssistant.MaximumQuestionLength) {
             throw new ConversationRejectedException("The complete request exceeds 4,000 characters. Shorten the question or choose fewer messages.");
         }
-        var result = await agents.AskAsync(agentId, prompt, operationId,
-            () => RequireActiveAsync(review.ConversationId, review.MembershipId, token), token);
-        await RequireActiveAsync(review.ConversationId, review.MembershipId, token);
+        await RequireAgentAsync(detail.Summary, agentId, token);
+        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)));
+        var existing = await ledger.ReserveAsync(review.MembershipId,
+            new(operationId, agentId, batchId ?? operationId, review.MessageIds, digest), token);
+        if (existing is not null) {
+            if (existing is { Stage: ConversationAgentStage.Completed, Answer: { } answer, Tokens: { } tokens }) {
+                return new(answer, tokens, existing.CostUsd);
+            }
+            throw new ConversationRejectedException("Request already recorded. Check usage before making a new request.");
+        }
+        ConversationSuggestion result;
+        try {
+            result = await agents.AskAsync(agentId, prompt, operationId,
+                () => RequireAgentAsync(detail.Summary, agentId, token), token);
+        } catch (ConversationRejectedException) {
+            await ledger.FinishAsync(review.MembershipId, operationId, null, null, null, CancellationToken.None);
+            throw;
+        }
+        await RequireAgentAsync(detail.Summary, agentId, CancellationToken.None);
+        await ledger.FinishAsync(review.MembershipId, operationId, result.Text, result.Tokens, result.CostUsd, CancellationToken.None);
+        token.ThrowIfCancellationRequested();
         return result;
     }
 

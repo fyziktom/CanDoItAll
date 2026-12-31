@@ -172,7 +172,9 @@
                 return;
             }
             var filtered = projects.Where(item => item.EffectiveFeatures.HasFlag(ProjectWorkspaceFeatures.Files)).Where(item => !query.ContainsKey("project") ||
-                Guid.TryParse(query["project"], out var requested) && requested == item.Id).ToArray();
+                Guid.TryParse(query["project"], out var requested) && requested == item.Id)
+                .Where(item => !query.ContainsKey("lifetime") ||
+                    Guid.TryParse(query["lifetime"], out var lifetimeId) && lifetimeId == item.LifetimeId).ToArray();
             var updatedTargets = filtered.Where(p => p.EffectiveFeatures.HasFlag(SharedProjectUploads.Required)).ToArray();
             if (uploadOpen && uploadProject != Guid.Empty && !updatedTargets.Any(p => p.Id == uploadProject &&
                     uploadTargets.Any(old => old.Id == p.Id && old.LifetimeId == p.LifetimeId))) {

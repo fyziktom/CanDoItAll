@@ -7,11 +7,15 @@ namespace CanDoItAll.Web.Components.Collaboration;
 
 public partial class PrivateConversationTools {
     [Parameter, EditorRequired] public PrivateConversationsPage.ToolContext Context { get; set; } = default!;
+    [CascadingParameter] private SharedShellSession? Shell { get; set; }
 
     private enum Tool { None, Project, Agents }
 
     private sealed class Response(ConversationAgent agent) {
         public ConversationAgent Agent { get; } = agent;
+        public Guid Operation { get; init; } = Guid.NewGuid();
+        public ConversationAgentVote? Vote { get; set; }
+        public bool Retryable { get; set; }
         public ConversationSuggestion? Reply { get; set; }
         public string Status { get; set; } = "Queued";
     }
@@ -63,7 +67,18 @@ public partial class PrivateConversationTools {
         }
     }
 
+    private Task PrepareTaskAsync(string suggestion) => RunAsync(async () => {
+        if (request is not null || !string.IsNullOrWhiteSpace(title)) {
+            throw new ConversationRejectedException("Finish or clear the current task before using a suggestion.");
+        }
+        title = suggestion;
+        await ShowTaskAsync();
+    });
+
     private async Task ShowTaskAsync() {
+        if (panel == Tool.Agents) {
+            Close();
+        }
         panel = Tool.Project;
         if (request is null) {
             await FindProjectsAsync();
@@ -108,8 +123,10 @@ public partial class PrivateConversationTools {
         Close();
         panel = Tool.Agents;
         choices = await Agents.AvailableAsync(lifetime.Token);
+        participants = (await Actions.Ledger.ParticipantsAsync(Context.Detail.Summary.MembershipId, lifetime.Token)).ToHashSet();
         agentId = choices.FirstOrDefault()?.Id ?? Guid.Empty;
         Capture();
+        ObserveTopic();
     }
 
     private void Capture() {
@@ -123,6 +140,7 @@ public partial class PrivateConversationTools {
     }
 
     private void ClearHistory() {
+        ResetShare();
         sessions = [];
         answers = [];
         sessionId = Guid.Empty;
@@ -136,10 +154,14 @@ public partial class PrivateConversationTools {
         }
     }
 
-    private Task LoadAnswersAsync() => RunAsync(async () => {
+    private Task LoadAnswersAsync() => ReadAnswersAsync(null);
+
+    private Task ReadAnswersAsync(int? before) => RunAsync(async () => {
+        ResetShare();
         answers = [];
         if (sessionId != Guid.Empty) {
-            answers = await Agents.AnswersAsync(agentId, sessionId, lifetime.Token);
+            answers = await Agents.AnswersAsync(agentId, sessionId, lifetime.Token, before);
+            olderAnswers = before.HasValue;
         }
     });
 
@@ -160,19 +182,24 @@ public partial class PrivateConversationTools {
         if (review is not { } source || selected.Count is < 1 or > 3) {
             return;
         }
-        results = selected.Select(agent => new Response(agent)).ToArray();
+        var batch = Guid.NewGuid();
+        var kind = purpose;
+        var instruction = question;
+        var responses = selected.Select(agent => new Response(agent)).ToArray();
+        results = results.Where(item => item.Reply is not null).TakeLast(7).Concat(responses).ToArray();
         selected.Clear();
         var token = lifetime.Token;
-        foreach (var result in results) {
+        foreach (var result in responses) {
             token.ThrowIfCancellationRequested();
             result.Status = "Working";
             StateHasChanged();
             try {
-                var reply = await Actions.AskAsync(source, purpose, question, result.Agent.Id, Guid.NewGuid(), token);
+                var reply = await Actions.AskAsync(source, kind, instruction, result.Agent.Id, result.Operation, token, batch);
                 result.Reply = reply;
-                result.Status = reply.CostUsd is { } cost ? $"{reply.Tokens} tokens · USD {cost:G}" : $"{reply.Tokens} tokens · cost unavailable";
+                result.Status = Cost(reply);
             } catch (ConversationRejectedException error) {
                 result.Status = error.Message;
+                result.Retryable = true;
             } catch (UnauthorizedAccessException) {
                 result.Status = "Agent or conversation access changed.";
             } catch (Exception error) when (!token.IsCancellationRequested) {
@@ -183,6 +210,8 @@ public partial class PrivateConversationTools {
     }
 
     private void Close() {
+        StopTopics();
+        grants = null;
         panel = Tool.None;
         ClearHistory();
         choices = [];
@@ -195,6 +224,10 @@ public partial class PrivateConversationTools {
     }
 
     public void Dispose() {
+        if (Shell is not null) {
+            Shell.Reviewing -= RecheckAgentAccessAsync;
+        }
+        StopTopics();
         lifetime.Cancel();
         lifetime.Dispose();
     }

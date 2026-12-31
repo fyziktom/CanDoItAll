@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using CanDoItAll.AppComponents.Navigation;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Processes.Pages;
@@ -14,13 +12,8 @@ internal sealed class SharedAdviceLinks(IConversationAccounts accounts,
     Func<ProcessRunId, CancellationToken, Task<IReadOnlyList<ProcessReworkIncident>>> readIncidents) {
     private const string Unavailable = "This request is unavailable. Refresh the process and check operator access.";
 
-    internal static ConversationReference Reference(ProcessReworkIncident incident) {
-        var lifetime = StableId(FormattableString.Invariant(
-            $"process-rework:{incident.RootRunId}:{incident.RunId}:{incident.StepInstanceId}:{incident.AttemptNumber}"));
-        return new(ConversationTargetKind.ProcessRun, incident.RunId.Value, LifetimeId: lifetime);
-    }
-
-    internal static Guid StableId(string value) => new(SHA256.HashData(Encoding.UTF8.GetBytes(value)).AsSpan(0, 16));
+    internal static ConversationReference Reference(ProcessReworkIncident incident) =>
+        new(ConversationTargetKind.ProcessRun, incident.RunId.Value, LifetimeId: incident.IncidentId);
 
     internal async Task<(ProcessReworkIncident Incident, IReadOnlyList<ConversationPerson> People)> PrepareAsync(
         ProcessRuntimeOperatorActionProjection action, string search, CancellationToken token) {
@@ -46,6 +39,14 @@ internal sealed class SharedAdviceLinks(IConversationAccounts accounts,
             throw new ConversationRejectedException(Unavailable);
         }
         return actor;
+    }
+
+    internal async Task<(Guid Actor, Guid[] Reviewers)> ReviewersAsync(ProcessReworkIncident incident, CancellationToken token) {
+        var (actor, operators) = await OperatorsAsync(token);
+        if (await CurrentAsync(Reference(incident), token) != incident) {
+            throw new ConversationRejectedException(Unavailable);
+        }
+        return (actor, operators.Where(person => person.UserId != actor).Select(person => person.UserId).ToArray());
     }
 
     public async Task<ConversationLink?> ResolveAsync(ConversationReference reference, CancellationToken token) {
@@ -77,18 +78,28 @@ internal sealed class SharedAdviceLinks(IConversationAccounts accounts,
     }
 }
 
-internal sealed class SharedConversationAdvice(SharedAdviceLinks links, IPrivateConversations conversations) {
+internal sealed class SharedConversationAdvice(SharedAdviceLinks links, IPrivateConversations conversations,
+    ConversationAdviceReader advice) {
+    public async Task<IReadOnlyList<ConversationRecommendation>> ReceivedAsync(ProcessReworkIncident incident, CancellationToken token) {
+        var (actor, reviewers) = await links.ReviewersAsync(incident, token);
+        var replies = await advice.ReadAsync(SharedAdviceLinks.Reference(incident), actor, reviewers, token);
+        var (current, available) = await links.ReviewersAsync(incident, token);
+        if (current != actor) {
+            throw new UnauthorizedAccessException();
+        }
+        return replies.Where(reply => available.Contains(reply.ReviewerId) &&
+            incident.RequestOperatorReview(actor, reply.ReviewerId).EventId == reply.RequestSubmissionId).ToArray();
+    }
+
     public async Task<(Guid ConversationId, Guid MessageId)> AskAsync(ProcessReworkIncident incident, Guid recipient, CancellationToken token) {
         var reference = SharedAdviceLinks.Reference(incident);
         var actor = await links.RequirePairAsync(reference, recipient, token);
-        var submission = SharedAdviceLinks.StableId($"request:{reference.LifetimeId:D}:{actor:D}:{recipient:D}");
-        var id = await conversations.StartAsync(new(submission, ConversationKind.Direct, string.Empty, [recipient]), token);
-        if (await links.RequirePairAsync(reference, recipient, token) != actor) {
+        var request = incident.RequestOperatorReview(actor, recipient);
+        var id = await conversations.StartAsync(new(request.EventId, ConversationKind.Direct, string.Empty, [request.ReviewerId]), token);
+        if (await links.RequirePairAsync(reference, request.ReviewerId, token) != request.RequesterId) {
             throw new UnauthorizedAccessException();
         }
-        var message = await conversations.SendAsync(new(id, submission,
-            $"A process step needs rework review (attempt {incident.AttemptNumber}). Please recommend a next step. Approval remains in Processes.",
-            reference), token);
+        var message = await conversations.SendAsync(new(id, request.EventId, request.OperatorMessage, reference), token);
         return (id, message);
     }
 

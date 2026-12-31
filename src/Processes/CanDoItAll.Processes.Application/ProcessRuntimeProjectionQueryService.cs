@@ -8,9 +8,6 @@ using CanDoItAll.Processes.Runtime;
 
 namespace CanDoItAll.Processes.Application;
 
-public sealed record ProcessReworkIncident(ProcessRunId RootRunId, ProcessRunId RunId, ProcessStepInstanceId StepInstanceId,
-    int AttemptNumber, ProcessRuntimeStepStatus StepStatus);
-
 public sealed class ProcessRuntimeProjectionQueryService(
     IProcessProjectionStore projectionStore,
     ProcessProjectionJsonCodec jsonCodec,

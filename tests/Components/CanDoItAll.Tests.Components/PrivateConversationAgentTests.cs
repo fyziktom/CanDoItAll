@@ -6,17 +6,21 @@ using CanDoItAll.Web.Collaboration;
 using CanDoItAll.Web.Components.Collaboration;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CanDoItAll.Tests.Components.Collaboration;
 
-public sealed class PrivateConversationAgentTests : BunitContext {
+public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime {
     private readonly Runtime runtime = new();
     private readonly ConversationAgentActions actions;
     private readonly List<string> draft = [];
 
     public PrivateConversationAgentTests() {
-        actions = new(runtime, runtime);
+        var contexts = new MemoryContexts();
+        actions = new(runtime, runtime, new(contexts, runtime, TimeProvider.System));
+        seed = new(contexts, runtime, runtime, TimeProvider.System);
         Services.AddCanDoItAllBaseLib();
         Services.AddSingleton(actions);
         Services.AddSingleton<IConversationAgentRuntime>(runtime);
@@ -24,8 +28,110 @@ public sealed class PrivateConversationAgentTests : BunitContext {
         Services.AddSingleton<IConversationLinks>(runtime);
         ComponentFactories.AddStub<ProcessRecommendation>();
         ComponentFactories.AddStub<PrivateConversationArchive>();
+        ComponentFactories.AddStub<PrivateConversationUpload>();
         ComponentFactories.AddStub<PrivateConversationVoice>();
+        ComponentFactories.AddStub<PrivateConversationSummaryTools>();
         JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    private readonly PrivateConversationService seed;
+
+    async Task IAsyncLifetime.InitializeAsync() {
+        var id = await seed.StartAsync(new(Guid.NewGuid(), ConversationKind.Direct, "", [runtime.Reader.UserId]));
+        var messages = new List<ConversationEntry>();
+        foreach (var item in runtime.Detail.Messages) {
+            var messageId = await seed.SendAsync(new(id, Guid.NewGuid(), item.Body));
+            messages.Add(item with { MessageId = messageId });
+        }
+        runtime.Detail = runtime.Detail with { Summary = Assert.Single(await seed.ListAsync()), Messages = messages };
+    }
+
+    Task IAsyncLifetime.DisposeAsync() => DisposeAsync().AsTask();
+
+    private sealed class MemoryContexts : IDbContextFactory<PrivateConversationDbContext> {
+        private readonly DbContextOptions<PrivateConversationDbContext> options = new DbContextOptionsBuilder<PrivateConversationDbContext>()
+            .UseInMemoryDatabase($"agent-actions-{Guid.NewGuid():N}")
+            .ConfigureWarnings(builder => builder.Ignore(InMemoryEventId.TransactionIgnoredWarning)).Options;
+        public PrivateConversationDbContext CreateDbContext() => new(options);
+    }
+
+    [Fact]
+    public async Task Replaying_a_completed_or_uncertain_request_never_resends_to_the_provider() {
+        var review = ConversationReview.From(runtime.Detail, 1);
+        var operation = Guid.NewGuid();
+        var uncertain = Guid.NewGuid();
+        Task<ConversationSuggestion> Ask(ConversationAgent agent, Guid correlation) =>
+            actions.AskAsync(review, ConversationPurpose.Summary, "", agent.Id, correlation, default);
+        var result = await Ask(runtime.First, operation);
+        Assert.Equal(result, await Ask(runtime.First, operation));
+        await Assert.ThrowsAsync<TimeoutException>(() => Ask(runtime.Second, uncertain));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => Ask(runtime.Second, uncertain));
+        Assert.Equal(2, runtime.Calls.Count);
+        var cut = Tools();
+        await ClickAsync(cut, "Agent tools");
+        await ClickAsync(cut, "My recent requests");
+        Assert.Contains("Outcome unconfirmed", cut.Markup);
+        Assert.Contains(result.Text, cut.Markup);
+        await ClickAsync(cut, "Helpful");
+        await ClickAsync(cut, "Unhelpful");
+        var membership = runtime.Detail.Summary.MembershipId;
+        Assert.Equal(ConversationAgentVote.Unhelpful, (await actions.Ledger.RecentAsync(membership, default))
+            .Single(row => row.Id == operation).Vote);
+        await ClickAsync(cut, "Clear feedback");
+        Assert.Null((await actions.Ledger.RecentAsync(membership, default)).Single(row => row.Id == operation).Vote);
+        Assert.Equal(2, runtime.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_changed_transcript_cannot_be_approved_and_the_explicit_recipient_grant_can_be_revoked() {
+        var summary = runtime.Detail.Summary;
+        var reader = Assert.Single(await actions.Ledger.RecipientsAsync(summary.MembershipId, default));
+        var grant = Guid.NewGuid();
+        var stale = runtime.Answer with { Revision = Guid.NewGuid() };
+        await Assert.ThrowsAsync<ConversationRejectedException>(() =>
+            actions.ShareAsync(summary, reader.MembershipId, grant, [stale], default));
+        Assert.Null(await actions.Ledger.FindAsync(grant, default));
+        Assert.Equal(0, runtime.Posts);
+        var cut = Tools();
+        await ClickAsync(cut, "Agent tools");
+        await ClickAsync(cut, "My history");
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent-sessions]").Change(runtime.Answer.SessionId.ToString()));
+        await ClickAsync(cut, "Share read-only");
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-share-recipient]").Change(reader.MembershipId.ToString()));
+        Assert.Equal(0, runtime.Posts);
+        await ClickAsync(cut, "Approve and post link");
+        Assert.Equal(1, runtime.Posts);
+        var link = Assert.IsType<SendConversationMessage>(runtime.Post);
+        Assert.Empty(link.Body);
+        Assert.Equal(ConversationTargetKind.AgentTranscript, link.Reference?.Kind);
+        Assert.NotNull(await actions.Ledger.FindAsync(link.Reference!.Id, default));
+        await ClickAsync(cut, "Shared links");
+        await ClickAsync(cut, "Revoke access");
+        Assert.Null(await actions.Ledger.FindAsync(link.Reference.Id, default));
+        Assert.Empty(runtime.Calls);
+    }
+
+    [Fact]
+    public void Topics_merge_rapid_messages_once_per_conversation_without_automatic_execution() {
+        var now = DateTimeOffset.UnixEpoch;
+        var discussion = new ConversationAgentTopics();
+        var other = new ConversationAgentTopics();
+        var first = runtime.Detail.Messages[0];
+        var second = runtime.Detail.Messages[1] with { Author = runtime.Reader };
+        discussion.Observe(runtime.Detail with { Messages = [first] }, now);
+        var independent = runtime.Detail with { Summary = runtime.Detail.Summary with { MembershipId = Guid.NewGuid() } };
+        other.Observe(independent, now);
+        discussion.Observe(runtime.Detail with { Messages = [first, second] }, now.AddSeconds(1));
+        Assert.Null(discussion.Take(now.AddSeconds(2)));
+        Assert.NotNull(other.Take(now.AddSeconds(2)));
+        var batch = Assert.IsType<AgentTopicBatch>(discussion.Take(now.AddSeconds(3)));
+        Assert.Equal([first, second], batch.Messages);
+        discussion.Observe(runtime.Detail, now.AddSeconds(4));
+        Assert.Null(discussion.Take(now.AddSeconds(7)));
+        Assert.Empty(ConversationAgentTopics.Rank(batch, [runtime.Second]));
+        var match = Assert.Single(ConversationAgentTopics.Rank(batch, [runtime.First with { Profile = "Approved" }, runtime.Second]));
+        Assert.Equal(runtime.First.Id, match.Agent.Id);
+        Assert.Empty(runtime.Calls);
     }
 
     [Fact]
@@ -103,6 +209,26 @@ public sealed class PrivateConversationAgentTests : BunitContext {
         Assert.Equal(0, runtime.Posts);
     }
 
+    [Fact]
+    public async Task Private_history_opens_the_owned_session_and_the_authorized_project_context_without_inference() {
+        var project = Guid.NewGuid();
+        var lifetime = Guid.NewGuid();
+        var route = $"/projects?project={project:D}&lifetime={lifetime:D}";
+        runtime.Answer = runtime.Answer with { OriginRoute = route };
+        var cut = Tools();
+        await ClickAsync(cut, "Agent tools");
+        await ClickAsync(cut, "My history");
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent-sessions]").Change(runtime.Answer.SessionId.ToString()));
+        var link = cut.Find("[data-testid=private-agent-origin]");
+        Assert.Equal(route, link.GetAttribute("href"));
+        Assert.Equal("_blank", link.GetAttribute("target"));
+        await ClickAsync(cut, "Open my original chat");
+        Assert.Equal((runtime.First.Id, runtime.Answer.SessionId), Assert.Single(runtime.Opened));
+        Assert.Empty(runtime.Calls);
+        Assert.Empty(draft);
+        Assert.Equal(0, runtime.Posts);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -151,7 +277,7 @@ public sealed class PrivateConversationAgentTests : BunitContext {
     private static Task ClickAsync(IRenderedComponent<PrivateConversationTools> cut, string text) =>
         cut.InvokeAsync(() => FindButton(cut, text).InvokeAsync(new MouseEventArgs()));
 
-    private sealed class Runtime : IConversationAgentRuntime, IPrivateConversations, IConversationLinks, IConversationTaskActions {
+    private sealed class Runtime : IConversationAgentRuntime, IPrivateConversations, IConversationLinks, IConversationTaskActions, IConversationAccounts {
         public ConversationDetail Detail { get; set; }
         public ConversationAgent First { get; } = new(Guid.NewGuid(), "Editor");
         public ConversationAgent Second { get; } = new(Guid.NewGuid(), "Reviewer");
@@ -159,6 +285,8 @@ public sealed class PrivateConversationAgentTests : BunitContext {
         public List<(Guid Agent, string Prompt, Guid Operation)> Calls { get; } = [];
         public int CatalogRequests { get; private set; }
         public int Posts { get; private set; }
+        public SendConversationMessage? Post { get; private set; }
+        public ConversationPerson Reader { get; } = new(Guid.NewGuid(), "Reader");
         public bool RejectSecond { get; set; }
         private TaskCompletionSource<ConversationSuggestion>? pending;
 
@@ -185,8 +313,18 @@ public sealed class PrivateConversationAgentTests : BunitContext {
         public Task<IReadOnlyList<ConversationSessionChoice>> HistoryAsync(Guid agentId, CancellationToken token) =>
             Task.FromResult<IReadOnlyList<ConversationSessionChoice>>([new(Answer.SessionId, "Private history")]);
 
-        public Task<IReadOnlyList<ConversationExcerpt>> AnswersAsync(Guid agentId, Guid sessionId, CancellationToken token) =>
+        public Task<IReadOnlyList<ConversationExcerpt>> AnswersAsync(Guid agentId, Guid sessionId, CancellationToken token, int? before = null) =>
             Task.FromResult<IReadOnlyList<ConversationExcerpt>>([Answer]);
+        public List<(Guid Agent, Guid Session)> Opened { get; } = [];
+        public Task OpenOwnAsync(Guid agentId, Guid sessionId, CancellationToken token) {
+            Opened.Add((agentId, sessionId));
+            return Task.CompletedTask;
+        }
+        public Task<ConversationPerson> RequireCurrentAsync(CancellationToken token = default) => Task.FromResult(Detail.Members[0].Person);
+        public Task<ConversationPerson?> FindAsync(Guid userId, CancellationToken token = default) =>
+            Task.FromResult<ConversationPerson?>(Reader.UserId == userId ? Reader : Detail.Members[0].Person);
+        Task<IReadOnlyList<ConversationPerson>> IConversationAccounts.SearchAsync(string query, CancellationToken token) =>
+            throw new NotSupportedException();
 
         public Action? BeforeDispatch { get; set; }
 
@@ -208,7 +346,8 @@ public sealed class PrivateConversationAgentTests : BunitContext {
 
         public Task<Guid> SendAsync(SendConversationMessage request, CancellationToken token = default) {
             ++Posts;
-            throw new NotSupportedException();
+            Post = request;
+            return Task.FromResult(Guid.NewGuid());
         }
 
         public Task<int> UnreadAsync(CancellationToken token = default) => throw new NotSupportedException();

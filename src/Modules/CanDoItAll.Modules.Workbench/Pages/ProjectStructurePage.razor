@@ -84,6 +84,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                     EditorMessage="@(composerOpening?.Session is { ShowComparison: false } editorStatus ? editorStatus.Message : null)">
     <ToolbarSupplement>
         @if (structureViewIndex == CanvasViewIndex) {
+            @RenderConversationSummaryAction()
             @updatesToggle
         }
     </ToolbarSupplement>

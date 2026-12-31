@@ -12,6 +12,8 @@ public static class CollaborationModuleServiceCollectionExtensions
         services.AddScoped<IPrivateConversations, PrivateConversationService>();
         services.AddScoped<ConversationTaskOperations>();
         services.AddScoped<ConversationArchiveService>();
+        services.AddScoped<ConversationAgentLedger>();
+        services.AddScoped<ConversationReviewOperations>();
         services.Replace(ServiceDescriptor.Scoped<ICollaborationWorkspaceOwner, AccountCollaborationWorkspace>());
         return services;
     }

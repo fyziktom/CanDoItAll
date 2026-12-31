@@ -31,6 +31,29 @@
         <Button Text="Ask for advice" Icon="question_answer" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                 Disabled="busy" Click="@(() => RunAsync(null))" data-testid="process-advice-start" />
     }
+    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+        <Button Text="@(reviewed is null ? "Review recommendations" : "Refresh recommendations")" Tone="ButtonTone.Default"
+                Size="ButtonSize.Small" Disabled="busy" Click="@(() => RunAsync(null, review: true))" data-testid="process-advice-review" />
+        @if (reviewed is not null) {
+            <Button Text="Hide" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="HideRecommendations" />
+        }
+    </Cluster>
+    @if (reviewed is { } current) {
+        <SmallText data-testid="process-advice-status">Attempt @current.AttemptNumber · @current.StepStatus · Only your private requests are shown. Recommendations do not approve or restart this step.</SmallText>
+        @if (received.Count == 0) {
+            <SmallText>No recommendations for this attempt.</SmallText>
+        } else {
+            <SmallText>Latest @received.Count recommendations</SmallText>
+            @foreach (var reply in received) {
+                <Stack @key="reply.MessageId" GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" data-testid="process-advice-response">
+                    <SmallText>@reply.DisplayName · @reply.CreatedAtUtc.LocalDateTime.ToString("g")</SmallText>
+                    <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@reply.Body</SmallText>
+                    <Button Text="Open recommendation" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            Href="@MessageRoute(reply.ConversationId, reply.MessageId)" data-testid="process-advice-response-open" />
+                </Stack>
+            }
+        }
+    }
     @if (error is not null) {
         <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
     }
@@ -40,35 +63,51 @@
     [Parameter, EditorRequired] public ProcessRuntimeOperatorActionProjection Action { get; set; } = default!;
     private readonly CancellationTokenSource lifetime = new();
     private ProcessReworkIncident? incident;
+    private ProcessReworkIncident? reviewed;
+    private IReadOnlyList<ConversationRecommendation> received = [];
     private IReadOnlyList<ConversationPerson> people = [];
     private string? search;
     private string? thread;
     private string? error;
     private bool busy;
 
-    private async Task RunAsync(Guid? recipient) {
+    private static string MessageRoute(Guid conversation, Guid message) =>
+        new ConversationLocationCodec().Href(PrivateConversationsPage.RoutePath, new ConversationLocation(conversation, message));
+
+    private void HideRecommendations() {
+        reviewed = null;
+        received = [];
+    }
+
+    private async Task RunAsync(Guid? recipient, bool review = false) {
         if (busy || lifetime.IsCancellationRequested) {
             return;
         }
         busy = true;
         error = null;
+        HideRecommendations();
         try {
-            if (recipient is null) {
+            if (review) {
+                var (current, _) = await Links.PrepareAsync(Action, string.Empty, lifetime.Token);
+                received = await Advice.ReceivedAsync(current, lifetime.Token);
+                reviewed = current;
+            } else if (recipient is null) {
                 (incident, people) = await Links.PrepareAsync(Action, search ?? string.Empty, lifetime.Token);
             } else if (incident is not null) {
                 var sent = await Advice.AskAsync(incident, recipient.Value, lifetime.Token);
-                thread = new ConversationLocationCodec().Href(PrivateConversationsPage.RoutePath,
-                    new ConversationLocation(sent.ConversationId, sent.MessageId));
+                thread = MessageRoute(sent.ConversationId, sent.MessageId);
             }
         } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
         } catch (Exception failure) {
             if (failure is ConversationRejectedException or UnauthorizedAccessException) {
                 incident = null;
                 people = [];
+                thread = null;
                 error = "This step or operator is no longer available. Refresh the run.";
             } else {
-                Logger.LogWarning(failure, "Could not confirm an advice request for run {RunId}, step {StepId}.", Action.RunId, Action.StepInstanceId);
-                error = "The request could not be confirmed. Retry with the same operator.";
+                Logger.LogWarning(failure, "Could not retrieve or confirm advice for run {RunId}, step {StepId}.", Action.RunId, Action.StepInstanceId);
+                error = review || recipient is null ? "Advice is unavailable. Refresh the run." :
+                    "The request could not be confirmed. Retry with the same operator.";
             }
         } finally {
             busy = false;

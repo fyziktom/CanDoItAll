@@ -99,6 +99,7 @@
         }
         else if (picker.Panel == ConversationPanel.Link && View.Composer is { } composer) {
             <SmallText>Search projects, or enter “project name / item” to find tasks, files and nodes.</SmallText>
+            <SmallText>For contacts and CRM, start with contact:, account:, opportunity: or interaction: followed by a name. For automation, use workflow:, process:, workflow-run: or process-run:. Runs cover the last 30 days.</SmallText>
             <FormField Text="Find an item">
                 <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="100" data-testid="private-link-query" />
             </FormField>
@@ -154,6 +155,14 @@
 
     internal static string KindLabel(ConversationTargetKind kind) => kind switch {
         ConversationTargetKind.GanttTask => "Gantt task",
+        ConversationTargetKind.AgentTranscript => "shared transcript",
+        ConversationTargetKind.CrmAccount => "CRM account",
+        ConversationTargetKind.CrmOpportunity => "CRM opportunity",
+        ConversationTargetKind.CrmInteraction => "CRM interaction",
+        ConversationTargetKind.WorkflowDefinition => "workflow definition",
+        ConversationTargetKind.ProcessDefinition => "process definition",
+        ConversationTargetKind.WorkflowExecution => "workflow run",
+        ConversationTargetKind.ProcessExecution => "process run",
         ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation => "process run",
         _ => kind.ToString()
     };

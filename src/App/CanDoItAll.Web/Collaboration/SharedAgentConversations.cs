@@ -144,17 +144,7 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
             if (selected is not Guid sessionId || owner.IsCancellationRequested) {
                 return;
             }
-            var thread = await history.ReadAsync(agent.Id, sessionId, owner.Token);
-            if (owner.IsCancellationRequested || !agents.ContainsKey(request.ParticipantKey)) {
-                return;
-            }
-            var opened = windows.Values.FirstOrDefault(item => item.Participant == request.ParticipantKey && item.SessionId == sessionId);
-            if (opened is not null) {
-                active.Show(opened.Handle);
-                shell.FocusWindow(SourceId, opened.Id);
-            } else {
-                OpenWindow(request.ParticipantKey, agent, thread.ProjectId, thread);
-            }
+            await OpenOwnedThreadAsync(agent.Id, sessionId, owner.Token);
         } catch (OperationCanceledException) when (owner.IsCancellationRequested) {
         } catch (Exception error) {
             logger.LogWarning("Cannot open assigned agent history for {AgentId} ({Failure}).", agent.Id, error.GetType().Name);
@@ -162,6 +152,22 @@ internal sealed class SharedAgentConversations(SharedProjectAssistant assistant,
             Changed?.Invoke(this, EventArgs.Empty);
         } finally {
             selecting.Remove(request.ParticipantKey);
+        }
+    }
+
+    internal async Task OpenOwnedThreadAsync(Guid agentId, Guid sessionId, CancellationToken token) {
+        var key = AgentParticipantPresentationMapper.AgentKey(agentId);
+        var thread = await history.ReadAsync(agentId, sessionId, token);
+        token.ThrowIfCancellationRequested();
+        if (!agents.TryGetValue(key, out var agent)) {
+            throw new UnauthorizedAccessException();
+        }
+        var opened = windows.Values.FirstOrDefault(item => item.Participant == key && item.SessionId == sessionId);
+        if (opened is not null) {
+            active.Show(opened.Handle);
+            shell.FocusWindow(SourceId, opened.Id);
+        } else {
+            OpenWindow(key, agent, thread.ProjectId, thread);
         }
     }
 

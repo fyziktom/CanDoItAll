@@ -22,6 +22,35 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(page.GetByTestId("private-import-entry")).ToHaveCountAsync(original);
         await page.GetByTestId("private-transfer-close").ClickAsync();
         await Assertions.Expect(page.GetByTestId("private-import-history")).ToHaveCountAsync(0);
+        await page.GetByTestId("private-transfer").ClickAsync();
+        await page.GetByTestId("private-copies").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-copy")).ToHaveCountAsync(1);
+        await page.GetByTestId("private-copy-open").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-import-history")).ToContainTextAsync(message);
+        await page.GetByTestId("private-transfer-home").ClickAsync();
+        await page.GetByTestId("private-batch-select").ClickAsync();
+        await page.GetByTestId("private-batch-input").First.ClickAsync();
+        var batch = await page.RunAndWaitForDownloadAsync(() => page.GetByTestId("private-export-batch").ClickAsync());
+        Assert.Equal("conversations-v2.json", batch.SuggestedFilename);
+        await using var batchSource = await batch.CreateReadStreamAsync();
+        using var batchContent = new MemoryStream();
+        await batchSource.CopyToAsync(batchContent);
+        await page.GetByTestId("private-import-file").SetInputFilesAsync(new FilePayload {
+            Name = batch.SuggestedFilename, MimeType = "application/json", Buffer = batchContent.ToArray()
+        });
+        await Assertions.Expect(page.GetByTestId("private-import-review")).ToContainTextAsync("Unchanged");
+        await page.GetByTestId("private-import-confirm").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-archive-result")).ToContainTextAsync("unchanged 1");
+        await page.GetByTestId("private-copies").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-copy")).ToHaveCountAsync(1);
+        foreach (var action in new[] { "remove", "restore", "remove", "purge" }) {
+            await page.GetByTestId($"private-copy-{action}").ClickAsync();
+            await page.GetByTestId("private-copy-confirm").ClickAsync();
+        }
+        await Assertions.Expect(page.GetByTestId("private-copy")).ToHaveCountAsync(0);
+        await page.GetByTestId("private-archive-activity").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-archive-event").Filter(new() { HasText = "Purge" })).ToHaveCountAsync(1);
+        await page.GetByTestId("private-transfer-close").ClickAsync();
         await Assertions.Expect(page.GetByTestId("private-message")).ToHaveCountAsync(original);
     }
 }

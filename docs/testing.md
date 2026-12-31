@@ -424,6 +424,25 @@ provider qualification. Its local HTTP fixture records only synthetic requests, 
 its Chromium process uses a synthetic microphone. The dedicated Collaboration unit
 and renderer filters above already include the private session and picker cases.
 
+Also discover and run `FullyQualifiedName~PrivateAgentLedgerTests|FullyQualifiedName~CollaborationLoadTests`
+in the integration project. The latter uses PostgreSQL plans and serialized response
+sizes for 10,000 and 100,000 messages. Use the detailed console logger for measurements.
+Run `FullyQualifiedName~ConversationApiScopeTests` in the general unit project and
+`FullyQualifiedName~SharedWorkspaceBrowserTests.Private_conversation_api_` in the
+Playwright project to verify shared HTTPS, SSE, revocation, and disabled and personal hosts.
+
+For paid text-provider qualification use the filters
+`FullyQualifiedName~SharedWorkspaceBrowserTests.Live_private_chat_across` and
+`FullyQualifiedName~SharedWorkspaceBrowserTests.Live_private_summary` separately.
+Set `CANDOITALL_LIVE_PRIVATE_CONVERSATIONS=1` and supply `OPENAI_API_KEY` in the
+process environment. Load `qwen3:4b` in the local Ollama service on loopback port 11434
+before the run. Each test uses an isolated shared host and synthetic accounts. The
+first calls the OpenAI and Ollama agents. The second calls OpenAI in a private Simple Chat.
+Test price fixtures are illustrative. Check per-agent provider and token records
+in `output/playwright/collaboration-review/private-live-agents.json` and the private
+Simple Chat result in `private-live-summary.txt`. Check timestamps against the current
+run before using these files as evidence. Never commit credentials or host logs.
+
 Use `--list-tests` and compare source-derived counts before each new filter, then execute
 the same filter on current assemblies. The existing `CollaborationDbContextTests` is the
 five-case mapping/token compatibility baseline. PostgreSQL lanes use only the isolated

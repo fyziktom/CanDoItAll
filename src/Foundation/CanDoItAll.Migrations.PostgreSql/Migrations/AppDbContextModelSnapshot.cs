@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261231160557_PrivateConversations";
+        public override string LastMigrationId => "20261231172347_ConversationContinuity";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -4091,6 +4091,270 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasIndex("WorkflowId", "RecordedAtUtc");
 
                     b.ToTable("AgentFramework_WorkflowUsageObservations", (string)null);
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateAgentActivity", b => {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("CostUsd")
+                        .HasColumnType("numeric");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("MessageIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<string>("RequestDigest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<long?>("Tokens")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Vote")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MembershipId", "CreatedAtUtc");
+
+                    b.HasIndex("MembershipId", "BatchId", "AgentId")
+                        .IsUnique();
+
+                    b.ToTable("Collaboration_AgentActivities");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateAgentParticipation", b => {
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("MembershipId", "AgentId");
+
+                    b.ToTable("Collaboration_AgentParticipants");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateAgentShare", b => {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("FirstTurn")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("OwnerMembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReaderMembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Revision")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SharedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("TurnCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerMembershipId", "SharedAtUtc");
+
+                    b.HasIndex("ReaderMembershipId", "SharedAtUtc");
+
+                    b.ToTable("Collaboration_AgentShares", t => {
+                            t.HasCheckConstraint("CK_AgentShares_Scope", "\"OwnerMembershipId\" <> \"ReaderMembershipId\" AND \"FirstTurn\" >= 0 AND \"TurnCount\" BETWEEN 1 AND 10");
+                        });
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateArchiveCopy", b => {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("FormatVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("MessageCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("RemovedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("StoredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MembershipId");
+
+                    b.HasIndex("UserId", "MembershipId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "StoredAtUtc", "Id");
+
+                    b.ToTable("Collaboration_ArchiveCopies", t => {
+                            t.HasCheckConstraint("CK_ArchiveCopies_Count", "\"MessageCount\" >= 0 AND \"FormatVersion\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateArchiveEntry", b => {
+                    b.Property<Guid>("CopyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Author")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(16000)
+                        .HasColumnType("character varying(16000)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("Tags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.HasKey("CopyId", "Sequence");
+
+                    b.HasIndex("CopyId", "MessageId")
+                        .IsUnique();
+
+                    b.ToTable("Collaboration_ArchiveEntries");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateArchiveEvent", b => {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("CopyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "OperationId");
+
+                    b.HasIndex("UserId", "CreatedAtUtc", "Id");
+
+                    b.ToTable("Collaboration_ArchiveEvents");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateReviewReceipt", b => {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Destination")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("Lifetime")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("Messages")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<string>("RequestDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("ResultId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MembershipId", "CreatedAtUtc");
+
+                    b.ToTable("Collaboration_ReviewReceipts");
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateConversation", b => {
@@ -12880,6 +13144,60 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateTaskReceipt", b => {
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateAgentActivity", b => {
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateAgentParticipation", b => {
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateAgentShare", b => {
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerMembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
+                        .WithMany()
+                        .HasForeignKey("ReaderMembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateArchiveCopy", b => {
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateArchiveEntry", b => {
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateArchiveCopy", null)
+                        .WithMany()
+                        .HasForeignKey("CopyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateReviewReceipt", b => {
                     b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
                         .WithMany()
                         .HasForeignKey("MembershipId")

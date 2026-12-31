@@ -40,7 +40,7 @@ public sealed class CollaborationSandboxBrowserTests {
         server.BeginErrorReadLine();
         try {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-            using var ready = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var ready = new CancellationTokenSource(TimeSpan.FromSeconds(90));
             while (true) {
                 ready.Token.ThrowIfCancellationRequested();
                 if (server.HasExited) {

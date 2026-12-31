@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-31T16:30:03.913964+00:00",
+  "generated_utc": "2026-12-31T17:51:00.038024+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16721,
+  "allowance_count": 16739,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7766,6 +7766,18 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Collaboration/ConversationAgentTopics.cs",
+      "category": "case-policy",
+      "source_fingerprint": "4727ad8076b9a92accc12f4615e89fe84b417dc621e1156faedd7476808b62b1",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/ConversationAgentTopics.cs",
+      "category": "case-policy",
+      "source_fingerprint": "80753c1234b1b6378870c65df13558c65d0c625b4a6a307cfa3deff612d1e9f6",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Collaboration/ConversationLinks.cs",
       "category": "case-policy",
       "source_fingerprint": "13c0853df04ea6b9c661093d2bf0936c42b49604841eef1a0529fe1fc763d685",
@@ -7982,6 +7994,30 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedWorkLinks.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a9c4ccfbffd8f9cfce2b1bf38f365990ce08644544ceb822a57e19f2c8c5d451",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedWorkLinks.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "07fc0f7999591b9e0a5ec19d23a34527a0e4d60bb32fafc99af24b089a740d72",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedWorkLinks.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "9aa3646f37e517b1f439754b8910a7818cf1e8b54cc1972fdf0411139bb50a39",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedWorkLinks.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "b22a282ceb4ca328b8e2509bcfa2c836e15ab1b13b7245b0510c804fcfedb15b",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedWorkflowExecution.cs",
       "category": "permissions",
       "source_fingerprint": "f4c6484c56705686e395da9912d3cc2666d5cf34dcff94eb930aa8ee0e76f39f",
@@ -8081,6 +8117,12 @@
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedResourceBrowser.razor",
       "category": "external-tool",
       "source_fingerprint": "ed3f6e1d8198a047a01059084ae24ae72521557e12a22e5af0e1a538bc338250",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkTargetPage.razor",
+      "category": "manager-discovery",
+      "source_fingerprint": "bc61e37c2df3b91933a27746c625e5b2530f710392f7bfaf10b797669ed4cdda",
       "count": 1
     },
     {
@@ -15245,6 +15287,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231160557_PrivateConversations.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "ebb02e2c8ba3380af6d9a2fe7c46fe9b54643a915329938c73c1f80ded36b335",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231172347_ConversationContinuity.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "302b51b548b4af62fd660ac5f8da15ec3efcfa0569f471ee7be6e9d0685cae07",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231172347_ConversationContinuity.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "3f5a8f06beeb805af4a468244225b76c5b7697a004d2d1f27fb72836a35f6582",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231172347_ConversationContinuity.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "6d9eafb0423fab36b52fd4a983dfed912f5bbacde171d932acc099ea020cf68f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231172347_ConversationContinuity.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "9cdc33bdbea1aa983d02e315f5be493ca33c9478cd5d23d18aa8257d3d04b844",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231172347_ConversationContinuity.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "41d916365c3a603be22190c5464e2834956e450e02633d4d64f187b3d1ef375c",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231172347_ConversationContinuity.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "78308b7e61a0b67eba8566781a5b9e92add5ef30e70b936ac38dbe1c92bcabe4",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231172347_ConversationContinuity.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "d0ab22c1a87631f88251f342632f79f5ed8fa98d4930d1bb29b538e0ec2489ce",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231172347_ConversationContinuity.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "f193def405038c83cd6892c4dacc2e306ebcd1bbd8453af763850dcb2ba29704",
       "count": 1
     },
     {
@@ -52187,6 +52277,24 @@
       "path": "src/Modules/CanDoItAll.Modules.CrmHr/Services/CrmPartyCommandService.cs",
       "category": "case-policy",
       "source_fingerprint": "8994a2b789872ff0e39baa0b51fa579c22631aced45d7b040d30c6804a136c42",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.CrmHr/Services/CrmService.Links.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "0ea959febcdbe2e7be6eb9a9ac8012c0b191c77cc136c3f46301c3a25c22d67c",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.CrmHr/Services/CrmService.Links.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "52bf7c3e9c90a61819e149b4562820542774cc95a34a2374c5b25f358377e8e4",
+      "count": 1
+    },
+    {
+      "path": "src/Modules/CanDoItAll.Modules.CrmHr/Services/CrmService.Links.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "93ea266482f812a06e98cffed019cd54978929227f12e4b4028f0aa2eea7cf8c",
       "count": 1
     },
     {

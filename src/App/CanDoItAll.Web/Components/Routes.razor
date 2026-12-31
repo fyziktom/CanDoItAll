@@ -12,7 +12,8 @@
             var path = Navigation.ToAbsoluteUri(Navigation.Uri).AbsolutePath;
             <SharedWorkspaceLayout Path="@path" RouteData="routeData" />
         } else if (routeData.PageType == typeof(SharedTransferPanel) || routeData.PageType == typeof(SharedWorkspaceAccounts) ||
-                   routeData.PageType == typeof(SharedProjectAccess) ||
+                   routeData.PageType == typeof(SharedProjectAccess) || routeData.PageType == typeof(SharedTranscriptPage) ||
+                   routeData.PageType == typeof(SharedWorkTargetPage) ||
                    routeData.PageType == typeof(CanDoItAll.Modules.Collaboration.Pages.PrivateConversationsPage)) {
             <LayoutView Layout="typeof(Layout.MainLayout)"><SharedWorkspaceUnavailable /></LayoutView>
         } else {

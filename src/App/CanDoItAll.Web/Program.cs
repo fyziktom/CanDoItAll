@@ -148,6 +148,7 @@ if (sharedHosting) {
         });
     });
     builder.Services.AddScoped<SharedConversationAdvice>();
+    builder.Services.AddScoped<ConversationAdviceReader>();
     builder.Services.AddConversationLinks();
     builder.Services.AddScoped<CanDoItAll.Modules.SchedulerPlanner.ISchedulerMandatePolicy, SharedSchedulerMandates>();
     builder.Services.AddScoped<CanDoItAll.Processes.Application.ResolveProcessOperatorSession>(services => {
@@ -167,6 +168,7 @@ if (sharedHosting) {
             return new(account.UserId, account.IsAdministrator, account.DisplayName);
         };
     });
+    builder.Services.AddConversationApi();
     builder.Services.AddScoped<IAccountWorkforceProvisioning, SharedAccountWorkforce>();
     builder.Services.AddSingleton<IFederatedAccountPolicy, FederatedAccountPolicy>();
     builder.Services.AddScoped<SharedProjectStructure>();

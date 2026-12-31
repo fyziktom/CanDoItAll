@@ -41,6 +41,10 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
     public Task<Guid> AttachAsync(Guid projectId, Guid lifetime, string name, byte[] bytes, CancellationToken token) =>
         AttachAsync(new(database.Profile.Profile.Id, projectId, lifetime), name, bytes, null, null, token);
 
+    public Task<Guid> AttachAsync(Guid projectId, Guid lifetime, string name, byte[] bytes,
+        Func<CancellationToken, ValueTask> authorize, CancellationToken token) =>
+        AttachAsync(new(database.Profile.Profile.Id, projectId, lifetime), name, bytes, null, authorize, token);
+
     public Task<Guid> AttachForAgentAsync(ProjectWriteAdmission project, AgentDefinition agent, string name, byte[] bytes,
         Func<CancellationToken, ValueTask> authorize, CancellationToken token) {
         if (project.DatabaseProfileId != database.Profile.Profile.Id || !agent.Permissions.CanUseTools ||

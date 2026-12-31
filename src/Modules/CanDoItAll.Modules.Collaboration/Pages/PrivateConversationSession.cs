@@ -29,6 +29,7 @@ public sealed class PrivateConversationSession(
     public ConversationComposer? Composer { get; private set; }
     public ConversationPicker Picker { get; private set; } = new(ConversationPanel.None);
     public Guid? Anchor => location.MessageId;
+    public ConversationSummaryDestination? SummaryDestination => location.SummaryDestination;
     public ConversationPosition? Position => Detail is { } detail && positions.TryGetValue(detail.Summary.ConversationId, out var position)
         && position.MembershipId == detail.Summary.MembershipId ? position : null;
     public bool Archived { get; private set; }
@@ -53,7 +54,7 @@ public sealed class PrivateConversationSession(
         if (disposed) {
             return Task.CompletedTask;
         }
-        var next = new ConversationLocation(conversationId, messageId);
+        var next = location with { ConversationId = conversationId, MessageId = messageId };
         publish(next, UrlHistoryMode.Push);
         return ApplyAsync(next);
     }
@@ -167,7 +168,7 @@ public sealed class PrivateConversationSession(
                 Detail = previous is not null && window?.Direction != CollaborationMessageDirection.Latest
                     ? Merge(previous, current, requested.Direction) : current;
                 if (Anchor is { } selected && (window?.Direction == CollaborationMessageDirection.Latest || !Detail.Messages.Any(entry => entry.MessageId == selected))) {
-                    location = new(summary.ConversationId);
+                    location = location with { ConversationId = summary.ConversationId, MessageId = null };
                     publish(location, UrlHistoryMode.Replace);
                 }
             }
@@ -327,7 +328,7 @@ public sealed class PrivateConversationSession(
                 Archived = false;
                 Offset = 0;
                 ResetSelection();
-                location = new(id);
+                location = location with { ConversationId = id, MessageId = null };
                 publish(location, UrlHistoryMode.Push);
             }
         }, () => picker.Unconfirmed = true);
@@ -345,7 +346,7 @@ public sealed class PrivateConversationSession(
                 if (Selected(summary)) {
                     Composer = null;
                     ResetSelection();
-                    location = new();
+                    location = location with { ConversationId = null, MessageId = null };
                     publish(location, UrlHistoryMode.Replace);
                 }
             } else if (Selected(summary)) {
@@ -398,7 +399,7 @@ public sealed class PrivateConversationSession(
             await owner.TagAsync(detail.Summary.ConversationId, entry.MessageId, tag, count, token);
             if (Picker == picker) {
                 ResetSelection();
-                location = new(detail.Summary.ConversationId, entry.MessageId);
+                location = location with { ConversationId = detail.Summary.ConversationId, MessageId = entry.MessageId };
                 publish(location, UrlHistoryMode.Replace);
             }
         });

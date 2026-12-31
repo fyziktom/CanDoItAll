@@ -34,7 +34,8 @@ internal static class SharedWebEndpoints {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
-        if (path.StartsWithSegments("/api/access") || path.StartsWithSegments("/api/team") || IsProviderRequest(context)) {
+        if (path.StartsWithSegments("/api/access") || path.StartsWithSegments("/api/team") || IsProviderRequest(context) ||
+            context.GetEndpoint()?.Metadata.GetMetadata<ConversationApi.Endpoint>() is not null) {
             await next(context);
             return;
         }
@@ -111,6 +112,9 @@ internal static class SharedWebEndpoints {
         }
         if (apiOptions.Enabled && apiOptions.Authorization.Enabled) {
             app.MapGroup("/api").MapAccess(apiOptions);
+            if (apiOptions.UserAuthentication.Enabled) {
+                app.MapConversationApi(apiOptions.OpenApiEnabled);
+            }
             var projects = app.MapGroup("/api/team/projects").RequireAuthorization(ApiAuthorizationPolicies.UserSession);
             projects.AddEndpointFilter(async (invocation, next) => {
                 try {

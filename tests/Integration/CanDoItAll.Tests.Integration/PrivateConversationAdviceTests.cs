@@ -61,6 +61,19 @@ public sealed class PrivateConversationAdviceTests {
             recommendations[1].MessageId, Guid.NewGuid(), "Do not reply recursively", default));
         Assert.Equal("Recommendation: Review the inputs", recommendations[1].Body);
         Assert.Equal(ProcessRuntimeStepStatus.Blocked, live[0].StepStatus);
+        var returned = Assert.Single(await owner.Advice.ReceivedAsync(incident, default));
+        Assert.Equal(recommendations[1].MessageId, returned.MessageId);
+        Assert.Equal(incident.RequestOperatorReview(requester.UserId, reviewer.UserId).EventId, returned.RequestSubmissionId);
+        Assert.Empty(await peer.Advice.ReceivedAsync(incident, default));
+        Assert.Empty(await owner.Advice.ReceivedAsync(second, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => third.Advice.ReceivedAsync(incident, default));
+        await Task.WhenAll(
+            peer.Advice.RecommendAsync(sent.ConversationId, sent.MessageId, Guid.NewGuid(), "Check the output", default),
+            Connect(reviewer).Advice.RecommendAsync(sent.ConversationId, sent.MessageId, Guid.NewGuid(), "Check the input", default));
+        Assert.Equal(3, (await owner.Advice.ReceivedAsync(incident, default)).Select(reply => reply.MessageId).Distinct().Count());
+        operators = [requester];
+        Assert.Empty(await owner.Advice.ReceivedAsync(incident, default));
+        operators = [requester, reviewer];
 
         var nextRun = await owner.Advice.AskAsync(second, reviewer.UserId, default);
         Assert.Equal(sent.ConversationId, nextRun.ConversationId);
@@ -69,6 +82,8 @@ public sealed class PrivateConversationAdviceTests {
         var nextAttempt = incident with { AttemptNumber = 2 };
         live = [nextAttempt, second];
         Assert.Null(await peer.Links.ResolveAsync(reference, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.Advice.ReceivedAsync(incident, default));
+        Assert.Empty(await owner.Advice.ReceivedAsync(nextAttempt, default));
         await Assert.ThrowsAsync<ConversationRejectedException>(() =>
             peer.Advice.RecommendAsync(sent.ConversationId, sent.MessageId, Guid.NewGuid(), "Too late", default));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.Advice.AskAsync(incident, reviewer.UserId, default));
@@ -77,14 +92,14 @@ public sealed class PrivateConversationAdviceTests {
         operators = [requester];
         await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.Advice.AskAsync(nextAttempt, reviewer.UserId, default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => peer.Links.ResolveAsync(SharedAdviceLinks.Reference(second), default));
-        Assert.Equal(4, (await owner.Conversations.OpenAsync(sent.ConversationId))!.Messages.Count);
+        Assert.Equal(6, (await owner.Conversations.OpenAsync(sent.ConversationId))!.Messages.Count);
 
         (SharedAdviceLinks Links, PrivateConversationService Conversations, SharedConversationAdvice Advice) Connect(ConversationPerson actor) {
             var accounts = new Accounts(actor, people);
             var links = new SharedAdviceLinks(accounts, _ => Task.FromResult<IReadOnlyList<ConversationPerson>>(operators),
                 (id, _) => Task.FromResult<IReadOnlyList<ProcessReworkIncident>>(live.Where(row => row.RunId == id).ToArray()));
             var conversations = new PrivateConversationService(factory, accounts, new Links(links), TimeProvider.System);
-            return (links, conversations, new(links, conversations));
+            return (links, conversations, new(links, conversations, new(factory, accounts)));
         }
     }
 

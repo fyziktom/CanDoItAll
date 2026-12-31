@@ -11,6 +11,9 @@ public static class ApiAccessScopeNames
     public const string ManagePromptFirewall = "api.prompt-firewall.manage";
     public const string OperateAcrossProjects = "api.projects.all.operate";
     public const string OperateSharedWorkspace = "api.workspace.operate";
+    public const string ReadConversations = "api.collaboration.read";
+    public const string WriteConversations = "api.collaboration.write";
+    public const string ManageConversationMembers = "api.collaboration.members.manage";
     public const string ReadRuntime = "api.runtime.read";
     public const string CreateProjects = "api.projects.create";
     public const string ReadProjects = "api.projects.read";

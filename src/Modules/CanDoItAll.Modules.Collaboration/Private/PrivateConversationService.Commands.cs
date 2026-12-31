@@ -34,7 +34,7 @@ public sealed partial class PrivateConversationService {
                                select new { Chat = chat, receipt.Recipients }).SingleOrDefaultAsync(token);
             if (prior is not null) {
                 if (prior.Chat.Kind != request.Kind || prior.Chat.Title != title || !prior.Recipients.SequenceEqual(recipients)) {
-                    throw new ConversationRejectedException(ReplayConflict);
+                    throw new ConversationRejectedException(ReplayConflict, ConversationFailure.SubmissionConflict);
                 }
                 return prior.Chat.Id;
             }
@@ -95,7 +95,7 @@ public sealed partial class PrivateConversationService {
                     break;
                 case ConversationMembershipChange.Remove when owner && !self && targetMembershipId is { } target:
                     var removed = await current.SingleOrDefaultAsync(item => item.UserId == userId && item.Id == target, token)
-                        ?? throw new ConversationRejectedException(Unavailable);
+                        ?? throw new ConversationRejectedException(Unavailable, ConversationFailure.Unavailable);
                     removed.EndedAtUtc = now;
                     break;
                 default:
@@ -108,7 +108,7 @@ public sealed partial class PrivateConversationService {
         ChangeAsync(conversationId, token, async (db, _, member, _) => {
             var sequence = await Visible(db, member).Where(message => message.Id == messageId)
                 .Select(message => (long?)message.Sequence).SingleOrDefaultAsync(token)
-                ?? throw new ConversationRejectedException(Unavailable);
+                ?? throw new ConversationRejectedException(Unavailable, ConversationFailure.Unavailable);
             member.LastRead = Math.Max(member.LastRead, sequence);
         });
 
@@ -130,7 +130,11 @@ public sealed partial class PrivateConversationService {
             async db => {
                 var member = await Active(db, actor.UserId).SingleOrDefaultAsync(row => row.ConversationId == request.ConversationId, token);
                 if (member is null || (request.MembershipId.HasValue && request.MembershipId != member.Id)) {
-                    throw new ConversationRejectedException(Unavailable);
+                    throw new ConversationRejectedException(Unavailable, ConversationFailure.Unavailable);
+                }
+                if (reference is { Kind: ConversationTargetKind.AgentTranscript } &&
+                    (agentLedger is null || !await agentLedger.CanNotifyAsync(request.ConversationId, request.MembershipId, reference.Id, token))) {
+                    throw new ConversationRejectedException("That transcript cannot be shared here.");
                 }
                 if (reference is not null && !await CanReferenceAsync(reference, token)) {
                     throw new ConversationRejectedException("That reference is unavailable.");
@@ -140,7 +144,7 @@ public sealed partial class PrivateConversationService {
                     item => item.AuthorId == actor.UserId && item.SubmissionId == request.SubmissionId, token);
                 if (replay is not null) {
                     if (replay.MembershipId != member.Id || replay.Body != body || ReferenceOf(replay) != reference) {
-                        throw new ConversationRejectedException(ReplayConflict);
+                        throw new ConversationRejectedException(ReplayConflict, ConversationFailure.SubmissionConflict);
                     }
                     return replay.Id;
                 }
@@ -171,11 +175,17 @@ public sealed partial class PrivateConversationService {
             return false;
         }
         var valid = target.Kind switch {
-            ConversationTargetKind.Project or ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation =>
+            ConversationTargetKind.AgentTranscript or ConversationTargetKind.Contact or ConversationTargetKind.ProcessDefinition or
+                ConversationTargetKind.WorkflowExecution or ConversationTargetKind.ProcessExecution or
+                ConversationTargetKind.CrmAccount or ConversationTargetKind.CrmOpportunity or ConversationTargetKind.CrmInteraction =>
+                target.ProjectId is null && target.LifetimeId is null,
+            ConversationTargetKind.Project or ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation or
+                ConversationTargetKind.WorkflowDefinition =>
                 target.ProjectId is null && target.LifetimeId.HasValue,
-            ConversationTargetKind.Node or ConversationTargetKind.Task or ConversationTargetKind.File or ConversationTargetKind.GanttTask =>
+            ConversationTargetKind.Node or ConversationTargetKind.Task or ConversationTargetKind.File or ConversationTargetKind.GanttTask or
+                ConversationTargetKind.Workflow or ConversationTargetKind.Process =>
                 target.ProjectId.HasValue && target.LifetimeId.HasValue,
-            _ => !target.ProjectId.HasValue || target.LifetimeId.HasValue
+            _ => false
         };
         return valid && (await links.ResolveAsync(target, token))?.Reference == target;
     }

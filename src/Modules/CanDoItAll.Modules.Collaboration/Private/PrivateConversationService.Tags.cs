@@ -23,7 +23,7 @@ public sealed partial class PrivateConversationService {
             var end = await visible.Where(message => message.Id == messageId)
                 .Select(message => (long?)message.Sequence).SingleOrDefaultAsync(token);
             if (!end.HasValue || end.Value - member.JoinedAfter < count) {
-                throw new ConversationRejectedException(Unavailable);
+                throw new ConversationRejectedException(Unavailable, ConversationFailure.Unavailable);
             }
             var ids = await visible.Where(message => message.Sequence <= end.Value)
                 .OrderByDescending(message => message.Sequence).Take(count).Select(message => message.Id).ToArrayAsync(token);
