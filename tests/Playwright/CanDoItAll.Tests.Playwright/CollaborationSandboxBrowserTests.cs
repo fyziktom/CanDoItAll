@@ -85,6 +85,32 @@ public sealed class CollaborationSandboxBrowserTests {
             Directory.CreateDirectory(artifacts);
             await AssertDiscussionLayoutAsync(page);
             await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "sandbox-representative.png") });
+            await page.GetByTestId("collaboration-participants").PressAsync("Enter");
+            await Assertions.Expect(page.GetByTestId("collaboration-participant")).ToHaveCountAsync(3);
+            await Assertions.Expect(page.GetByTestId("collaboration-participants-dialog")).ToContainTextAsync("Eva Nováková");
+            await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "sandbox-participants.png") });
+            await page.Keyboard.PressAsync("Escape");
+            await Assertions.Expect(page.GetByTestId("collaboration-participants-dialog")).ToBeHiddenAsync();
+            await SelectScenarioAsync(page, "ProcessApproval");
+            var tabs = page.GetByTestId("collaboration-tabs").GetByRole(AriaRole.Tablist);
+            await Assertions.Expect(tabs).ToContainTextAsync("90");
+            await Assertions.Expect(tabs).ToContainTextAsync("46");
+            Assert.True(await tabs.EvaluateAsync<bool>("""
+                element => {
+                    const tabs = [...element.querySelectorAll('[role=tab]')].map(tab => tab.getBoundingClientRect());
+                    const commonHeight = Math.min(...tabs.map(tab => tab.bottom)) - Math.max(...tabs.map(tab => tab.top));
+                    return tabs.length === 3 && commonHeight >= Math.max(...tabs.map(tab => tab.height)) - 2 &&
+                        commonHeight > 0 && element.scrollWidth <= element.clientWidth + 1;
+                }
+                """));
+            var context = page.GetByTestId("collaboration-project-context");
+            await Assertions.Expect(context.Locator("pre")).ToBeHiddenAsync();
+            await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item").First).ToContainTextAsync("Approver: Release lead");
+            await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "sandbox-approval.png") });
+            await context.Locator("summary").PressAsync("Enter");
+            await Assertions.Expect(context.Locator("pre")).ToBeVisibleAsync();
+            await Assertions.Expect(context.Locator("pre")).ToContainTextAsync("<script>example</script>");
+            await Assertions.Expect(context.Locator("script")).ToHaveCountAsync(0);
             foreach (var (scenario, phase) in new[] { ("Loading", "loading"), ("FailedLoad", "failed"), ("StaleRefresh", "stale") }) {
                 await SelectScenarioAsync(page, scenario);
                 await Assertions.Expect(page.GetByTestId("collaboration-workspace")).ToHaveAttributeAsync("data-phase", phase);
@@ -96,19 +122,23 @@ public sealed class CollaborationSandboxBrowserTests {
             }
             await SelectScenarioAsync(page, "InvalidDraft");
             await page.GetByTestId("collaboration-create-toggle").ClickAsync();
-            await page.GetByTestId("collaboration-thread-create").ClickAsync();
+            await page.GetByTestId("collaboration-thread-review").ClickAsync();
             await Assertions.Expect(page.Locator("[data-testid=collaboration-create-form] .validation-message").First).ToBeVisibleAsync();
+            await page.GetByTestId("collaboration-keep").ClickAsync();
             await SelectScenarioAsync(page, "AdmittedSave");
-            await page.GetByTestId("collaboration-thread-create").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("collaboration-thread-subject")).ToBeDisabledAsync();
+            await ConfirmDraftAsync(page);
+            await Assertions.Expect(page.GetByTestId("collaboration-thread-context-label")).ToBeDisabledAsync();
+            await page.GetByTestId("collaboration-keep").ClickAsync();
             await Assertions.Expect(page.GetByTestId("collaboration-reply-message")).ToBeEnabledAsync();
             await page.GetByTestId("collaboration-complete-pending").ClickAsync();
             await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync("Draft collaboration item");
             await SelectScenarioAsync(page, "OwnerRefusal");
-            await page.GetByTestId("collaboration-thread-create").ClickAsync();
+            await ConfirmDraftAsync(page);
+            await Assertions.Expect(page.GetByTestId("collaboration-create-error")).ToContainTextAsync("owner refused");
+            await page.GetByTestId("collaboration-keep").ClickAsync();
             await Assertions.Expect(page.GetByTestId("collaboration-create-message")).ToContainTextAsync("owner refused");
             await SelectScenarioAsync(page, "SavedWithRefreshWarning");
-            await page.GetByTestId("collaboration-thread-create").ClickAsync();
+            await ConfirmDraftAsync(page);
             await Assertions.Expect(page.GetByTestId("collaboration-read-error")).ToContainTextAsync("Saved successfully");
             await page.GetByTestId("collaboration-refresh").ClickAsync();
             await CollaborationBrowserTests.ReadyAsync(page);
@@ -180,6 +210,13 @@ public sealed class CollaborationSandboxBrowserTests {
                 await server.WaitForExitAsync();
             }
         }
+    }
+
+    private static async Task ConfirmDraftAsync(IPage page) {
+        await page.GetByTestId("collaboration-create-toggle").ClickAsync();
+        await page.GetByTestId("collaboration-thread-review").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("collaboration-preview")).ToHaveTextAsync("Unsent scenario text.");
+        await page.GetByTestId("collaboration-thread-create").ClickAsync();
     }
 
     private static async Task AssertDiscussionLayoutAsync(IPage page) {

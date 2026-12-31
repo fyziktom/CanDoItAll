@@ -117,6 +117,54 @@ public sealed class PrivateAgentLedgerTests {
         Assert.Null(Assert.Single(await ledger.RecentAsync(member, default)).Vote);
     }
 
+    [Fact]
+    public async Task Visible_agents_are_sponsored_by_one_membership_and_only_completed_answers_can_be_published() {
+        await using var app = await TestApplication.CreateAsync();
+        var db = app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>();
+        var access = new Access(anna, [anna, ben]);
+        var ledger = new ConversationAgentLedger(db, access, TimeProvider.System);
+        var agent = Guid.NewGuid();
+        var otherAgent = Guid.NewGuid();
+        var catalog = new Directory(agent, otherAgent);
+        var owner = new PrivateConversationService(db, access, access, TimeProvider.System, ledger, catalog);
+        var (peer, _) = Connect(app, ben);
+        var start = new StartConversation(Guid.NewGuid(), ConversationKind.Group, "Dispatch", [ben.UserId], [agent]);
+        var id = await owner.StartAsync(start);
+        Assert.Equal(id, await owner.StartAsync(start));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.StartAsync(start with { AgentIds = [otherAgent] }));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.StartAsync(start with { AgentIds = [Guid.NewGuid()] }));
+        await peer.ChangeMembershipAsync(Assert.Single(await peer.ListAsync()).MembershipKey, ConversationMembershipChange.Accept);
+        var chat = (await owner.OpenAsync(id))!;
+        var membership = chat.Summary.MembershipKey;
+        var reader = (await peer.OpenAsync(id))!;
+        Assert.Equal(new ConversationChatAgent(agent, "Analyst", anna.UserId), Assert.Single(reader.Agents));
+        await ledger.SetParticipantAsync(membership.MembershipId, otherAgent, true, default);
+        Assert.Single((await peer.OpenAsync(id))!.Agents);
+        var operation = Guid.NewGuid();
+        var request = new AgentActivityRequest(operation, agent, Guid.NewGuid(), [], new string('A', 64));
+        Assert.Null(await ledger.ReserveAsync(membership.MembershipId, request, default));
+        const string answer = "Ready for dispatch";
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.PublishAgentReplyAsync(membership, operation, agent, answer, default));
+        await ledger.FinishAsync(membership.MembershipId, operation, answer, 12, null, default);
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => peer.PublishAgentReplyAsync(reader.Summary.MembershipKey, operation, agent, answer, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.PublishAgentReplyAsync(membership, operation, agent, "Forged", default));
+        var posted = await owner.PublishAgentReplyAsync(membership, operation, agent, answer, default);
+        Assert.Equal(posted, await owner.PublishAgentReplyAsync(membership, operation, agent, answer, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.SendAsync(new(id, operation, answer)));
+        await owner.SetAgentsAsync(membership, [], default);
+        var after = (await peer.OpenAsync(id))!;
+        Assert.Empty(after.Agents);
+        Assert.Equal(agent, Assert.Single(after.Messages).AgentId);
+        Assert.Equal(1, after.Summary.UnreadCount);
+        Assert.Single(await ledger.ParticipantsAsync(membership.MembershipId, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.PublishAgentReplyAsync(membership, operation, agent, answer, default));
+    }
+
+    private sealed class Directory(Guid first, Guid second) : IConversationAgentDirectory {
+        public Task<IReadOnlyList<ConversationAgentCard>> ListAsync(CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<ConversationAgentCard>>([new(first, "Analyst", null, ""), new(second, "Planner", null, "")]);
+    }
+
     private sealed class Access(ConversationPerson actor, ConversationPerson[] directory) : IConversationAccounts, IConversationLinks {
         public Task<ConversationPerson> RequireCurrentAsync(CancellationToken token = default) => Task.FromResult(actor);
         public Task<ConversationPerson?> FindAsync(Guid userId, CancellationToken token = default) =>

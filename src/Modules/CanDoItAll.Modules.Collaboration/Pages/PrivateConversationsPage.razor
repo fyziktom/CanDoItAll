@@ -4,7 +4,7 @@
 
 <PageTitle>Conversations</PageTitle>
 @if (session is null) {
-    <EmptyState Eyebrow="Conversations" Title="Private conversations are unavailable" Description="Use a shared workspace with a signed-in account." />
+    <EmptyState Eyebrow="Conversations" Title="Private conversations are unavailable" Description="Open an authorized workspace to continue." />
 }
 else {
     <PrivateConversationsSurface View="session" Interactive="interactive" KeepsEditor="KeepsEditor" Tools="RenderTools" Archive="ConversationArchive" />
@@ -12,7 +12,7 @@ else {
 
 @code {
     public sealed record ToolContext(ConversationDetail Detail, Guid ComposerId, EventCallback<string> AppendDraft, EventCallback Refresh,
-        EventCallback<ConversationReference> AttachFile = default, ConversationSummaryDestination? SummaryDestination = null);
+        EventCallback<ConversationReference> AttachFile = default, ConversationSummaryDestination? SummaryDestination = null, bool IsPersonal = false);
 
     [CascadingParameter]
     public RenderFragment<ToolContext>? ConversationTools { get; set; }
@@ -43,7 +43,7 @@ else {
         }
         var context = new ToolContext(detail, composer.SubmissionId, EventCallback.Factory.Create<string>(this, Append),
             EventCallback.Factory.Create(this, session.RefreshAsync), EventCallback.Factory.Create<ConversationReference>(this, AttachFile),
-            session.SummaryDestination);
+            session.SummaryDestination, session.IsPersonal);
         builder.AddContent(0, ConversationTools(context));
     };
 }

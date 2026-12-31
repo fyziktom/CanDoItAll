@@ -155,7 +155,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.DoesNotContain(transcript, continuation);
     }
 
-    private static async Task<(Dictionary<string, string?> Settings, Guid Writer)> CreatePrivatePairAsync(ApiAccessProductionHost shared, string password, bool simpleChat = false) {
+    private static async Task<(Dictionary<string, string?> Settings, Guid Writer)> CreatePrivatePairAsync(ApiAccessProductionHost shared,
+        string password, bool simpleChat = false, bool projectDiscussion = false) {
         var settings = SharedServiceSettings(shared);
         await shared.StartAsync(password, overrides: settings, readinessPath: "/health");
         using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
@@ -168,10 +169,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
             permissions.AddRange([ApiAccessScopeNames.ReadLlmChats, ApiAccessScopeNames.ManageLlmChats, ApiAccessScopeNames.ExecuteLlmChats]);
         }
         using var writer = await shared.Client.PostAsJsonAsync("/api/access/users",
-            new ApiUserCreateRequest("writer", "Private writer", password, true, permissions.ToArray()));
+            new ApiUserCreateRequest("writer", "Private writer", password, true,
+                projectDiscussion ? SharedConversationScenario.EditorScopes : permissions.ToArray()));
         writer.EnsureSuccessStatusCode();
         using var peer = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("peer", "Private peer", password, true, [ApiAccessScopeNames.ReadAgents]));
         peer.EnsureSuccessStatusCode();
+        if (projectDiscussion) {
+            using var outsider = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("observer", "Outside observer", password, true, []));
+            outsider.EnsureSuccessStatusCode();
+        }
         shared.Client.DefaultRequestHeaders.Authorization = null;
         return (settings, (await writer.Content.ReadFromJsonAsync<ApiUserDetails>())!.Id);
     }

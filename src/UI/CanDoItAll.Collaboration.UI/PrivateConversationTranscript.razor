@@ -33,9 +33,10 @@ else {
             <div class="private-messages">
                 @foreach (var entry in current.Messages) {
                     var sent = entry.CreatedAtUtc.LocalDateTime;
-                    var own = entry.Author.UserId == View.Actor?.UserId;
+                    var own = entry.AgentId is null && entry.Author.UserId == View.Actor?.UserId;
                     var linked = entry.MessageId == View.Anchor;
                     <article @key="entry.MessageId" data-message-id="@entry.MessageId" data-sequence="@entry.Sequence" data-testid="private-message"
+                             data-author-kind="@(entry.AgentId.HasValue ? "agent" : "person")" data-agent-id="@entry.AgentId"
                              class="@(own ? "outgoing" : "incoming")" aria-current="@(linked ? "true" : null)">
                         @if (day != sent.Date) {
                             day = sent.Date;
@@ -44,6 +45,9 @@ else {
                         <div class="private-bubble">
                             <header>
                                 <strong title="@entry.Author.DisplayName">@(own ? "You" : entry.Author.DisplayName)</strong>
+                                @if (entry.AgentId.HasValue) {
+                                    <StatusBadge Tone="info" Text="AI" />
+                                }
                                 <time title="@sent.ToString("g")">@sent.ToString("t")</time>
                                 @if (linked) {
                                     <small>Linked message</small>

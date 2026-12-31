@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Components;
 
 namespace CanDoItAll.Collaboration.UI;
 
+public sealed record CollaborationChatLinks(string Conversations, string StartAgentChat);
+
 public partial class CollaborationWorkspaceSurface {
     [Parameter, EditorRequired]
     public ICollaborationWorkspaceView View { get; set; } = default!;
@@ -12,6 +14,9 @@ public partial class CollaborationWorkspaceSurface {
 
     [Parameter]
     public Func<string, bool>? KeepsEditor { get; set; }
+
+    [Parameter]
+    public CollaborationChatLinks? Chats { get; set; }
 
     private static readonly CollaborationWorkspaceModel EmptyWorkspace = new([], [], [], null, new(0, 0));
     private int SelectedIndex => View.Section switch {
@@ -32,13 +37,6 @@ public partial class CollaborationWorkspaceSurface {
         if (View.CanEditReply(origin)) {
             origin.Model.MessageBody = args.Value?.ToString() ?? string.Empty;
             origin.Context.NotifyFieldChanged(new(origin.Model, nameof(CollaborationReplyEditorModel.MessageBody)));
-        }
-    }
-
-    private void CaptureThreadInput(CollaborationDraft<CollaborationThreadEditorModel> origin, ChangeEventArgs args, string field, Action<string> assign) {
-        if (ReferenceEquals(View.NewThread, origin) && !origin.IsLocked) {
-            assign(args.Value?.ToString() ?? string.Empty);
-            origin.Context.NotifyFieldChanged(new(origin.Model, field));
         }
     }
 

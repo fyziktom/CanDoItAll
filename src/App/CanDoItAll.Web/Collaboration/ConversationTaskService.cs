@@ -15,6 +15,17 @@ public sealed class ConversationTaskService(
     SharedProjectPortfolio projects,
     SharedProjectStructure structure,
     ProjectStructureTaskCreationService tasks) : IConversationTaskActions {
+    internal static async ValueTask RequireAuthorAsync(ISharedProjectSession session, Guid userId, CancellationToken token) {
+        if (session is PersonalConversationAccounts local) {
+            if ((await local.RequireCurrentAsync(token)).UserId == userId) {
+                return;
+            }
+        } else if (await session.RequireCurrentAsync(token) is SharedProjectActor.Member member && member.AccountId == userId) {
+            return;
+        }
+        throw new UnauthorizedAccessException();
+    }
+
     public async Task<ConversationTaskResult> CreateAsync(ConversationTaskRequest request, CancellationToken token = default) {
         var graph = await structure.ReadAsync(request.ProjectId, token);
         if (graph.Project.ProjectId != request.ProjectId || graph.Project.LifetimeId != request.LifetimeId) {
@@ -27,9 +38,7 @@ public sealed class ConversationTaskService(
         ISharedProjectSession session, SharedProjectPortfolio projects, SharedProjectStructure structure,
         ProjectStructureTaskCreationService tasks) : IConversationTaskDestination {
         public async ValueTask AuthorizeAsync(Guid userId, CancellationToken token) {
-            if (await session.RequireCurrentAsync(token) is not SharedProjectActor.Member member || member.AccountId != userId) {
-                throw new UnauthorizedAccessException();
-            }
+            await RequireAuthorAsync(session, userId, token);
             await projects.RequireStructureAsync(project, write: true, token);
             await structure.RequireScheduleAsync(project, write: true, token);
         }

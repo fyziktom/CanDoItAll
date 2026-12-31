@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261231172347_ConversationContinuity";
+        public override string LastMigrationId => "20261231211334_ConversationAgentChats";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -4399,6 +4399,24 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateChatAgent", b =>
+                {
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AgentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.HasKey("MembershipId", "AgentId");
+
+                    b.ToTable("Collaboration_ChatAgents", (string)null);
+                });
+
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateMembership", b => {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -4455,6 +4473,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateMessage", b => {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AgentId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("AuthorId")
@@ -4544,6 +4565,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
 
                     b.Property<Guid>("SubmissionId")
                         .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<Guid[]>("AgentIds")
+                        .HasColumnType("uuid[]");
 
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("uuid");
@@ -13105,6 +13129,15 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateChatAgent", b =>
+                {
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateMembership", b => {
                     b.HasOne("CanDoItAll.Modules.Collaboration.PrivateConversation", null)
                         .WithMany()

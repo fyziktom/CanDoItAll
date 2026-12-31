@@ -73,3 +73,18 @@ internal sealed class PrivateAgentActivityConfiguration : IEntityTypeConfigurati
         builder.HasIndex(row => new { row.MembershipId, row.BatchId, row.AgentId }).IsUnique();
     }
 }
+
+internal sealed class PrivateChatAgent {
+    public Guid MembershipId { get; init; }
+    public Guid AgentId { get; init; }
+    public required string Name { get; set; }
+}
+
+internal sealed class PrivateChatAgentConfiguration : IEntityTypeConfiguration<PrivateChatAgent> {
+    public void Configure(EntityTypeBuilder<PrivateChatAgent> builder) {
+        builder.ToTable("Collaboration_ChatAgents");
+        builder.HasKey(row => new { row.MembershipId, row.AgentId });
+        builder.Property(row => row.Name).HasMaxLength(CollaborationTextLimits.DisplayName);
+        builder.HasOne<PrivateMembership>().WithMany().HasForeignKey(row => row.MembershipId);
+    }
+}

@@ -23,6 +23,7 @@
 @inject WorkbenchStateService BrowserWorkbench
 @inject IDatabaseSwitchNotificationService DatabaseSwitchNotificationService
 @inject CollaborationService CollaborationService
+@inject IEnumerable<IPrivateConversations> PrivateConversationOwners
 @inject DatabaseProfileWorkspaceService DatabaseProfileWorkspaceService
 @inject ProjectsService ProjectsService
 @inject IConversationShellLauncher ConversationShellLauncher
@@ -128,7 +129,11 @@
                         <CascadingValue TValue="WorkbenchDraftSlot" @key="slot" Value="slot">
                             <CascadingValue Name="RefreshPrivateConversations" TValue="EventCallback" IsFixed="true"
                                             Value="@(EventCallback.Factory.Create(this, LoadCollaborationShellStateAsync))">
-                                @Body
+                                <CascadingValue Value="SharedWorkspaceLayout.ConversationTools" IsFixed="true">
+                                    <CascadingValue Name="ConversationArchive" Value="SharedWorkspaceLayout.ConversationArchive" IsFixed="true">
+                                        @Body
+                                    </CascadingValue>
+                                </CascadingValue>
                             </CascadingValue>
                         </CascadingValue>
                     </CascadingValue>

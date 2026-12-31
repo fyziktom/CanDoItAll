@@ -1,0 +1,70 @@
+.private-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem;
+    max-height: min(43vh, 25rem);
+    overflow: auto;
+    padding: .2rem;
+}
+
+.private-choices ::deep .private-choice {
+    min-height: 4.25rem;
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+    gap: .625rem;
+    padding: .625rem;
+    border: 1px solid var(--color-chrome-200);
+    background: var(--tone-surface);
+}
+
+.private-choices ::deep .private-choice:hover,
+.private-choices ::deep .private-choice[aria-pressed="true"] {
+    background: var(--tone-info-soft-bg);
+    color: var(--tone-info-soft-fg);
+    border-color: var(--color-info-500);
+}
+
+.private-choice-body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .625rem;
+    width: 100%;
+    text-align: left;
+}
+
+.private-checked {
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+
+.private-identity {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    gap: .125rem;
+}
+
+.private-identity > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.private-identity small {
+    color: var(--tone-text-muted);
+    font-weight: normal;
+}
+
+.private-preview {
+    max-height: 38vh;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow: auto;
+    padding: .875rem;
+    background: var(--tone-surface);
+    border: 1px solid var(--color-chrome-200);
+    border-radius: .625rem;
+    font: inherit;
+}

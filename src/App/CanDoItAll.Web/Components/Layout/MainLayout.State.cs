@@ -158,7 +158,7 @@ public partial class MainLayout
 
     private IReadOnlyList<ShellNavigationItem> NavigationItems => SharedSession is { } shared
         ? ShellNavigation.WithUnreadCount(shared.Items, collaborationUnreadCount, privateUnreadCount)
-        : ShellNavigation.GetItems(collaborationUnreadCount, ShellNavigationContributors);
+        : ShellNavigation.GetItems(collaborationUnreadCount, ShellNavigationContributors, privateUnreadCount);
 
     protected override void OnInitialized()
     {

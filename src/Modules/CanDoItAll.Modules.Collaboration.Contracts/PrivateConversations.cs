@@ -10,6 +10,7 @@ public static class ConversationLimits {
 }
 
 public interface IConversationAccounts {
+    bool IsPersonal => false;
     Task<ConversationPerson> RequireCurrentAsync(CancellationToken token = default);
     Task<ConversationPerson?> FindAsync(Guid userId, CancellationToken token = default);
     Task<IReadOnlyList<ConversationPerson>> SearchAsync(string query, CancellationToken token = default);
@@ -58,11 +59,13 @@ public sealed record ConversationSummary(Guid ConversationId, ConversationKind K
 }
 public sealed record ConversationMember(ConversationPerson Person, ConversationMembership Membership, bool IsOwner, Guid? MembershipId = null);
 public sealed record ConversationEntry(Guid MessageId, long Sequence, ConversationPerson Author, string Body,
-    DateTimeOffset CreatedAtUtc, IReadOnlyList<string> Tags, ConversationReference? Reference = null);
+    DateTimeOffset CreatedAtUtc, IReadOnlyList<string> Tags, ConversationReference? Reference = null, Guid? AgentId = null);
 public sealed record ConversationDetail(ConversationSummary Summary, IReadOnlyList<ConversationMember> Members,
-    IReadOnlyList<ConversationEntry> Messages, bool HasOlder, bool HasNewer);
+    IReadOnlyList<ConversationEntry> Messages, bool HasOlder, bool HasNewer) {
+    public IReadOnlyList<ConversationChatAgent> Agents { get; init; } = [];
+}
 public sealed record ConversationHit(Guid ConversationId, Guid MessageId, string Title, string Excerpt);
-public sealed record StartConversation(Guid SubmissionId, ConversationKind Kind, string Title, IReadOnlyList<Guid> Recipients);
+public sealed record StartConversation(Guid SubmissionId, ConversationKind Kind, string Title, IReadOnlyList<Guid> Recipients, IReadOnlyList<Guid>? AgentIds = null);
 public sealed record SendConversationMessage(Guid ConversationId, Guid SubmissionId, string Body,
     ConversationReference? Reference = null, Guid? MembershipId = null);
 

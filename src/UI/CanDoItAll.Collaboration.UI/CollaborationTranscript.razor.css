@@ -66,6 +66,24 @@ cda-collaboration-transcript {
     line-height: 1.5;
 }
 
+.bubble summary {
+    cursor: pointer;
+    color: var(--tone-info-soft-fg);
+    font-size: .875rem;
+    font-weight: 600;
+    padding-block: .4rem;
+}
+
+.bubble pre {
+    max-height: 14rem;
+    overflow: auto;
+    padding: .75rem;
+    border-radius: .625rem;
+    background: var(--tone-surface-soft);
+    white-space: pre-wrap;
+    font-size: .8125rem;
+}
+
 cda-collaboration-transcript + .jump:not([hidden]) {
     position: absolute;
     display: flex;

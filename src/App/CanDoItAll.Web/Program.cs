@@ -118,7 +118,9 @@ if (!hosting.IsValid()) {
 builder.Services.AddScoped<CanDoItAll.Web.Dashboard.ChatUsageOverview>();
 var sharedHosting = hosting.Mode == WorkspaceHostingMode.Shared;
 var transferSettings = builder.Configuration.GetSection(SharedTransferOptions.SectionName).Get<SharedTransferOptions>() ?? new();
-if (sharedHosting || transferSettings.Enabled) {
+builder.Services.AddScoped<IConversationAgentDirectory, ConversationAgentDirectory>();
+builder.Services.AddScoped<IConversationRounds, ConversationRounds>();
+if (sharedHosting || transferSettings.Enabled || transferSettings.LocalClamAvPort.HasValue) {
     builder.Services.AddOptions<SharedTransferOptions>()
         .BindConfiguration(SharedTransferOptions.SectionName)
         .Configure<IConfiguration>((options, configuration) => options.BindDedicatedAccounts(configuration))
@@ -225,6 +227,8 @@ if (sharedHosting) {
     }
 } else {
     builder.Services.AddCanDoItAllLocalOperatorUiAuthentication();
+    builder.Services.AddPrivateConversations();
+    builder.Services.AddPersonalConversationServices();
     builder.Services.AddScoped<IAccountUiPreferences>(services => services.GetRequiredService<UserUiPreferencesService>());
     if (transferSettings.Enabled) {
         builder.Services.AddScoped<ISharedProjectAttachments, SharedProjectAttachments>();

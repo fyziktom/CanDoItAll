@@ -27,14 +27,14 @@ public sealed partial class PrivateConversationService {
             row.Chat.Kind == ConversationKind.Group && row.Chat.OwnerId == row.Member.UserId, row.Member.Archived,
             row.Member.State == ConversationMembership.Invited ? 0 :
                 db.Set<PrivateMessage>().Count(message => message.ConversationId == row.Chat.Id &&
-                    message.Sequence > row.Member.LastRead && message.AuthorId != row.Member.UserId),
+                    message.Sequence > row.Member.LastRead && (message.AgentId != null || message.AuthorId != row.Member.UserId)),
             row.Member.State == ConversationMembership.Invited ? row.Member.InvitedAtUtc : row.Chat.UpdatedAtUtc, row.Member.Id));
 
     public Task<int> UnreadAsync(CancellationToken token = default) =>
         ReadAsync((db, user) =>
             (from member in Active(db, user)
              join message in db.Set<PrivateMessage>() on member.ConversationId equals message.ConversationId
-             where !member.Archived && message.Sequence > member.LastRead && message.AuthorId != user
+             where !member.Archived && message.Sequence > member.LastRead && (message.AgentId != null || message.AuthorId != user)
              select message.Id).CountAsync(token), token);
 
     public Task<IReadOnlyList<ConversationSummary>> ListAsync(bool archived = false, int offset = 0, CancellationToken token = default) {
@@ -69,9 +69,14 @@ public sealed partial class PrivateConversationService {
                 .Select(peer => new ConversationMember(new(peer.UserId, peer.DisplayName), peer.State,
                     summary.Kind == ConversationKind.Group && peer.UserId == owner,
                     summary.IsOwner ? peer.Id : null)).ToArrayAsync(token);
+            var agents = await (from agent in db.Set<PrivateChatAgent>()
+                                join sponsor in CurrentMembers(db) on agent.MembershipId equals sponsor.Id
+                                where sponsor.ConversationId == conversationId && sponsor.State == ConversationMembership.Active
+                                orderby agent.Name, agent.AgentId
+                                select new ConversationChatAgent(agent.AgentId, agent.Name, sponsor.UserId)).ToArrayAsync(token);
             return new(summary, members, messages,
                 messages.Length > 0 && messages[0].Sequence > row.Member.JoinedAfter + 1,
-                messages.Length > 0 && messages[^1].Sequence < row.Chat.LastSequence);
+                messages.Length > 0 && messages[^1].Sequence < row.Chat.LastSequence) { Agents = agents };
         }, token, async (db, user, detail) => {
             if (detail is null) {
                 return null;
@@ -127,7 +132,7 @@ public sealed partial class PrivateConversationService {
                 }
             }
             result[index] = new(message.Id, message.Sequence, new(message.AuthorId, message.AuthorName),
-                message.Body, message.CreatedAtUtc, tags[message.Id].ToArray(), reference);
+                message.Body, message.CreatedAtUtc, tags[message.Id].ToArray(), reference, message.AgentId);
         }
         return result;
     }

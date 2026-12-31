@@ -17,7 +17,10 @@ internal static class CurrentDatabaseModelAssertions {
     internal const int CrmHrEntityCount = 31;
 
     internal static void Canonical(IModel model) {
-        Assert.Equal(226, model.GetEntityTypes().Count());
+        Assert.Equal(227, model.GetEntityTypes().Count());
+        var chatAgent = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "Collaboration_ChatAgents");
+        Assert.Equal(["MembershipId", "AgentId"], chatAgent.FindPrimaryKey()!.Properties.Select(property => property.Name).ToArray());
+        Assert.Equal("Collaboration_Memberships", Assert.Single(chatAgent.GetForeignKeys()).PrincipalEntityType.GetTableName());
         var dispatch = model.GetEntityTypes().Where(entity =>
             entity.GetTableName()?.StartsWith("ProviderHistory_Dispatch", StringComparison.Ordinal) == true);
         Assert.Equal(["ProviderHistory_DispatchAttempts", "ProviderHistory_DispatchBudgets",

@@ -1,5 +1,7 @@
 .private-tools {
     display: grid;
+    min-height: 0;
+    overflow-anchor: none;
     grid-template-columns: auto 4.25rem;
     grid-template-rows: repeat(8, max-content) minmax(0, 1fr);
     align-items: start;
@@ -40,6 +42,7 @@
     grid-column: 1;
     grid-row: 1 / -1;
     align-self: stretch;
+    min-height: 0;
     width: clamp(20rem, 39cqi, 32rem);
     margin-inline-end: .5rem;
     padding: 0 .75rem .75rem;

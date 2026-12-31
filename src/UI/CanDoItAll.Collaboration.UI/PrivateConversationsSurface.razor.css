@@ -1,3 +1,12 @@
+.private-layout {
+    display: contents;
+}
+
+.private-layout ::deep .private-detail {
+    overflow: clip;
+    overflow-anchor: none;
+}
+
 .private-heading, .private-person, .private-thread, .private-compose-line {
     display: flex;
     min-width: 0;
@@ -7,6 +16,8 @@
 
 .private-thread {
     height: 100%;
+    min-height: 0;
+    overflow: clip;
     align-items: stretch;
     container-type: inline-size;
 }
@@ -68,7 +79,7 @@
     justify-content: space-between;
 }
 
-.private-name strong {
+.private-name strong, .private-name small {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

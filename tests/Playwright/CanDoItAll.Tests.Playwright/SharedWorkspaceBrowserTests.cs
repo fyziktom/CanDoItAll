@@ -545,7 +545,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Contains("Workflows", localMenu);
         Assert.Contains("Processes", localMenu);
         Assert.Contains("Settings", localMenu);
-        Assert.Empty(localMenu.Except(adminMenu));
+        Assert.Contains("Conversations", localMenu);
+        Assert.DoesNotContain("Conversations", adminMenu);
+        Assert.Equal(["Conversations"], localMenu.Except(adminMenu));
         await OpenPageAsync(admin, "Projects");
         await Assertions.Expect(admin.GetByTestId("projects-workspace")).ToHaveAttributeAsync("data-interactive", "true");
         await Assertions.Expect(admin.GetByTestId("projects-access-unavailable")).ToHaveCountAsync(0);
@@ -556,8 +558,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
         var manager = await SignInAsync(managerContext, shared, "manager", password);
         await Assertions.Expect(manager.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync();
-        Assert.Contains("Scheduler", await MenuAsync(manager));
-        Assert.DoesNotContain("Settings", await MenuAsync(manager));
+        var managerMenu = await MenuAsync(manager);
+        Assert.Contains("Scheduler", managerMenu);
+        Assert.Contains("Conversations", managerMenu);
+        Assert.DoesNotContain("Settings", managerMenu);
         await NativeAutomationPagesAsync(manager, "Manager workflow draft");
         var liveProject = new Project { Name = "Live operations", Slug = "live-operations" };
         await using (var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options)) {
@@ -687,8 +691,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await page.GetByTestId("collaboration-create-toggle").ClickAsync();
             var subject = $"Schedule review {Guid.NewGuid():N}";
             await page.GetByTestId("collaboration-thread-subject").FillAsync(subject);
-            await page.GetByTestId("collaboration-thread-context-label").FillAsync("Planning");
             await page.GetByTestId("collaboration-thread-message").FillAsync("Please review our schedule.");
+            await page.GetByTestId("collaboration-thread-review").ClickAsync();
+            await page.GetByTestId("collaboration-thread-context-label").FillAsync("Planning");
             await page.GetByTestId("collaboration-thread-create").ClickAsync();
             await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync(subject);
             await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item")).ToContainTextAsync(authorName);

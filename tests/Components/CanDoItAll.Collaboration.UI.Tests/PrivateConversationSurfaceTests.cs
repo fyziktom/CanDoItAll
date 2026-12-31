@@ -124,15 +124,139 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         Assert.Equal(ConversationPanel.None, view.Picker.Panel);
     }
 
+    [Fact]
+    public async Task Personal_wizard_limits_selection_and_keeps_the_title_and_agents_when_going_back() {
+        var view = new Workspace { IsPersonal = true };
+        var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-new]").ClickAsync(new MouseEventArgs()));
+        Assert.True(cut.Find("[data-testid=private-next]").HasAttribute("disabled"));
+        Assert.Empty(cut.FindAll("[data-testid=private-kind]"));
+        const string choice = "[data-testid=private-agent-choice]";
+        for (var index = 0; index < ConversationRound.MaximumAgents; index++) {
+            await cut.InvokeAsync(() => cut.FindAll(choice)[index].ClickAsync(new MouseEventArgs()));
+        }
+        Assert.True(cut.FindAll(choice)[^1].HasAttribute("disabled"));
+        const string search = "input[aria-label='Find an agent']";
+        await cut.InvokeAsync(() => cut.Find(search).Input("AUDIT"));
+        var filtered = Assert.Single(cut.FindAll(choice));
+        Assert.Contains("Dana", filtered.TextContent);
+        Assert.Equal("true", filtered.GetAttribute("aria-pressed"));
+        await cut.InvokeAsync(() => filtered.ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find(search).Input(string.Empty));
+        Assert.False(cut.FindAll(choice)[^1].HasAttribute("disabled"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-next]").ClickAsync(new MouseEventArgs()));
+        Assert.Empty(cut.FindAll("[data-testid=private-directory-query]"));
+        Assert.True(cut.Find("[data-testid=private-create]").HasAttribute("disabled"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-subject]").Input("Release review"));
+        var back = cut.FindAll("[data-testid=private-picker] button").Single(button => button.TextContent.Contains("Back to agents"));
+        await cut.InvokeAsync(() => back.ClickAsync(new MouseEventArgs()));
+        Assert.Collection(cut.FindAll($"{choice}[aria-pressed=true]"),
+            first => Assert.Contains("Alex", first.TextContent),
+            second => Assert.Contains("Toni", second.TextContent));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-next]").ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-create]").ClickAsync(new MouseEventArgs()));
+        Assert.Same(view.Picker, view.Started);
+        Assert.Equal("Release review", view.Started!.Title);
+        Assert.Empty(view.Started.Recipients);
+        Assert.True(view.Started.SelectedAgents.SetEquals([view.Cards[0].Id, view.Cards[2].Id]));
+    }
+
+    [Fact]
+    public async Task Shared_wizard_can_create_a_group_with_one_agent_and_an_invited_person() {
+        var view = new Workspace();
+        var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-new]").ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-kind-agents]").ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent-choice]").ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-next]").ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-subject]").Input("Budget"));
+        Assert.False(cut.Find("[data-testid=private-create]").HasAttribute("disabled"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-directory-user]").ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-create]").ClickAsync(new MouseEventArgs()));
+        Assert.Same(view.Picker, view.Started);
+        Assert.Equal(ConversationKind.Group, view.Started!.Kind);
+        Assert.Equal(view.Cards[0].Id, Assert.Single(view.Started.SelectedAgents));
+        Assert.Equal("Recipient", Assert.Single(view.Started.Recipients).DisplayName);
+    }
+
+    [Fact]
+    public async Task Participants_show_the_authorized_agent_image_and_initials_for_an_agent_outside_my_directory() {
+        var view = Workspace.AgentChat();
+        var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
+        var members = cut.Find("[data-testid=private-members]");
+        Assert.Contains("4 participants", members.TextContent);
+        await cut.InvokeAsync(() => members.ClickAsync(new MouseEventArgs()));
+        Assert.Contains("Owner", cut.Find("[data-testid=private-member]").TextContent);
+        Assert.Collection(cut.FindAll("[data-testid=private-agent-member]"),
+            mine => {
+                Assert.Contains("Added by you", mine.TextContent);
+                Assert.Equal(view.Cards[0].AvatarUrl, mine.QuerySelector("img")?.GetAttribute("src"));
+            },
+            theirs => {
+                Assert.Contains("Observer", theirs.TextContent);
+                Assert.Contains("CS", theirs.TextContent);
+                Assert.Null(theirs.QuerySelector("img"));
+            });
+    }
+
+    [Fact]
+    public void Agent_replies_show_the_agent_name_and_badge_and_never_execute_message_markup() {
+        var view = Workspace.AgentChat();
+        var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
+        Assert.Contains("You", cut.Find("[data-author-kind=person] header").TextContent);
+        var reply = cut.Find("[data-author-kind=agent]");
+        Assert.Equal(view.Cards[0].Id.ToString("D"), reply.GetAttribute("data-agent-id"));
+        Assert.Contains("incoming", reply.ClassList);
+        Assert.Contains("Alex", reply.TextContent);
+        Assert.Contains("AI", reply.TextContent);
+        Assert.Contains("<script>reply</script>", reply.TextContent);
+        Assert.Null(reply.QuerySelector("script"));
+    }
+
+    [Fact]
+    public async Task Ask_preview_only_offers_my_agents_and_requires_confirmation_before_sharing_the_draft() {
+        var view = Workspace.AgentChat();
+        var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
+        Assert.True(cut.Find("[data-testid=private-ask]").HasAttribute("disabled"));
+        const string question = "Check this claim.";
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-compose]").Input(question));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-ask]").ClickAsync(new MouseEventArgs()));
+        var review = ConversationRound.Review(view.Detail, view.Composer.SubmissionId, question);
+        Assert.Equal(review.Prompt, cut.Find("[data-testid=private-ask-preview]").TextContent);
+        var toggle = Assert.Single(cut.FindAll("[data-testid=private-picker] button[aria-pressed]"));
+        Assert.Contains("Alex", toggle.TextContent);
+        await cut.InvokeAsync(() => toggle.ClickAsync(new MouseEventArgs()));
+        Assert.True(cut.Find("[data-testid=private-ask-confirm]").HasAttribute("disabled"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-ask-cancel]").ClickAsync(new MouseEventArgs()));
+        Assert.Equal(ConversationPanel.None, view.Picker.Panel);
+        Assert.Null(view.Confirmed);
+        Assert.Null(view.Sent);
+        Assert.Equal(question, view.Composer.Body);
+        cut.Render();
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-ask]").ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-ask-confirm]").ClickAsync(new MouseEventArgs()));
+        Assert.Same(view.Picker, view.Confirmed);
+        Assert.Equal(view.Cards[0].Id, Assert.Single(view.Confirmed!.SelectedAgents));
+        Assert.Equal(review.Prompt, view.Confirmed.Round!.Prompt);
+    }
+
     private sealed class Workspace : IPrivateConversationsView {
         public ConversationPerson Actor { get; } = new(Guid.NewGuid(), "Author");
         public IReadOnlyList<ConversationSummary> Items => [Detail.Summary];
         public ConversationSummary? Invitation => null;
-        public ConversationDetail Detail { get; }
+        public ConversationDetail Detail { get; private set; }
         public Guid? Anchor => null;
         public ConversationPosition? Position => null;
         public void Remember(Guid membershipId, Guid? messageId, double offset) => throw new NotSupportedException();
         public ConversationComposer Composer { get; }
+        public bool IsPersonal { get; init; }
+        public ConversationPicker? Confirmed { get; private set; }
+        public ConversationAgentCard[] Cards { get; } = [
+            new(Guid.NewGuid(), "Alex", "/images/alex.png", "Planner"),
+            new(Guid.NewGuid(), "Dana", null, "Audit"),
+            new(Guid.NewGuid(), "Toni", null, "Analysis"),
+            new(Guid.NewGuid(), "Morgan", null, "Review")
+        ];
         public ConversationPicker Picker { get; private set; } = new(ConversationPanel.None);
         public bool Archived => false;
         public int Offset => 0;
@@ -153,6 +277,26 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
             Composer = new(summary.MembershipId);
         }
 
+        public static Workspace AgentChat() {
+            var view = new Workspace();
+            var actor = view.Actor;
+            var peer = new ConversationPerson(Guid.NewGuid(), "Observer");
+            var card = view.Cards[0];
+            var summary = view.Detail.Summary with { Kind = ConversationKind.Group, IsOwner = true };
+            var response = new ConversationEntry(Guid.NewGuid(), 21, new(actor.UserId, card.Name), "<script>reply</script>",
+                DateTimeOffset.UnixEpoch, [], AgentId: card.Id);
+            view.Detail = new(summary, [new(actor, ConversationMembership.Active, true), new(peer, ConversationMembership.Active, false)],
+                [.. view.Detail.Messages, response], true, false) {
+                Agents = [new(card.Id, card.Name, actor.UserId), new(Guid.NewGuid(), "Casey Smith", peer.UserId)]
+            };
+            return view;
+        }
+
+        public Task ConfirmAgentsAsync(ConversationPicker picker) {
+            Confirmed = picker;
+            return Task.CompletedTask;
+        }
+
         public Task PageAsync(ConversationDetail detail, CollaborationMessageWindow window) {
             Assert.Same(Detail, detail);
             Page = window;
@@ -160,7 +304,15 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         }
 
         public Task ShowAsync(ConversationPanel panel, ConversationEntry? entry = null) {
-            Picker = new(panel, entry) { People = [new(Guid.NewGuid(), "Recipient")] };
+            Picker = new(panel, entry) { People = [new(Guid.NewGuid(), "Recipient")], Agents = Cards };
+            if (panel == ConversationPanel.New && IsPersonal) {
+                Picker.Step = AgentWizardStep.Choose;
+                Picker.Kind = ConversationKind.Group;
+            }
+            if (panel == ConversationPanel.Ask) {
+                Picker.SelectedAgents.UnionWith(Detail.Agents.Where(agent => agent.SponsorId == Actor.UserId).Select(agent => agent.Id));
+                Picker.Round = ConversationRound.Review(Detail, Composer.SubmissionId, Composer.Body!);
+            }
             return Task.CompletedTask;
         }
 

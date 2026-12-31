@@ -4,7 +4,7 @@ using CanDoItAll.Modules.Collaboration;
 
 namespace CanDoItAll.Web.Collaboration;
 
-public sealed record ConversationAgent(Guid Id, string Name, string Profile = "");
+public sealed record ConversationAgent(Guid Id, string Name, string Profile = "", string? AvatarUrl = null);
 public sealed record ConversationSessionChoice(Guid Id, string Title);
 public sealed record ConversationExcerpt(Guid AgentId, Guid SessionId, Guid? Revision, int Index, string Answer,
     string Question = "", string? OriginRoute = null);
@@ -24,8 +24,8 @@ internal sealed class ConversationAgentRuntime(SharedProjectAssistant assistant,
     public async Task<IReadOnlyList<ConversationAgent>> AvailableAsync(CancellationToken token) {
         var catalog = await assistant.ListAsync(token);
         return catalog.Agents.Where(item => catalog.Executable.Contains(item.Id))
-            .OrderBy(item => item.Name).ThenBy(item => item.Id).Take(50)
-            .Select(item => new ConversationAgent(item.Id, item.Name, $"{item.RoleTitle} {item.Summary} {string.Join(' ', item.Tags)}")).ToArray();
+            .OrderBy(item => item.Name).ThenBy(item => item.Id)
+            .Select(item => new ConversationAgent(item.Id, item.Name, $"{item.RoleTitle} {item.Summary} {string.Join(' ', item.Tags)}", item.AvatarImageUrl)).ToArray();
     }
 
     public async Task<IReadOnlyList<ConversationSessionChoice>> HistoryAsync(Guid agentId, CancellationToken token) =>
@@ -125,10 +125,15 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
         if (prompt.Length > SharedProjectAssistant.MaximumQuestionLength) {
             throw new ConversationRejectedException("The complete request exceeds 4,000 characters. Shorten the question or choose fewer messages.");
         }
-        await RequireAgentAsync(detail.Summary, agentId, token);
+        return await RequestAsync(detail.Summary, review.MessageIds, prompt, agentId, operationId, batchId ?? operationId, token);
+    }
+
+    internal async Task<ConversationSuggestion> RequestAsync(ConversationSummary summary, Guid[] messageIds, string prompt,
+        Guid agentId, Guid operationId, Guid batchId, CancellationToken token) {
+        await RequireAgentAsync(summary, agentId, token);
         var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)));
-        var existing = await ledger.ReserveAsync(review.MembershipId,
-            new(operationId, agentId, batchId ?? operationId, review.MessageIds, digest), token);
+        var existing = await ledger.ReserveAsync(summary.MembershipId,
+            new(operationId, agentId, batchId, messageIds, digest), token);
         if (existing is not null) {
             if (existing is { Stage: ConversationAgentStage.Completed, Answer: { } answer, Tokens: { } tokens }) {
                 return new(answer, tokens, existing.CostUsd);
@@ -138,13 +143,13 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
         ConversationSuggestion result;
         try {
             result = await agents.AskAsync(agentId, prompt, operationId,
-                () => RequireAgentAsync(detail.Summary, agentId, token), token);
+                () => RequireAgentAsync(summary, agentId, token), token);
         } catch (ConversationRejectedException) {
-            await ledger.FinishAsync(review.MembershipId, operationId, null, null, null, CancellationToken.None);
+            await ledger.FinishAsync(summary.MembershipId, operationId, null, null, null, CancellationToken.None);
             throw;
         }
-        await RequireAgentAsync(detail.Summary, agentId, CancellationToken.None);
-        await ledger.FinishAsync(review.MembershipId, operationId, result.Text, result.Tokens, result.CostUsd, CancellationToken.None);
+        await RequireAgentAsync(summary, agentId, CancellationToken.None);
+        await ledger.FinishAsync(summary.MembershipId, operationId, result.Text, result.Tokens, result.CostUsd, CancellationToken.None);
         token.ThrowIfCancellationRequested();
         return result;
     }

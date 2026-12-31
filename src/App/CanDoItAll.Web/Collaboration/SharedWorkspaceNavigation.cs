@@ -35,8 +35,6 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
     internal const string ProcessesPath = "/processes";
 
     public IEnumerable<ShellNavigationContribution> GetShellNavigationContributions() => [
-        new(nameof(SharedWorkspaceNavigation), "/collaboration", new("Conversations", PrivateConversationsPage.RoutePath,
-            "chat", "Direct and group conversations with workspace members."), IsSubItem: false),
         new(nameof(SharedWorkspaceNavigation), "/settings", new("Project access", MembershipsPath, "group", "Manage project membership and access to linked data."), Order: 10),
         new(nameof(SharedWorkspaceNavigation), "/settings", new("Transfer requests", TransfersPath, "move_to_inbox", "Tickets, submissions and reviews."), Order: 20),
         new(nameof(SharedWorkspaceNavigation), "/settings", new("User accounts", AccountsPath, "manage_accounts", "Manage shared workspace accounts."), Order: 30)

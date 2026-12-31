@@ -2,7 +2,8 @@ using CanDoItAll.Modules.Collaboration;
 
 namespace CanDoItAll.Collaboration.UI;
 
-public enum ConversationPanel { None, New, Members, Invite, Search, Link, Tag }
+public enum ConversationPanel { None, New, Members, Invite, Search, Link, Tag, Agents, Ask }
+public enum AgentWizardStep { None, Choose, Details }
 
 public sealed record ConversationPosition(Guid MembershipId, Guid MessageId, double Offset);
 
@@ -19,6 +20,10 @@ public sealed class ConversationPicker(ConversationPanel panel, ConversationEntr
     public ConversationPanel Panel { get; } = panel;
     public ConversationEntry? Entry { get; } = entry;
     public Guid SubmissionId { get; } = Guid.NewGuid();
+    public AgentWizardStep Step { get; set; }
+    public IReadOnlyList<ConversationAgentCard> Agents { get; set; } = [];
+    public HashSet<Guid> SelectedAgents { get; } = [];
+    public ConversationRound? Round { get; set; }
     public ConversationKind Kind { get; set; }
     public string? Title { get; set; }
     public string? Query { get; set; }
@@ -36,6 +41,8 @@ public sealed class ConversationPicker(ConversationPanel panel, ConversationEntr
 }
 
 public interface IPrivateConversationsView {
+    bool IsPersonal { get; }
+    Task ConfirmAgentsAsync(ConversationPicker picker);
     ConversationPerson? Actor { get; }
     IReadOnlyList<ConversationSummary> Items { get; }
     ConversationSummary? Invitation { get; }

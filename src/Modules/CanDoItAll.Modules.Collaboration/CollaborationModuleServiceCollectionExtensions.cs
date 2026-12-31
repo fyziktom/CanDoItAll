@@ -9,12 +9,17 @@ public static class CollaborationModuleServiceCollectionExtensions
 {
     public static IServiceCollection AddAccountCollaborationWorkspace(this IServiceCollection services, Func<IServiceProvider, RequireCollaborationAccount> resolve) {
         services.AddScoped(resolve);
-        services.AddScoped<IPrivateConversations, PrivateConversationService>();
+        services.Replace(ServiceDescriptor.Scoped<ICollaborationWorkspaceOwner, AccountCollaborationWorkspace>());
+        return services.AddPrivateConversations();
+    }
+
+    public static IServiceCollection AddPrivateConversations(this IServiceCollection services) {
+        services.AddScoped<PrivateConversationService>();
+        services.AddScoped<IPrivateConversations>(scope => scope.GetRequiredService<PrivateConversationService>());
         services.AddScoped<ConversationTaskOperations>();
         services.AddScoped<ConversationArchiveService>();
         services.AddScoped<ConversationAgentLedger>();
         services.AddScoped<ConversationReviewOperations>();
-        services.Replace(ServiceDescriptor.Scoped<ICollaborationWorkspaceOwner, AccountCollaborationWorkspace>());
         return services;
     }
 

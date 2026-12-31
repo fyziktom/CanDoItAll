@@ -1,4 +1,4 @@
-# Soukromé konverzace ve sdíleném pracovním prostoru
+# Soukromé konverzace v osobním a sdíleném pracovním prostoru
 
 Tento záznam popisuje implementovanou část [návrhu E1 až E9](collaboration-conversations-plan.cs.md#plan).
 Přehled rolí, návrhy rozhraní a mezery pokrývají [podnikové scénáře Collaboration](collaboration-enterprise-ux.cs.md).
@@ -6,8 +6,11 @@ Pro ověření použijte [testovací sady Collaboration](../testing.md#collabora
 
 ## Kdo může číst a zapisovat
 
-Organizační diskuse na `/collaboration` mají vlastní pravidla. Přístup ke stránce
-`/conversations` vyžaduje přihlášeného uživatele sdíleného pracovního prostoru.
+Organizační diskuse na `/collaboration` mají vlastní pravidla. [Kontrola původního zadání](collaboration-agent-chat-review.cs.md) popisuje společné funkce i zbývající rozdíly.
+Na `/conversations` pracuje buď ověřený místní operátor aktivního profilu, nebo
+přihlášený uživatel sdíleného pracovního prostoru. Místní operátor může založit
+skupinu pouze s agenty. V tomto režimu nejsou k dispozici pozvánky, udělování
+přístupu jiné osobě ani soukromé HTTP API.
 Web ověřuje aktivní uživatelskou relaci a identitu při každé operaci. Správcovská
 relace, API klíč ani přístup k projektu samy o sobě soukromou schránku neotevřou.
 Původní přispěvatelé se při migraci nestávají členy konverzací.
@@ -40,6 +43,7 @@ Web připojuje adresář, ověřenou identitu, cílové moduly, předání agent
 | E4 Tagy | Jeden tag lze přidat až k 50 viditelným zprávám končícím vybranou zprávou. Našeptávání a hledání pracují jen s aktuálně přístupnou historií. Kliknutím na tag se otevřou výsledky ve schránce. Výsledek otevírá okolí přesné zprávy. |
 | E4 Úkoly | Uživatel kontroluje projekt, název, začátek v UTC a délku. Workbench před zápisem vyžaduje oprávnění ke struktuře i plánu. Po potvrzení vytvoření se při chybě odkazu opakuje jen vložení odkazu. Při nejistém výsledku vytvoření je nutné zkontrolovat projekt. |
 | E7 Hlas | Aktivace vyžaduje dostupný hlasový profil agenta. Uživatel vybírá nahrávání nebo potvrzuje přečtení konkrétní zprávy. Diktování upravuje pouze koncept. Skrytí stránky a opuštění konverzace uvolní zvukové prostředky. |
+| E8 Agenti v chatu | Zvolte **New agent chat** nebo **New conversation → Chat with agents**. Každý aktivní člen skupiny spravuje až tři vlastní agenty přes počet účastníků. **Send** pouze uloží zprávu. **Ask AI** zobrazí otázku a posledních nejvýše deset celých zpráv do limitu 4 000 znaků. Po potvrzení dostanou vybraní agenti stejný text. Nové odpovědi se zobrazí všem oprávněným členům s označením AI. |
 | E7 a E8 Návrhy | Uživatel vybírá jednoho až tři agenty, účel a případně poslední zprávy. Výchozí rozsah je prázdný, maximum je pět zpráv. Celá žádost včetně instrukcí smí mít 4 000 znaků. Každý agent má vlastní výsledek a vykázané využití. Odeslání další žádosti vyžaduje nový výběr. |
 | E3 Přílohy | Soubor se nejprve zkontroluje a uloží do Workbenche. Do konceptu se vloží odkaz. Otevření v Resources znovu ověří přístup. Příjemce potřebuje vlastní oprávnění k souboru. |
 | E3 Katalog | V dialogu odkazu vyberte zdroj v poli Look in. Přímé hledání podporuje také předpony `contact:`, `account:`, `opportunity:`, `interaction:`, `workflow:`, `process:`, `workflow-run:` a `process-run:`. Adresář nabízí necitlivé osoby. Další karty CRM vyžadují oprávnění operátora. Odkazy na běhy respektují přístup k definici a časové okno aktivit 30 dní. Prohlížení samo nespouští běh. |
@@ -81,6 +85,8 @@ Pro zachované předběžné profily nejprve projděte
 Migrace `20261231160557_PrivateConversations` přidává šest tabulek za migraci historie E1.
 Migrace `20261231172347_ConversationContinuity` přidává sedm tabulek pro sdílení,
 agentní účast, přenosy a potvrzení operací. Nepřepisuje dosavadní zprávy.
+Migrace `20261231211334_ConversationAgentChats` přidává vazby mezi členstvím a agentem,
+původní výběr agentů u potvrzení založení a identitu agenta u odpovědi.
 Úplný návrhový model zůstává v projektu CanDoItAll.Migrations.PostgreSql.
 Na kopii databáze ověřte nejprve aktualizaci, opakovaný start a oprávnění účtů.
 Před nasazením vytvořte zálohu. Po zahájení provozu by návrat migrace přes

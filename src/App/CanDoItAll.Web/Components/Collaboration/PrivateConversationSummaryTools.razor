@@ -18,7 +18,10 @@
             <Button Icon="close" aria-label="Close review" title="Close review" Disabled="busy" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="ToggleAsync" />
         </div>
         <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
-            @if (source is null) {
+            @if (saved is not null) {
+                <SmallText role="status" data-testid="private-review-saved">Saved a new project block. <a href="@saved.Route">@saved.Label</a></SmallText>
+                <Button Text="Start another review" Tone="ButtonTone.Default" Disabled="busy" Click="Reset" />
+            } else if (source is null) {
                 <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
                     <FormField Text="First message">
                         <SelectInput @bind-Value="first" data-testid="private-review-first">@Options</SelectInput>
@@ -93,8 +96,6 @@
                             <Button Text="Tag selected messages" Disabled="@(busy || !Valid)" Click="@(() => RunAsync(TagAsync))" data-testid="private-review-tag" />
                         } else if (kind == ConversationReviewKind.TaskTitle) {
                             <Button Text="Prepare task" Disabled="@(busy || !Valid)" Click="@(() => PrepareTask.InvokeAsync(text))" />
-                        } else if (saved is not null) {
-                            <SmallText role="status" data-testid="private-review-saved">Saved a new project block. <a href="@saved.Route">@saved.Label</a></SmallText>
                         } else if (destinations is null) {
                             <Button Text="Review publication" Disabled="@(busy || !Valid)" Click="@(() => RunAsync(ProjectsAsync))" data-testid="private-review-publish" />
                         } else {

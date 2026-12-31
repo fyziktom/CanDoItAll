@@ -15,9 +15,14 @@ namespace CanDoItAll.Web.Collaboration;
 internal sealed record WorkSearch(ConversationTargetKind Kind, string Term);
 internal sealed record WorkPreview(ConversationLink Target, string Description, string? Source = null);
 
+internal interface IConversationWorkLinks {
+    Task<IReadOnlyList<ConversationLink>> SearchAsync(WorkSearch query, Guid user, CancellationToken token);
+    Task<ConversationLink?> ResolveAsync(ConversationReference target, Guid user, CancellationToken token);
+}
+
 internal sealed class SharedWorkLinks(SharedProjectWebSession session, IConversationAccounts accounts,
-    IPartyRecordQueryService directory, CrmService crm, SharedAutomationReader automation, SharedAutomationActivity activity) {
-    private const string DirectoryPath = "/crm-hr/directory";
+    IPartyRecordQueryService directory, CrmService crm, SharedAutomationReader automation, SharedAutomationActivity activity) : IConversationWorkLinks {
+    internal const string DirectoryPath = "/crm-hr/directory";
     private const string CrmPath = "/crm-hr/crm";
     internal static WorkSearch? Parse(string text) {
         var colon = text.IndexOf(':');
@@ -50,7 +55,7 @@ internal sealed class SharedWorkLinks(SharedProjectWebSession session, IConversa
         return path is null || SharedWorkspaceNavigation.Resolve(path, viewer, false) != SharedWorkspacePage.Unavailable;
     }
 
-    internal async Task<IReadOnlyList<ConversationLink>> SearchAsync(WorkSearch query, Guid user, CancellationToken token) {
+    public async Task<IReadOnlyList<ConversationLink>> SearchAsync(WorkSearch query, Guid user, CancellationToken token) {
         var viewer = await RequireViewerAsync(user, token);
         if (!Allowed(viewer, query.Kind)) {
             return [];
@@ -89,7 +94,7 @@ internal sealed class SharedWorkLinks(SharedProjectWebSession session, IConversa
         return Allowed(await RequireViewerAsync(user, token), query.Kind) ? result : [];
     }
 
-    internal async Task<ConversationLink?> ResolveAsync(ConversationReference target, Guid user, CancellationToken token) {
+    public async Task<ConversationLink?> ResolveAsync(ConversationReference target, Guid user, CancellationToken token) {
         if (!Supports(target.Kind) || target.Id == Guid.Empty || target.ProjectId.HasValue ||
             !Allowed(await RequireViewerAsync(user, token), target.Kind)) {
             return null;
@@ -153,7 +158,7 @@ internal sealed class SharedWorkLinks(SharedProjectWebSession session, IConversa
     internal static ConversationLink Contact(PartyRecordQueryItem person) =>
         new(new(ConversationTargetKind.Contact, person.Id), person.DisplayName, $"/conversations/contact/{person.Id:D}");
 
-    private static CrmLinkKind CrmKind(ConversationTargetKind kind) => kind switch {
+    internal static CrmLinkKind CrmKind(ConversationTargetKind kind) => kind switch {
         ConversationTargetKind.CrmAccount => CrmLinkKind.Account,
         ConversationTargetKind.CrmOpportunity => CrmLinkKind.Opportunity,
         ConversationTargetKind.CrmInteraction => CrmLinkKind.Interaction,

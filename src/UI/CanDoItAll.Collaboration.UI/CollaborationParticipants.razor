@@ -1,0 +1,48 @@
+@using System.Globalization
+@{
+    var count = Thread.Participants.Count;
+}
+
+<Button Text="@(count == 1 ? "1 participant" : $"{count} participants")" Icon="group" Size="ButtonSize.Small" Variant="Variant.Text"
+        Tone="ButtonTone.Info" Style="min-height:1.25rem; padding:0 .25rem" aria-haspopup="dialog" Click="@(() => open = true)" data-testid="collaboration-participants" />
+<Dialog IsOpen="open" OnClose="@(() => open = false)" Title="Thread participants" Subtitle="@Thread.Subject"
+        TestId="collaboration-participants-dialog">
+    @if (count == 0) {
+        <SmallText>No contributors have been recorded for this thread.</SmallText>
+    }
+    else {
+        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+            <SmallText>These participants contributed to the thread. Everyone with access to the organization’s inbox can read it.</SmallText>
+            <Grid Columns="2" Gap="LayoutGap.Medium">
+                @foreach (var participant in Thread.Participants) {
+                    <SurfaceCard @key="participant.ParticipantId" Soft="true" data-testid="collaboration-participant">
+                        <Cluster Gap="LayoutGap.Medium" AlignItems="AlignItems.Center" Wrap="FlexWrap.NoWrap">
+                            <Avatar FallbackText="@Initials(participant.DisplayName)" UseDefaultImageWhenMissing="false" aria-hidden="true" />
+                            <Stack GapScale="LayoutGap.Tiny" Style="overflow-wrap:anywhere">
+                                <strong>@participant.DisplayName</strong>
+                                <SmallText>@participant.ParticipantKind</SmallText>
+                                @if (!string.IsNullOrWhiteSpace(participant.RoleLabel)) {
+                                    <StatusBadge Tone="info" Text="@participant.RoleLabel" />
+                                }
+                            </Stack>
+                        </Cluster>
+                    </SurfaceCard>
+                }
+            </Grid>
+        </Stack>
+    }
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public CollaborationThreadDetailModel Thread { get; set; } = default!;
+    private bool open;
+
+    internal static string Initials(string name) {
+        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return words.Length switch {
+            0 => "?",
+            1 => StringInfo.GetNextTextElement(words[0]),
+            _ => StringInfo.GetNextTextElement(words[0]) + StringInfo.GetNextTextElement(words[^1])
+        };
+    }
+}

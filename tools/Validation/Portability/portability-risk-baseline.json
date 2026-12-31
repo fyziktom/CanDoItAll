@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-31T19:33:36.693521+00:00",
+  "generated_utc": "2026-12-31T21:48:00.917100+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16730,
+  "allowance_count": 16797,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7796,6 +7796,36 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Collaboration/ConversationRounds.cs",
+      "category": "case-policy",
+      "source_fingerprint": "3d50e828db6939ec37b8e9e5a2c4cbffff75cc786573bd12efee3fc81e545838",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/PersonalConversationAgents.cs",
+      "category": "case-policy",
+      "source_fingerprint": "9c64154c07a54f9f15733d650683a5f262061e5d9f14bda2775646ae650046c5",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/PersonalWorkLinks.cs",
+      "category": "case-policy",
+      "source_fingerprint": "496e3df6b17a007a59c45c55c86953ea4cd2b5eb8dcd3eac0e14673906c63919",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/PersonalWorkLinks.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "62350ad80a1bcf43bd5b8c4ec6738b9bee9048a316d9212aac602796d5bb6788",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/PersonalWorkLinks.cs",
+      "category": "link-reparse",
+      "source_fingerprint": "c5c9a679baa7816b59f02cd7d1623e97394891f7bfb3db0ba8e2375a76769a53",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedAccountGrants.cs",
       "category": "case-policy",
       "source_fingerprint": "3700baccf89476cf6ae5d0bace2b34707cb97c685f0299b35f192ccd22010e23",
@@ -15329,6 +15359,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231172347_ConversationContinuity.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "f193def405038c83cd6892c4dacc2e306ebcd1bbd8453af763850dcb2ba29704",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231211334_ConversationAgentChats.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "19854debe9eeb7d32008ebc4e967fdf8942a648a980cabb710db6a49879e47fc",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231211334_ConversationAgentChats.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "750663ebfd4a30b0a20317f65e4590ac826c7d7d4d17688f6c2c88b0c4d9d309",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231211334_ConversationAgentChats.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "fbc1844cdb15371710b10457a70e8f12763d30794e263f9382442a597dc4d821",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231211334_ConversationAgentChats.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "fcd33cf07bd66319a6a5f95e6f9c99309d06f3fb852dbfcd8c5858f2a6ceae34",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231211334_ConversationAgentChats.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "4cb8c8798a22145b55fe3d87215b5f9b4496b49050b1dbc502e644d02449230e",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231211334_ConversationAgentChats.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "5b080b23f7fe62c83cd0fe6d9f0bb7a071850bbda04a93b99db1fc43457b6673",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231211334_ConversationAgentChats.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "a0adbc2c0c4f458fab67274df47f33367acf3f7b1342e21f9d630d2ded921496",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231211334_ConversationAgentChats.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "af142caac479dce71cc92279f591572f903d9ae8d5d7daf9d1a25b0c754b3a5b",
       "count": 1
     },
     {
@@ -78424,6 +78502,12 @@
     {
       "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/CollaborationScenarioWorkspace.cs",
       "category": "process-domain",
+      "source_fingerprint": "5c542351ca413e52eefb1216da315ba88154545704340fac8517a6ec1f39db22",
+      "count": 1
+    },
+    {
+      "path": "src/Sandboxes/CanDoItAll.Collaboration.UiSandbox/CollaborationScenarioWorkspace.cs",
+      "category": "process-domain",
       "source_fingerprint": "5ce20e8a42fd486ab5000c2c23958a15944282772ece358b726bb9c42a371542",
       "count": 1
     },
@@ -82034,6 +82118,36 @@
       "count": 1
     },
     {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationCreateWizard.razor",
+      "category": "process-domain",
+      "source_fingerprint": "1781a94f60ad68077716d43e4b3d7be1c15a4760322368ff66e56e01f3b985a5",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationCreateWizard.razor",
+      "category": "process-domain",
+      "source_fingerprint": "77461bad38a8de6c3a046dc9253057b6771faf42757926dff2a04533db45933e",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationCreateWizard.razor",
+      "category": "process-domain",
+      "source_fingerprint": "96c77046048dac55e48109db546a9af2bb4f60a29a867893a3b182f2b78387aa",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationCreateWizard.razor",
+      "category": "process-domain",
+      "source_fingerprint": "ae46b80cb0362eaaa1e8e12254132a219573173eeb2ac843f2b7eb29995aba95",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationCreateWizard.razor",
+      "category": "process-domain",
+      "source_fingerprint": "f015cc8c3795898cdb39c0bdacf250ced6c73a452060e6c9725a7b6e1364d9b0",
+      "count": 1
+    },
+    {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationListPolicy.cs",
       "category": "process-domain",
       "source_fingerprint": "7feeb58f108d44220eb369dd4727c5a06a74d9607eaebb00c810d370b6da97cd",
@@ -82053,14 +82167,8 @@
     },
     {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
-      "category": "manager-discovery",
-      "source_fingerprint": "201c55121c542f26a8f4bb3d76036f8964b99cb0b4f5cf1b13dfe5a881d72fd8",
-      "count": 1
-    },
-    {
-      "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "category": "process-domain",
-      "source_fingerprint": "5cc130a1aa96ebf4acb7c2449f8a1c8de8b971d44060644047f0e6249a7fed98",
+      "source_fingerprint": "3ca85917890b8fcbb458353c360e4d5be3b8a794daa14049775bf4e5a88ed60b",
       "count": 1
     },
     {
@@ -82078,7 +82186,7 @@
     {
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "category": "process-domain",
-      "source_fingerprint": "bb45fb1c07c86b5cb05f3f1c5e99840d9c2ccb686750bc0c274e37a3c4a1fbd4",
+      "source_fingerprint": "c16ddc348510eca6cf757b9a1951dc57d57cf7ece714ae17ddff13d684472e19",
       "count": 1
     },
     {
@@ -82109,6 +82217,12 @@
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor.cs",
       "category": "process-domain",
       "source_fingerprint": "b5f0938d3e98ef88dbbc2c5dfbde5e870df97ce3759d0cc7043840a1855328c9",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
+      "category": "case-policy",
+      "source_fingerprint": "237b00518aa08bea357e63a4ffcaa630eb0cdc351a43d936f9036e776bc63e2b",
       "count": 1
     },
     {
@@ -86171,6 +86285,276 @@
       "path": "tools/App/CanDoItAll.Manager/WorkspaceRuntimeProcessTools.cs",
       "category": "windows-executable",
       "source_fingerprint": "351d4192747f3a64d8013ec4084f566402891df4d3a56cd8a6fec339e93181ae",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "0e7c71f1e833a87f8fe8dd7041f3223ce0adbf4c1e2f9687d51e8dd0349ffc57",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "588a7c9d9bc8b3ab9bc5f7c4d96bcf7666775513d36caee2f217559b38160e90",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "6f4a299a7b13d85c09d0d80dd16f70c03d894910bf29d9a1ae099e76c20d17a8",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "fdf91a0b3a791b99d6a14becce3dd955b014b28c0ec03145fd3603f3b4e38ddc",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "5182cc9abd19ede8b3bb044e4c6277c5769051f79423382b7f8d520ee57e61a0",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "adef95b2d925165676ffbeb3947fbe22a8cdd612db47786634050875e54ab5b1",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "b493a89f24524b2e3f9e3618c05a9c52f6b5c4d29916a8fbd4fabe4db3b208b5",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "atomic-write",
+      "source_fingerprint": "dcfcbd86993fdf2129a35c1356506bb2e1abec83937c858e38525ff9fac4d3f0",
+      "count": 3
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "27df14e5907b9297e4c07f59515b7691a4eb3fac07e633f2a25689ac6dc008fe",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "57dd145dd31e910759a61723b45cec78b1ccf6028482b085620b8766f155a8fd",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "868de559eff1a90ceafec89b7b8c4caf62a738c903fb1936cfe8db19e647ccc3",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "89aebb6a044615e0a14d4ab899f4ae86024c510a8ba817aff01b80b7a7515b15",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "96a0293dd8a132eb6aeafceb4ce5552b047728fa0605e113501dcee038b346ff",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "9b062efb90de72b4a032eaddfe38acbdfbc158868ecb6a010522ad2a668ec2a1",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "case-policy",
+      "source_fingerprint": "a718b42acbd159ad2889575a5760832891e9ceab35db97fbb210f8796bea7263",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "environment",
+      "source_fingerprint": "114bf5c6af5a36458ac318802c0550faf841c1ef298a9fd5eb7e29df082990b2",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "environment",
+      "source_fingerprint": "f2de314d2abd0dbdd88bac9f776d42c9deac563a76ae53e2ebeed6aff8d4beb0",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "os-branch",
+      "source_fingerprint": "1a1aaeb33ae87aecdc4248ccde512fc1a4233097d80a12b2b295260f67c1dcd4",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "11c15798de6ff8511f4e84b9fa452cf18f31a6d0c9eced10e30852fc2159fee7",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "1691e9d367f4d4e2b7fec6cfe569a3bbbaffb942446d4d8e53036e2e64371533",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "19bac35b99856b2746dda07b5f7da11df445c92c4dca319cb89a75d4beae9064",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "2c6608274cf564b34356e5b212b9008ab37fa17c0ab1c82510b58c0d6a6dc067",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "309d688c2a3988428699ffa30c73bd94444775af1085f8d65e3c3711d4a916c9",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "34a04b5471bfc7cbfdf20fe73a54ab8b0832826ccab3ddc2da0329cd8afbc510",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "4388fac8e788c8afa08defaebea65c3519cdb4b18bb5bd8df6b9d2bd109689f4",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "44e3924e69f68a0d2c16ede768dcdceaf29779fbe4e2c8559a479659f1f793a0",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "682c20f3c102ff0ddd23cb6610b27f748e5e338b0581158ae87f71466b5ec241",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "b8d2b3d321d8164f4dd3ed552c9b08d3c2f32a092966ca8318e8c1d23ecdcbbc",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "cda40f305523b63e4f89a7ff62ca2a71ee416d58b0b9bb3b2fe6303b7e6d5ffd",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "d9e35b3b2a31db5e2d7886918e366871be822e39d3fc8914d031d4830db318e9",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "fb53b3a915f89cf4eda33e622aacd3bca25d2ebf6da6fdd7b3ad9c5631298967",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "process-start",
+      "source_fingerprint": "6411776d2072293329738f1ca956f9772142d824c60901d3604aa9e7857ce03d",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "process-start",
+      "source_fingerprint": "6bd2a4cd1f6fe05efdf9fd1c33954ed12240840671c3f5efafea071708213f1d",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "process-start",
+      "source_fingerprint": "7d3ef316b0730b2f51979c776ae385b97f21b70b6e5292d97f6ce131f89d19c4",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "process-start",
+      "source_fingerprint": "d078f4783d1e226e4c758dc10b30a4aeeee46e4fdc77f4c0d4f88d8c3b63fca7",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "process-start",
+      "source_fingerprint": "e17150809868a79855cf0e53070c1d9818e9dd0dd9b3f19b8b75dbd9d2c1f50a",
+      "count": 2
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "secret-provider",
+      "source_fingerprint": "1bf6e1992b6c556e6b0936a87abf8be458279dd4cd4b61490f1eb20f8249d128",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "secret-provider",
+      "source_fingerprint": "a128f6bb133b6abb45ccf16dc956a79c7a3f225a0937f0d3d5affe2a44159854",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "shell-elevation",
+      "source_fingerprint": "5aabfc22b807c6a41e0deedfecbccff7ae08b1ac5857f5ce75e43cc07bbb9284",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "windows-executable",
+      "source_fingerprint": "ecd8b86a39366b832d1ccb63944aef2a19882ec6e83053657213f825a7cd6a20",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Start-SharedConversations.ps1",
+      "category": "link-reparse",
+      "source_fingerprint": "53b9f23f2a26195cf984e60462916f9d832f5c5c9adab600b83e101475c5c33b",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Start-SharedConversations.ps1",
+      "category": "shell-elevation",
+      "source_fingerprint": "12e55e3352d3897d275d959580c03fe274e8e68a3dd9ef9b527a7bd6e0541556",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Start-SharedConversations.ps1",
+      "category": "shell-elevation",
+      "source_fingerprint": "5b00ece1d905cdeae026e6068ca7a975cb3c7b6985333e45a663da4b4d9ca8c1",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Start-SharedConversations.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "3eeb9a08c399804347e59d352f8b9aa1960e977e785a2907ca86e0ce7efdd60a",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Start-SharedConversations.ps1",
+      "category": "windows-executable",
+      "source_fingerprint": "4824b2d2f4a0bec1f813482dd82a6ac150c7a4cb1090fc9cbfdf683f16b5cada",
       "count": 1
     },
     {

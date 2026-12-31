@@ -15,16 +15,18 @@ public interface IPrivateConversationVoicePolicy {
     ValueTask VerifyAsync(PrivateVoiceAccess access, ConversationSummary summary, ConversationEntry? message, CancellationToken token);
 }
 
-internal sealed class PrivateConversationVoicePolicy(SharedProjectAssistant assistant, IPrivateConversations conversations,
+internal delegate Task<(AgentVoiceAccessSettings Settings, HistoryCaller Caller, Guid? ChatProviderId, DateTimeOffset Revision)>
+    ReadConversationVoiceAccess(Guid agentId, CancellationToken token);
+
+internal sealed class PrivateConversationVoicePolicy(IConversationAgentRuntime agents, ReadConversationVoiceAccess readAccess, IPrivateConversations conversations,
     IAgentVoiceService voice) : IPrivateConversationVoicePolicy {
     public async Task<IReadOnlyList<PrivateVoiceAgent>> ListAsync(CancellationToken token) {
-        var catalog = await assistant.ListAsync(token);
-        return catalog.Agents.Where(agent => catalog.Executable.Contains(agent.Id))
+        return (await agents.AvailableAsync(token))
             .Select(agent => new PrivateVoiceAgent(agent.Id, agent.Name)).ToArray();
     }
 
     public async Task<PrivateVoiceAccess> SelectAsync(Guid agentId, CancellationToken token) {
-        var (access, caller, provider, revision) = await assistant.VoiceAccessAsync(agentId, token);
+        var (access, caller, provider, revision) = await readAccess(agentId, token);
         if (!access.CanUseVoiceMode) {
             throw new UnauthorizedAccessException();
         }

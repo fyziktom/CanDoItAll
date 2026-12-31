@@ -1,0 +1,148 @@
+@{
+    var draft = Draft;
+    var editor = draft.Model;
+    var review = reviewing;
+    var escalation = editor.ItemKind == CollaborationInboxItemKind.Escalation;
+    var action = draft.OutcomeUnknown ? "Review draft" : draft.IsSaving ? "Saving…" : draft.Context.IsModified() ? "Unsaved draft" : "New item";
+}
+
+<Stack GapScale="LayoutGap.None">
+    <Button Icon="@(draft.Context.IsModified() ? "edit" : "add")" Text="@action" Size="ButtonSize.Small" aria-haspopup="dialog"
+            Click="@(() => open = true)" data-testid="collaboration-create-toggle" />
+    <EditForm EditContext="draft.Context" OnSubmit="@(() => SubmitAsync(draft, review))" data-testid="collaboration-create-form">
+        <DataAnnotationsValidator />
+        <Dialog IsOpen="open" OnClose="Close" CloseOnBackdrop="false" TestId="collaboration-create-dialog"
+                Eyebrow="@(review ? "Step 2 of 2 · Review" : "Step 1 of 2 · Compose")"
+                Title="@(review ? escalation ? "Review escalation" : "Review notification" : "New collaboration item")"
+                Subtitle="Everyone with access to your organization’s inbox can read this thread.">
+            <ChildContent>
+                @if (draft.Message is not null && draft.SavedThreadId is null) {
+                    <Alert role="alert" data-testid="collaboration-create-error">@draft.Message</Alert>
+                }
+                <fieldset disabled="@draft.IsLocked">
+                    @if (!review) {
+                        <Stack GapScale="LayoutGap.Large" AlignItems="AlignItems.Stretch">
+                            <Grid ColumnTemplate="12rem minmax(0,1fr)" Gap="LayoutGap.Medium">
+                                <FormField Text="Type">
+                                    <SelectInput @bind-Value="editor.ItemKind" @bind-Value:after="NotifyAsync" data-testid="collaboration-thread-kind">
+                                        @foreach (var kind in Enum.GetValues<CollaborationInboxItemKind>()) {
+                                            <option value="@kind">@kind</option>
+                                        }
+                                    </SelectInput>
+                                </FormField>
+                                <div>
+                                    <FormField Text="Subject">
+                                        <TextInput @bind-Value="editor.Subject" Immediate="true" @bind-Value:after="NotifyAsync" autofocus
+                                                   placeholder="What needs attention?" data-testid="collaboration-thread-subject" />
+                                    </FormField>
+                                    <ValidationMessage For="@(() => editor.Subject)" />
+                                </div>
+                            </Grid>
+                            <div>
+                                <FormField Text="First message">
+                                    <TextAreaInput @bind-Value="editor.MessageBody" Immediate="true" @bind-Value:after="NotifyAsync" Rows="5"
+                                                   placeholder="@(escalation ? "What decision or action is needed?" : "Share the update with your team…")"
+                                                   data-testid="collaboration-thread-message" />
+                                </FormField>
+                                <ValidationMessage For="@(() => editor.MessageBody)" />
+                            </div>
+                            <SmallText role="status">@(escalation ? "This also appears in Escalations for follow-up." : "This posts an update to the organization’s inbox.")</SmallText>
+                            @if (Chats is not null) {
+                                <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                                    <Button Icon="smart_toy" Text="Start AI chat" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                            Href="@Chats.StartAgentChat" data-testid="collaboration-start-chat" />
+                                    <SmallText>Choose one or more agents in Conversations.</SmallText>
+                                </Cluster>
+                            }
+                        </Stack>
+                    }
+                    else {
+                        <Stack GapScale="LayoutGap.Large" AlignItems="AlignItems.Stretch">
+                            <SurfaceCard Soft="true">
+                                <Stack GapScale="LayoutGap.Small" Style="overflow-wrap:anywhere">
+                                    <SectionHeading>@editor.Subject</SectionHeading>
+                                    <div class="item-preview" data-testid="collaboration-preview">@editor.MessageBody</div>
+                                </Stack>
+                            </SurfaceCard>
+                            <SmallText>Add context if the thread refers to a specific part of the application.</SmallText>
+                            <Grid ColumnTemplate="12rem minmax(0,1fr)" Gap="LayoutGap.Medium">
+                                <FormField Text="Context">
+                                    <SelectInput @bind-Value="editor.ContextKind" @bind-Value:after="NotifyAsync" data-testid="collaboration-thread-context-kind">
+                                        @foreach (var kind in Enum.GetValues<CollaborationContextKind>()) {
+                                            <option value="@kind">@kind</option>
+                                        }
+                                    </SelectInput>
+                                </FormField>
+                                <div>
+                                    <FormField Text="Context label (optional)">
+                                        <TextInput @bind-Value="editor.ContextLabel" Immediate="true" @bind-Value:after="NotifyAsync"
+                                                   placeholder="Release planning" data-testid="collaboration-thread-context-label" />
+                                    </FormField>
+                                    <ValidationMessage For="@(() => editor.ContextLabel)" />
+                                </div>
+                            </Grid>
+                            <div>
+                                <FormField Text="Link in this app (optional)">
+                                    <TextInput @bind-Value="editor.ContextRoute" Immediate="true" @bind-Value:after="NotifyAsync"
+                                               placeholder="/scheduler" data-testid="collaboration-thread-context-route" />
+                                </FormField>
+                                <ValidationMessage For="@(() => editor.ContextRoute)" />
+                            </div>
+                        </Stack>
+                    }
+                </fieldset>
+            </ChildContent>
+            <Footer>
+                <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
+                    <Button Text="@(draft.OutcomeUnknown ? "Discard after checking Threads" : "Discard draft")" Tone="ButtonTone.Default"
+                            Disabled="@draft.IsSaving" Click="@(() => View.PrepareThread(draft, editor.ItemKind))" data-testid="collaboration-discard" />
+                    <Cluster Gap="LayoutGap.Small">
+                        @if (review) {
+                            <Button Text="Back" Tone="ButtonTone.Default" Disabled="@draft.IsLocked" Click="@(() => reviewing = false)" data-testid="collaboration-thread-back" />
+                        }
+                        <Button Text="@(draft.IsSaving ? "Hide" : "Keep draft")" Tone="ButtonTone.Default" Click="Close" data-testid="collaboration-keep" />
+                        @if (!draft.OutcomeUnknown) {
+                            @if (review) {
+                                <Button Text="@(escalation ? "Create escalation" : "Create notification")" Type="submit" IsBusy="@draft.IsSaving" data-testid="collaboration-thread-create" />
+                            }
+                            else {
+                                <Button Text="Review" Icon="arrow_forward" Type="submit" data-testid="collaboration-thread-review" />
+                            }
+                        }
+                    </Cluster>
+                </Cluster>
+            </Footer>
+        </Dialog>
+    </EditForm>
+</Stack>
+
+@code {
+    [Parameter, EditorRequired] public ICollaborationWorkspaceView View { get; set; } = default!;
+    [Parameter, EditorRequired] public CollaborationDraft<CollaborationThreadEditorModel> Draft { get; set; } = default!;
+    [Parameter] public CollaborationChatLinks? Chats { get; set; }
+    [Parameter] public EventCallback Edited { get; set; }
+
+    private bool open;
+    private bool reviewing;
+
+    private void Close() => open = false;
+
+    private Task NotifyAsync() => Edited.InvokeAsync();
+
+    private async Task SubmitAsync(CollaborationDraft<CollaborationThreadEditorModel> draft, bool review) {
+        if (!open || review != reviewing || draft.IsLocked || !ReferenceEquals(View.NewThread, draft)) {
+            return;
+        }
+        if (review) {
+            await View.CreateAsync(draft);
+            return;
+        }
+        var context = draft.Context;
+        await context.ValidateAsync();
+        if (open && !draft.IsLocked && ReferenceEquals(View.NewThread, draft)
+            && !context.GetValidationMessages(context.Field(nameof(draft.Model.Subject))).Any()
+            && !context.GetValidationMessages(context.Field(nameof(draft.Model.MessageBody))).Any()) {
+            reviewing = true;
+        }
+    }
+}

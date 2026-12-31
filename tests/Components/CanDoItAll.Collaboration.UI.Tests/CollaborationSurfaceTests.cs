@@ -75,6 +75,57 @@ public sealed class CollaborationSurfaceTests : BunitContext {
     }
 
     [Fact]
+    public async Task Participant_cards_use_the_recorded_contributors_and_close_on_selection_change() {
+        var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
+        var view = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View;
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-participants]").ClickAsync(new MouseEventArgs()));
+        var dialog = cut.Find("[data-testid=collaboration-participants-dialog]");
+        Assert.Equal(3, cut.FindAll("[data-testid=collaboration-participant]").Count);
+        Assert.Contains("Eva Nováková", dialog.TextContent);
+        Assert.Contains("QA", dialog.TextContent);
+        Assert.DoesNotContain("local-user", dialog.TextContent);
+        Assert.Empty(dialog.QuerySelectorAll("img"));
+        await cut.InvokeAsync(() => view.SelectAsync(view.Workspace!.Threads[1].ThreadId));
+        Assert.Empty(cut.FindAll("[data-testid=collaboration-participants-dialog]"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Chat_navigation_requires_the_host_grant_and_does_not_post_a_message(bool allowed) {
+        using var view = new CollaborationScenarioWorkspace(CollaborationScenario.Representative, () => { });
+        var before = view.Workspace;
+        var cut = Render<CollaborationWorkspaceSurface>(parameters => parameters.Add(item => item.View, view)
+            .Add(item => item.Chats, allowed ? new CollaborationChatLinks("/conversations", "/conversations?new=agents") : null));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-toggle]").ClickAsync(new MouseEventArgs()));
+        if (allowed) {
+            Assert.Equal("/conversations", cut.Find("[data-testid=collaboration-conversations]").GetAttribute("href"));
+            Assert.Equal("/conversations?new=agents", cut.Find("[data-testid=collaboration-new-chat]").GetAttribute("href"));
+            Assert.Equal("/conversations?new=agents", cut.Find("[data-testid=collaboration-start-chat]").GetAttribute("href"));
+        } else {
+            Assert.Empty(cut.FindAll("[data-testid=collaboration-conversations], [data-testid=collaboration-new-chat], [data-testid=collaboration-start-chat]"));
+        }
+        Assert.Same(before, view.Workspace);
+        Assert.Equal(CollaborationDraftStatus.Clean, view.DraftStatus);
+    }
+
+    [Fact]
+    public void Shared_process_context_json_collapses_without_hiding_the_decision_or_user_content() {
+        using var view = new CollaborationScenarioWorkspace(CollaborationScenario.ProcessApproval, () => { });
+        var original = view.Workspace!.SelectedThread!;
+        var cut = Render<CollaborationTranscript>(parameters => parameters.Add(item => item.View, view).Add(item => item.Thread, original));
+        var details = cut.Find("[data-testid=collaboration-project-context]");
+        Assert.False(details.HasAttribute("open"));
+        Assert.Contains("NodeTitle", details.TextContent);
+        Assert.Empty(cut.FindAll("script"));
+        Assert.Contains("Approver: Release lead", cut.Markup);
+        var userPost = original.Messages[0] with { AuthorKind = CollaborationMessageAuthorKind.User };
+        cut.Render(parameters => parameters.Add(item => item.Thread, original with { Messages = [userPost] }));
+        Assert.Empty(cut.FindAll("[data-testid=collaboration-project-context]"));
+        Assert.Equal(userPost.Body, cut.Find("article p").TextContent);
+    }
+
+    [Fact]
     public async Task Paging_both_ways_limits_rendered_messages_and_preserves_the_reply() {
         var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.LongTranscript)));
@@ -160,16 +211,29 @@ public sealed class CollaborationSurfaceTests : BunitContext {
         var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.InvalidDraft)));
         var view = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View;
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-toggle]").ClickAsync(new MouseEventArgs()));
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
         Assert.Contains("The Subject field is required.", cut.Markup);
         Assert.Contains("The MessageBody field is required.", cut.Markup);
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-thread-subject]").Input(new string('a', 241)));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
+        var context = view.NewThread.Context;
+        Assert.NotEmpty(context.GetValidationMessages(context.Field(nameof(CollaborationThreadEditorModel.Subject))));
+        Assert.NotEmpty(context.GetValidationMessages(context.Field(nameof(CollaborationThreadEditorModel.MessageBody))));
         await cut.InvokeAsync(() => {
-            cut.Find("[data-testid=collaboration-thread-subject]").Change(new string('a', 241));
-            cut.Find("[data-testid=collaboration-thread-context-label]").Change(new string('b', 201));
-            cut.Find("[data-testid=collaboration-thread-context-route]").Change(new string('c', 501));
+            cut.Find("[data-testid=collaboration-thread-subject]").Input("Review request");
+            cut.Find("[data-testid=collaboration-thread-message]").Input("Please review.");
         });
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
-        Assert.True(cut.FindAll(".validation-message").Count(message => !string.IsNullOrWhiteSpace(message.TextContent)) >= 4);
+        await cut.InvokeAsync(() => {
+            cut.Find("[data-testid=collaboration-thread-context-label]").Input(new string('b', 201));
+            cut.Find("[data-testid=collaboration-thread-context-route]").Input(new string('c', 501));
+        });
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
+        Assert.NotEmpty(context.GetValidationMessages(context.Field(nameof(CollaborationThreadEditorModel.ContextLabel))));
+        Assert.NotEmpty(context.GetValidationMessages(context.Field(nameof(CollaborationThreadEditorModel.ContextRoute))));
+        Assert.Equal(2, cut.FindAll("[data-testid=collaboration-create-form] .validation-message").Count);
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-keep]").ClickAsync(new MouseEventArgs()));
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-reply-form]").SubmitAsync());
         Assert.Contains("The MessageBody field is required.", cut.Find("[data-testid=collaboration-reply-form]").TextContent);
         var invalidContext = view.Reply.Context;
@@ -190,12 +254,16 @@ public sealed class CollaborationSurfaceTests : BunitContext {
         var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
         var surface = cut.FindComponent<CollaborationWorkspaceSurface>();
         var view = surface.Instance.View;
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-toggle]").ClickAsync(new MouseEventArgs()));
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
         var draft = view.NewThread;
         var messages = draft.Context.GetValidationMessages().ToArray();
         Assert.NotEmpty(messages);
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-keep]").ClickAsync(new MouseEventArgs()));
+        Assert.Empty(cut.FindAll("[data-testid=collaboration-thread-subject]"));
         await cut.InvokeAsync(() => view.SetSectionAsync(CollaborationSection.Threads));
         await cut.InvokeAsync(() => view.SetSectionAsync(CollaborationSection.Inbox));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-toggle]").ClickAsync(new MouseEventArgs()));
         Assert.Same(draft, view.NewThread);
         Assert.Equal(messages, draft.Context.GetValidationMessages());
         Assert.Contains("The Subject field is required.", cut.Markup);
@@ -207,6 +275,7 @@ public sealed class CollaborationSurfaceTests : BunitContext {
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.AdmittedSave)));
         var view = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View;
         var before = view.Workspace!.Threads.Count;
+        await OpenReviewAsync(cut);
         var submit = cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
         cut.WaitForAssertion(() => Assert.True(cut.Find("[data-testid=collaboration-create-form] fieldset").HasAttribute("disabled")));
         Assert.False(cut.Find("[data-testid=collaboration-reply-form] fieldset").HasAttribute("disabled"));
@@ -221,6 +290,7 @@ public sealed class CollaborationSurfaceTests : BunitContext {
         var cut = Render<CanDoItAll.Collaboration.UiSandbox.Components.Home>();
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.SavedWithRefreshWarning)));
         var view = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View;
+        await OpenReviewAsync(cut);
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
         Assert.Contains("Saved successfully", cut.Markup);
         Assert.NotNull(view.NewThread.SavedThreadId);
@@ -229,9 +299,16 @@ public sealed class CollaborationSurfaceTests : BunitContext {
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-scenario]").Change(nameof(CollaborationScenario.OwnerRefusal)));
         view = cut.FindComponent<CollaborationWorkspaceSurface>().Instance.View;
         var draft = view.NewThread;
+        await OpenReviewAsync(cut);
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
         Assert.Same(draft, view.NewThread);
         Assert.Equal("Draft collaboration item", draft.Model.Subject);
-        Assert.Contains("owner refused", cut.Markup);
+        Assert.Contains("owner refused", cut.Find("[data-testid=collaboration-create-error]").TextContent);
+    }
+
+    private static async Task OpenReviewAsync(IRenderedComponent<CanDoItAll.Collaboration.UiSandbox.Components.Home> cut) {
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-toggle]").ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
+        Assert.Equal("Unsent scenario text.", cut.Find("[data-testid=collaboration-preview]").TextContent);
     }
 }

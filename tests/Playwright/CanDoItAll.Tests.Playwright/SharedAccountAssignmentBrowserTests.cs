@@ -37,7 +37,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
     private static Dictionary<string, string?> SharedServiceSettings(ApiAccessProductionHost shared) =>
         HostServiceSettings(shared, SharedSettings(shared));
 
-    private static Dictionary<string, string?> HostServiceSettings(ApiAccessProductionHost shared, Dictionary<string, string?> settings) {
+    internal static Dictionary<string, string?> HostServiceSettings(ApiAccessProductionHost shared, Dictionary<string, string?> settings) {
         settings["DataProtection:KeyProtection:Provider"] = "Certificate";
         settings["DataProtection:KeyProtection:CertificatePath"] = shared.CertificatePath;
         settings["SecretVault:Provider"] = "Auto";

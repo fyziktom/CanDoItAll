@@ -7,9 +7,11 @@ public sealed partial class PrivateConversationService {
         var actor = await ActorAsync(token);
         var direct = request.Kind == ConversationKind.Direct;
         var title = request.Title.Trim();
+        var agentIds = request.AgentIds?.Order().ToArray() ?? [];
         var recipients = request.Recipients.Order().ToArray();
         if (request.SubmissionId == Guid.Empty || !Enum.IsDefined(request.Kind) ||
-            recipients.Length is < 1 or >= ConversationLimits.Members ||
+            recipients.Length >= ConversationLimits.Members || (recipients.Length == 0 && agentIds.Length == 0) ||
+            (direct && agentIds.Length > 0) ||
             recipients.Contains(Guid.Empty) || recipients.Contains(actor.UserId) ||
             recipients.Distinct().Count() != recipients.Length || (direct && recipients.Length != 1) ||
             (!direct && title.Length is 0 or > ConversationLimits.Title) || title.Contains('\0')) {
@@ -19,6 +21,7 @@ public sealed partial class PrivateConversationService {
             title = string.Empty;
         }
 
+        var agents = await ResolveAgentsAsync(agentIds, token);
         var people = new List<ConversationPerson>();
         foreach (var id in recipients) {
             people.Add(await RecipientAsync(id, token));
@@ -31,9 +34,10 @@ public sealed partial class PrivateConversationService {
             var prior = await (from receipt in db.Set<PrivateStartReceipt>()
                                join chat in chats on receipt.ConversationId equals chat.Id
                                where receipt.UserId == actor.UserId && receipt.SubmissionId == request.SubmissionId
-                               select new { Chat = chat, receipt.Recipients }).SingleOrDefaultAsync(token);
+                               select new { Chat = chat, receipt.Recipients, receipt.AgentIds }).SingleOrDefaultAsync(token);
             if (prior is not null) {
-                if (prior.Chat.Kind != request.Kind || prior.Chat.Title != title || !prior.Recipients.SequenceEqual(recipients)) {
+                if (prior.Chat.Kind != request.Kind || prior.Chat.Title != title || !prior.Recipients.SequenceEqual(recipients) ||
+                    !(prior.AgentIds ?? []).SequenceEqual(agentIds)) {
                     throw new ConversationRejectedException(ReplayConflict, ConversationFailure.SubmissionConflict);
                 }
                 return prior.Chat.Id;
@@ -48,13 +52,18 @@ public sealed partial class PrivateConversationService {
             };
             if (existing is null) {
                 db.Add(conversation);
-                db.Add(NewMember(actor, conversation.Id, now, active: true));
+                var sponsor = NewMember(actor, conversation.Id, now, active: true);
+                db.Add(sponsor);
+                foreach (var agent in agents) {
+                    db.Add(new PrivateChatAgent { MembershipId = sponsor.Id, AgentId = agent.Id, Name = agent.Name });
+                }
                 foreach (var recipient in people) {
                     db.Add(NewMember(recipient, conversation.Id, now, active: direct));
                 }
             }
             db.Add(new PrivateStartReceipt {
-                UserId = actor.UserId, SubmissionId = request.SubmissionId, ConversationId = conversation.Id, Recipients = recipients
+                UserId = actor.UserId, SubmissionId = request.SubmissionId, ConversationId = conversation.Id, Recipients = recipients,
+                AgentIds = agentIds
             });
             return conversation.Id;
         }, token);
@@ -118,7 +127,13 @@ public sealed partial class PrivateConversationService {
             return Task.CompletedTask;
         }, expected: expected);
 
-    public async Task<Guid> SendAsync(SendConversationMessage request, CancellationToken token = default) {
+    public Task<Guid> SendAsync(SendConversationMessage request, CancellationToken token = default) =>
+        SendCoreAsync(request, null, token);
+
+    public Task<Guid> PublishAgentReplyAsync(ConversationMembershipKey membership, Guid operation, Guid agentId, string text,
+        CancellationToken token) => SendCoreAsync(new(membership.ConversationId, operation, text, MembershipId: membership.MembershipId), agentId, token);
+
+    private async Task<Guid> SendCoreAsync(SendConversationMessage request, Guid? agentId, CancellationToken token) {
         var actor = await ActorAsync(token);
         var body = request.Body.Trim();
         var reference = request.Reference;
@@ -139,11 +154,21 @@ public sealed partial class PrivateConversationService {
                 if (reference is not null && !await CanReferenceAsync(reference, token)) {
                     throw new ConversationRejectedException("That reference is unavailable.");
                 }
+                var author = actor.DisplayName;
+                if (agentId.HasValue) {
+                    author = await (from assignment in db.Set<PrivateChatAgent>()
+                                    join activity in db.Set<PrivateAgentActivity>() on assignment.MembershipId equals activity.MembershipId
+                                    where assignment.MembershipId == member.Id && assignment.AgentId == agentId &&
+                                        activity.AgentId == agentId && activity.Id == request.SubmissionId &&
+                                        activity.Stage == ConversationAgentStage.Completed && activity.Answer == request.Body
+                                    select assignment.Name).SingleOrDefaultAsync(token)
+                        ?? throw new ConversationRejectedException("This answer is unavailable or the agent has left the conversation.");
+                }
                 var messages = db.Set<PrivateMessage>();
                 var replay = await messages.SingleOrDefaultAsync(
                     item => item.AuthorId == actor.UserId && item.SubmissionId == request.SubmissionId, token);
                 if (replay is not null) {
-                    if (replay.MembershipId != member.Id || replay.Body != body || ReferenceOf(replay) != reference) {
+                    if (replay.MembershipId != member.Id || replay.AgentId != agentId || replay.Body != body || ReferenceOf(replay) != reference) {
                         throw new ConversationRejectedException(ReplayConflict, ConversationFailure.SubmissionConflict);
                     }
                     return replay.Id;
@@ -152,7 +177,7 @@ public sealed partial class PrivateConversationService {
                 chat.LastSequence = checked(chat.LastSequence + 1);
                 chat.UpdatedAtUtc = clock.GetUtcNow();
                 var message = new PrivateMessage {
-                    ConversationId = chat.Id, Sequence = chat.LastSequence, AuthorId = actor.UserId, AuthorName = actor.DisplayName,
+                    ConversationId = chat.Id, Sequence = chat.LastSequence, AuthorId = actor.UserId, AuthorName = author, AgentId = agentId,
                     MembershipId = member.Id, Body = body, CreatedAtUtc = chat.UpdatedAtUtc, SubmissionId = request.SubmissionId,
                     TargetKind = reference?.Kind, TargetId = reference?.Id, TargetProjectId = reference?.ProjectId,
                     TargetLifetimeId = reference?.LifetimeId

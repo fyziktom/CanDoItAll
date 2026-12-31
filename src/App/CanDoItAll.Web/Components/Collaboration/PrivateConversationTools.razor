@@ -21,10 +21,12 @@
     <Button Text="Agents" Icon="smart_toy" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
             title="Ask agents and review your history" aria-expanded="@Expanded(Tool.Agents)"
             Click="@(() => ToggleAsync(Tool.Agents, ShowAgentsAsync))" data-testid="private-tools-toggle" />
-    <Button Text="Shared" Icon="share" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
-            title="Manage shared transcripts" aria-expanded="@Expanded(Tool.Links)"
-            Click="@(() => ToggleAsync(Tool.Links, () => ReadGrantsAsync(0)))" data-testid="private-shares" />
-    @if (CanRecommend) {
+    @if (!Context.IsPersonal) {
+        <Button Text="Shared" Icon="share" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                title="Manage shared transcripts" aria-expanded="@Expanded(Tool.Links)"
+                Click="@(() => ToggleAsync(Tool.Links, () => ReadGrantsAsync(0)))" data-testid="private-shares" />
+    }
+    @if (!Context.IsPersonal && CanRecommend) {
         <Button Text="Advice" Icon="rate_review" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
                 title="Recommend a process action" aria-expanded="@Expanded(Tool.Advice)"
                 Click="@(() => ChangePanel(panel == Tool.Advice ? Tool.None : Tool.Advice))" />
@@ -190,8 +192,10 @@
                                 <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                                     <Button Text="Copy this answer to my draft" Disabled="busy" Tone="ButtonTone.Default"
                                             Click="@(() => RunAsync(() => CopyExcerptAsync(item)))" />
-                                    <Button Text="Share read-only" Disabled="busy" Tone="ButtonTone.Default"
-                                            Click="@(() => RunAsync(() => PrepareShareAsync(item)))" data-testid="private-agent-share" />
+                                    @if (!Context.IsPersonal) {
+                                        <Button Text="Share read-only" Disabled="busy" Tone="ButtonTone.Default"
+                                                Click="@(() => RunAsync(() => PrepareShareAsync(item)))" data-testid="private-agent-share" />
+                                    }
                                 </Cluster>
                                 @if (shareable.Count > 0 && shareable[0] == item) {
                                     <FormField Text="Only this participant can read the approved exchanges">

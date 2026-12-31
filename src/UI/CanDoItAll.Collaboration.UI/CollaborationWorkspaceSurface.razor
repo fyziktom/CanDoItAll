@@ -1,7 +1,6 @@
 @using CanDoItAll.Editing.UI
 @{
     var create = View.NewThread;
-    var newThreadEditor = create.Model;
     var reply = View.Reply;
     var replyEditor = reply.Model;
     var target = View.Target;
@@ -21,6 +20,10 @@
     <Header>
         <PageHeader Title="Collaboration" Compact="true">
             <Actions>
+                @if (Chats is not null) {
+                    <Button Text="New AI chat" Icon="smart_toy" Href="@Chats.StartAgentChat" data-testid="collaboration-new-chat" />
+                    <Button Text="Conversations" Icon="forum" Tone="ButtonTone.Default" Href="@Chats.Conversations" data-testid="collaboration-conversations" />
+                }
                 <PageHeaderActionButton Icon="refresh" Label="Refresh" Click="View.RefreshAsync" data-testid="collaboration-refresh" />
                 <PageHeaderActionButton Icon="calendar_month" Label="Open scheduler" Click="View.OpenScheduler" />
             </Actions>
@@ -48,7 +51,7 @@
                 }
             </Cluster>
         }
-        <ListDetailShell ListPaneWidth="24rem" Dense="true" ListPaneClass="min-h-0" DetailPaneClass="min-h-0">
+        <ListDetailShell ListPaneWidth="26rem" Dense="true" ListPaneClass="min-h-0" DetailPaneClass="min-h-0">
             <ListHeader>
                 <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
                     <Tabs SelectedIndex="@SelectedIndex"
@@ -56,7 +59,7 @@
                           NoContent="true" AriaLabel="Collaboration sections"
                           Density="TabsDensity.Compact"
                           BorderMode="TabsBorderMode.Soft"
-                          OverflowMode="TabsOverflowMode.Wrap"
+                          OverflowMode="TabsOverflowMode.Scroll"
                           data-testid="collaboration-tabs">
                         <TabItems>
                             <TabsItem Text="Inbox" BadgeText="@ResolveBadgeText(workspace.ShellState.UnreadCount)" />
@@ -64,97 +67,29 @@
                             <TabsItem Text="Escalations" BadgeText="@ResolveBadgeText(workspace.Totals.Escalations)" />
                         </TabItems>
                     </Tabs>
-                    @if (View.Section != CollaborationSection.Threads) {
-                        <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
-                            <Button Text="Unread only" aria-pressed="@View.UnreadOnly.ToString().ToLowerInvariant()"
-                                    Tone="@(View.UnreadOnly ? ButtonTone.Info : ButtonTone.Default)" Size="ButtonSize.Small"
-                                    Click="@(() => View.SetUnreadOnlyAsync(true))" data-testid="collaboration-filter-unread" />
-                            <Button Text="Show all" aria-pressed="@((!View.UnreadOnly).ToString().ToLowerInvariant())"
-                                    Tone="@(View.UnreadOnly ? ButtonTone.Default : ButtonTone.Info)" Size="ButtonSize.Small"
-                                    Click="@(() => View.SetUnreadOnlyAsync(false))" data-testid="collaboration-filter-all" />
-                        </Cluster>
-                    }
+                    <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween" Wrap="FlexWrap.Wrap">
+                        <CollaborationCreateWizard @key="create" View="View" Draft="create" Chats="Chats" Edited="StateHasChanged" />
+                        @if (View.Section != CollaborationSection.Threads) {
+                            <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                                <Button Text="Unread only" aria-pressed="@View.UnreadOnly.ToString().ToLowerInvariant()"
+                                        Tone="@(View.UnreadOnly ? ButtonTone.Info : ButtonTone.Default)" Size="ButtonSize.Small"
+                                        Click="@(() => View.SetUnreadOnlyAsync(true))" data-testid="collaboration-filter-unread" />
+                                <Button Text="Show all" aria-pressed="@((!View.UnreadOnly).ToString().ToLowerInvariant())"
+                                        Tone="@(View.UnreadOnly ? ButtonTone.Default : ButtonTone.Info)" Size="ButtonSize.Small"
+                                        Click="@(() => View.SetUnreadOnlyAsync(false))" data-testid="collaboration-filter-all" />
+                            </Cluster>
+                        }
+                    </Split>
                 </Stack>
             </ListHeader>
             <ListContent>
                 <section class="thread-list" aria-label="@View.Section" data-testid="collaboration-thread-list">
-                    <section hidden="@(View.Section != CollaborationSection.Inbox)">
-                        <details data-testid="collaboration-create-disclosure">
-                            <summary class="cursor-pointer font-semibold text-chrome-950" data-testid="collaboration-create-toggle">
-                                New collaboration item
-                                @if (create.OutcomeUnknown) {
-                                    <StatusBadge Tone="warning" Text="Review required" />
-                                } else if (create.IsSaving) {
-                                    <StatusBadge Tone="info" Text="Saving" />
-                                } else if (create.Context.IsModified()) {
-                                    <StatusBadge Tone="neutral" Text="Unsaved draft" />
-                                }
-                            </summary>
-                            <EditForm EditContext="create.Context" @key="create" OnSubmit="@(() => View.CreateAsync(create))" data-testid="collaboration-create-form">
-                                <fieldset disabled="@create.IsLocked">
-                                    <DataAnnotationsValidator />
-                                    <Grid Gap="LayoutGap.Small" Columns="1" Class="mt-2">
-                                        <div>
-                                            <FormField Text="Subject">
-                                                <TextInput @bind-Value="newThreadEditor.Subject" @oninput="@(args => CaptureThreadInput(create, args, nameof(newThreadEditor.Subject), value => newThreadEditor.Subject = value))" class="form-input ui-input ui-input--outlined" data-testid="collaboration-thread-subject" />
-                                            </FormField>
-                                            <ValidationMessage For="@(() => newThreadEditor.Subject)" />
-                                        </div>
-                                        <div>
-                                            <FormField Text="Item kind">
-                                                <SelectInput @bind-Value="newThreadEditor.ItemKind" data-testid="collaboration-thread-kind">
-                                                    @foreach (var kind in Enum.GetValues<CollaborationInboxItemKind>()) {
-                                                        <option value="@kind">@kind</option>
-                                                    }
-                                                </SelectInput>
-                                            </FormField>
-                                        </div>
-                                    </Grid>
-                                    <Grid Gap="LayoutGap.Small" Columns="1" Class="mt-2">
-                                        <FormField Text="Context kind">
-                                            <SelectInput @bind-Value="newThreadEditor.ContextKind" data-testid="collaboration-thread-context-kind">
-                                                @foreach (var kind in Enum.GetValues<CollaborationContextKind>()) {
-                                                    <option value="@kind">@kind</option>
-                                                }
-                                            </SelectInput>
-                                        </FormField>
-                                        <div>
-                                            <FormField Text="Context label">
-                                                <TextInput @bind-Value="newThreadEditor.ContextLabel" @oninput="@(args => CaptureThreadInput(create, args, nameof(newThreadEditor.ContextLabel), value => newThreadEditor.ContextLabel = value))" class="form-input ui-input ui-input--outlined" data-testid="collaboration-thread-context-label" />
-                                            </FormField>
-                                            <ValidationMessage For="@(() => newThreadEditor.ContextLabel)" />
-                                        </div>
-                                    </Grid>
-                                    <div class="mt-2">
-                                        <FormField Text="Context route">
-                                            <TextInput @bind-Value="newThreadEditor.ContextRoute" @oninput="@(args => CaptureThreadInput(create, args, nameof(newThreadEditor.ContextRoute), value => newThreadEditor.ContextRoute = value))" class="form-input ui-input ui-input--outlined" placeholder="/processes" data-testid="collaboration-thread-context-route" />
-                                        </FormField>
-                                        <ValidationMessage For="@(() => newThreadEditor.ContextRoute)" />
-                                    </div>
-                                    <div class="mt-2">
-                                        <FormField Text="First message">
-                                            <TextAreaInput @bind-Value="newThreadEditor.MessageBody" @oninput="@(args => CaptureThreadInput(create, args, nameof(newThreadEditor.MessageBody), value => newThreadEditor.MessageBody = value))" Rows="3" data-testid="collaboration-thread-message" />
-                                        </FormField>
-                                        <ValidationMessage For="@(() => newThreadEditor.MessageBody)" />
-                                    </div>
-                                    <Cluster Gap="LayoutGap.Small" Class="mt-2">
-                                        <Button Text="Create item" Type="submit" data-testid="collaboration-thread-create" />
-                                        <Button Text="Reset" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => View.PrepareThread(create, newThreadEditor.ItemKind))" />
-                                    </Cluster>
-                                </fieldset>
-                            </EditForm>
-                        </details>
-                        @if (create.OutcomeUnknown) {
-                            <Button Text="Start a new draft after reviewing Threads" Click="@(() => View.PrepareThread(create, create.Model.ItemKind))" />
-                        }
-                    </section>
-
                     @if (View.Workspace is null) {
                         <EmptyState Title="Workspace unavailable" Description="Wait for the current read or use Refresh to retry." />
                     }
                     else if (View.Section == CollaborationSection.Threads) {
                         @if (workspace.Threads.Count == 0) {
-                            <EmptyState Title="No threads yet" Description="Open Inbox to create a notification or escalation." />
+                            <EmptyState Title="No threads yet" Description="Select New item to create a notification or escalation." />
                         }
                         @foreach (var item in workspace.Threads) {
                             <div @key="(View.Section, item.ThreadId)" data-testid="collaboration-thread-item">
@@ -174,7 +109,7 @@
                         var escalations = View.Section == CollaborationSection.Escalations;
                         @if (items.Count == 0) {
                             <EmptyState Title="@(View.UnreadOnly ? "No unread items" : escalations ? "No escalations" : "Inbox is empty")"
-                                        Description="@(View.UnreadOnly ? "Select Show all to include read items." : "Create a notification or escalation from Inbox.")" />
+                                        Description="@(View.UnreadOnly ? "Select Show all to include read items." : "Select New item to create a notification or escalation.")" />
                         }
                         @foreach (var item in items) {
                             <div @key="(View.Section, item.ThreadId)" data-testid="@(escalations ? "collaboration-escalation-item" : "collaboration-inbox-item")">
@@ -208,8 +143,12 @@
                 @if (workspace.SelectedThread is { } thread) {
                     <Grid ColumnTemplate="minmax(0,1fr) auto" Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
                         <Stack GapScale="LayoutGap.Tiny" AlignItems="AlignItems.Stretch" Style="overflow-wrap:anywhere">
-                            <SectionHeading role="heading" aria-level="2" data-testid="collaboration-thread-title">@thread.Subject</SectionHeading>
-                            <SmallText>@thread.ContextLabel · @thread.Participants.Count @(thread.Participants.Count == 1 ? "participant" : "participants") · @thread.LastSequence @(thread.LastSequence == 1 ? "message" : "messages")</SmallText>
+                            <SectionHeading role="heading" aria-level="2" Style="font-size:1.125rem; line-height:1.4" data-testid="collaboration-thread-title">@thread.Subject</SectionHeading>
+                            <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
+                                <SmallText>@thread.ContextLabel</SmallText>
+                                <CollaborationParticipants @key="thread.ThreadId" Thread="thread" />
+                                <SmallText>@thread.LastSequence @(thread.LastSequence == 1 ? "message" : "messages")</SmallText>
+                            </Cluster>
                         </Stack>
                         <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" AlignItems="AlignItems.Center">
                             <StatusBadge Tone="@ResolveItemTone(thread.ItemKind)" Text="@thread.ItemKind.ToString()" />

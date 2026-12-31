@@ -8,6 +8,7 @@
     <DraftNavigationGuard EditorName="Conversations" MustRetain="@(View.Dirty || View.Saving)" IsBusy="View.Saving" KeepsEditor="KeepsEditor" />
 }
 
+<div class="private-layout">
 <PageScaffold FillHeight="true" Mode="PageScaffoldMode.FocusWorkbench" MaxWidthClass="max-w-full" data-testid="private-workspace" data-interactive="@Interactive.ToString().ToLowerInvariant()"
               data-selected-id="@View.Detail?.Summary.ConversationId">
     <Header>
@@ -16,7 +17,7 @@
                 @if (View.Actor is not null && View.Detail is null) {
                     @Archive
                 }
-                <Button Icon="add" Text="New conversation" Click="@(() => View.ShowAsync(ConversationPanel.New))"
+                <Button Icon="add" Text="@(View.IsPersonal ? "New agent chat" : "New conversation")" Click="@(() => View.ShowAsync(ConversationPanel.New))"
                         Disabled="@(busy || View.Actor is null)" data-testid="private-new" />
                 <PageHeaderActionButton Icon="refresh" Label="Refresh" Click="View.RefreshAsync" Disabled="busy" data-testid="private-refresh" />
             </Actions>
@@ -30,7 +31,7 @@
             <SmallText role="status">Loading conversations…</SmallText>
         }
         @if (View.Actor is not null) {
-            <ListDetailShell ListPaneWidth="21rem" Dense="true" ListPaneClass="min-h-0" DetailPaneClass="min-h-0">
+            <ListDetailShell ListPaneWidth="21rem" Dense="true" ListPaneClass="min-h-0" DetailPaneClass="min-h-0 private-detail">
                 <ListHeader>
                     <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                         <Button Text="Inbox" Tone="@(View.Archived ? ButtonTone.Default : ButtonTone.Info)" Size="ButtonSize.Small"
@@ -90,10 +91,10 @@
                             @Portrait(summary)
                             <div class="private-name">
                                 <strong title="@summary.Title" data-testid="private-title">@summary.Title</strong>
-                                <small>@(summary.Kind == ConversationKind.Group ? $"Group · {detail.Members.Count} members" : "Direct message")@(summary.Archived ? " · Archived" : null)</small>
+                                <small>@(detail.Agents.Count > 0 ? string.Join(", ", detail.Agents.Select(agent => agent.Name)) : summary.Kind == ConversationKind.Group ? "Group" : "Direct message")@(summary.Archived ? " · Archived" : null)</small>
                             </div>
                             <Cluster Gap="LayoutGap.Small">
-                                <Button Text="Members" Icon="group" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
+                                <Button Text="@($"{detail.Members.Count + detail.Agents.Count} participants")" Icon="group" aria-haspopup="dialog" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
                                         Click="@(() => View.ShowAsync(panel == ConversationPanel.Members ? ConversationPanel.None : ConversationPanel.Members))" data-testid="private-members" />
                                 <Button Text="Mark read" Icon="done_all" Size="ButtonSize.Small" Tone="ButtonTone.Default"
                                         Disabled="@(busy || summary.UnreadCount == 0 || detail.HasNewer || detail.Messages.Count == 0)"
@@ -139,6 +140,12 @@
                                             <Button Icon="close" title="Clear draft" aria-label="Clear draft" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                                     Disabled="View.Saving" Click="@(() => View.Discard(editor))" />
                                         }
+                                        @if (selected.Agents.Any(agent => agent.SponsorId == View.Actor?.UserId)) {
+                                            <Button Text="Ask AI" Icon="auto_awesome" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                                    title="Review your question and recent messages before asking agents" aria-haspopup="dialog"
+                                                    Disabled="@(busy || editor.Unconfirmed || editor.Reference is not null || string.IsNullOrWhiteSpace(editor.Body))"
+                                                    Click="@(() => View.ShowAsync(ConversationPanel.Ask))" data-testid="private-ask" />
+                                        }
                                         <Button Text="@(editor.Unconfirmed ? "Retry" : "Send")" Icon="send" Tone="ButtonTone.Info"
                                                 Disabled="@(busy || panel == ConversationPanel.Link || string.IsNullOrWhiteSpace(editor.Body))"
                                                 Click="@(() => View.SendAsync(editor))" data-testid="private-send" />
@@ -153,12 +160,13 @@
                     }
                 </DetailContent>
             </ListDetailShell>
-            @if (panel is ConversationPanel.New or ConversationPanel.Members or ConversationPanel.Invite or ConversationPanel.Tag or ConversationPanel.Link) {
+            @if (panel is ConversationPanel.New or ConversationPanel.Members or ConversationPanel.Invite or ConversationPanel.Tag or ConversationPanel.Link or ConversationPanel.Agents or ConversationPanel.Ask) {
                 <PrivateConversationPicker @key="View.Picker" View="View" />
             }
         }
     </ChildContent>
 </PageScaffold>
+</div>
 
 @code {
     [Parameter, EditorRequired] public IPrivateConversationsView View { get; set; } = default!;

@@ -6,7 +6,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
     private static async Task CaptureConversationAsync(IPage page, string state) {
         var directory = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "output", "playwright", "collaboration-review");
         Directory.CreateDirectory(directory);
-        await page.ScreenshotAsync(new() { Path = Path.Combine(directory, $"private-{state}.png") });
+        await page.ScreenshotAsync(new() { Path = Path.Combine(directory, $"private-{state}.png"), Animations = ScreenshotAnimations.Disabled });
     }
 
     private static async Task VerifyConversationLayoutAsync(IPage page, string state, bool pane = false) {

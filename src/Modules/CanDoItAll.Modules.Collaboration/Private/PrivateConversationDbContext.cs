@@ -14,6 +14,7 @@ public sealed class PrivateConversationDbContext(DbContextOptions<PrivateConvers
         modelBuilder.ApplyConfiguration(new PrivateAgentShareConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateAgentParticipationConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateAgentActivityConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateChatAgentConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateReviewReceiptConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateArchiveCopyConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateArchiveEntryConfiguration());
@@ -81,6 +82,7 @@ internal sealed class PrivateMessage {
     public long Sequence { get; init; }
     public Guid AuthorId { get; init; }
     public Guid MembershipId { get; init; }
+    public Guid? AgentId { get; init; }
     public string AuthorName { get; init; } = string.Empty;
     public Guid SubmissionId { get; init; }
     public string Body { get; init; } = string.Empty;
@@ -133,6 +135,7 @@ internal sealed class PrivateStartReceipt {
     public Guid UserId { get; init; }
     public Guid SubmissionId { get; init; }
     public Guid ConversationId { get; init; }
+    public Guid[]? AgentIds { get; init; }
     public Guid[] Recipients { get; init; } = [];
 }
 

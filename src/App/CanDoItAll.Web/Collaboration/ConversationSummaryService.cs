@@ -5,7 +5,6 @@ using CanDoItAll.AgentFramework.Llm.SimpleChats.Ports;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workbench;
-using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Web.Collaboration;
@@ -13,7 +12,10 @@ namespace CanDoItAll.Web.Collaboration;
 internal sealed record ConversationProposal(string Text, string Model, LlmChatUsage? Usage);
 internal sealed record ConversationBlockParent(Guid Id, string Key, string Title);
 
-internal sealed class ConversationSummaryService(ConversationReviewOperations reviews, SharedProjectWebSession session,
+internal delegate Task<bool> CanGenerateConversationSummary(Guid userId, CancellationToken token);
+
+internal sealed class ConversationSummaryService(ConversationReviewOperations reviews, ISharedProjectSession session,
+    CanGenerateConversationSummary canGenerate,
     ILlmChatDefinitionUiGateway definitions, ILlmChatConversationUiGateway chats, ILlmChatOperationUiGateway operations,
     SharedProjectStructure structure, SharedProjectPortfolio projects, ProjectStructureAgentService nodes,
     IConversationLinks links, IPrivateConversations conversations) {
@@ -22,13 +24,7 @@ internal sealed class ConversationSummaryService(ConversationReviewOperations re
 
     private async Task<bool> CanGenerateAsync(ConversationReviewSource source, CancellationToken token) {
         var actor = await reviews.RequireAsync(source, token);
-        var account = await session.RequireAccountAsync(token);
-        if (actor.UserId != account.UserId) {
-            throw new UnauthorizedAccessException();
-        }
-        return account.Scopes.Contains(ApiAccessScopeNames.ReadLlmChats) &&
-            account.Scopes.Contains(ApiAccessScopeNames.ManageLlmChats) &&
-            account.Scopes.Contains(ApiAccessScopeNames.ExecuteLlmChats);
+        return await canGenerate(actor.UserId, token);
     }
 
     public async Task<LlmChatDefinitionListItem[]> ChoicesAsync(ConversationReviewSource source, string search, CancellationToken token) {
@@ -45,7 +41,7 @@ internal sealed class ConversationSummaryService(ConversationReviewOperations re
 
     public static string Prompt(ConversationReviewKind kind, ConversationReviewSource source) {
         var instruction = kind switch {
-            ConversationReviewKind.Summary => "Summarize only the selection. Separate evidence, decisions and rationale, ideas, rejected options, unresolved questions, risks and tasks. Preserve contradictions. Include dates and owners only when stated. Mark gaps.",
+            ConversationReviewKind.Summary => "Summarize only the selection. Separate evidence, decisions and rationale, ideas, rejected options, unresolved questions, risks and tasks. Preserve contradictions. Include dates and owners only when stated. Mark gaps. Write plain text without Markdown formatting.",
             ConversationReviewKind.Tags => "Suggest one short topic tag of at most 60 characters. Return only the tag.",
             ConversationReviewKind.TaskTitle => "Suggest one actionable task title of at most 200 characters. Return only the title.",
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
@@ -124,9 +120,7 @@ internal sealed class ConversationSummaryService(ConversationReviewOperations re
         }
         async ValueTask AuthorizeAsync(CancellationToken current) {
             var actor = await reviews.RequireAsync(source, current);
-            if (await session.RequireCurrentAsync(current) is not SharedProjectActor.Member member || member.AccountId != actor.UserId) {
-                throw new UnauthorizedAccessException();
-            }
+            await ConversationTaskService.RequireAuthorAsync(session, actor.UserId, current);
             await projects.RequireStructureAsync(graph.Project, write: true, current);
             if (parent is not null) {
                 var currentGraph = await structure.ReadAsync(target.Id, current);

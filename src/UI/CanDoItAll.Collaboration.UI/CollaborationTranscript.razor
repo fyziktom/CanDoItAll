@@ -1,4 +1,3 @@
-@using System.Globalization
 @using Microsoft.JSInterop
 @inject IJSRuntime JS
 @{
@@ -50,7 +49,7 @@
                         @if (startsDay) {
                             <div class="day" data-testid="collaboration-day">@(sent.Date == DateTime.Today ? "Today" : sent.ToString("D"))</div>
                         }
-                        <Avatar Size="AvatarSize.Small" FallbackText="@Initials(message.AuthorName)" UseDefaultImageWhenMissing="false" aria-hidden="true" />
+                        <Avatar Size="AvatarSize.Small" FallbackText="@CollaborationParticipants.Initials(message.AuthorName)" UseDefaultImageWhenMissing="false" aria-hidden="true" />
                         <div class="bubble">
                             <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" AlignItems="AlignItems.Center">
                                 <strong>@message.AuthorName</strong>
@@ -68,7 +67,17 @@
                                     <StatusBadge Tone="neutral" Text="System message" />
                                 }
                             </Cluster>
-                            <p>@message.Body</p>
+                            @if (ProjectContext(message) is { } context) {
+                                <p>@context.Before</p>
+                                <details data-testid="collaboration-project-context">
+                                    <summary>Project structure context (JSON)</summary>
+                                    <pre>@context.Json</pre>
+                                </details>
+                                <p>@context.After</p>
+                            }
+                            else {
+                                <p>@message.Body</p>
+                            }
                         </div>
                     </article>
                 }
@@ -93,13 +102,22 @@
 
     private long jumpVersion;
 
-    private static string Initials(string name) {
-        var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return words.Length switch {
-            0 => "?",
-            1 => StringInfo.GetNextTextElement(words[0]),
-            _ => StringInfo.GetNextTextElement(words[0]) + StringInfo.GetNextTextElement(words[^1])
-        };
+    private static (string Before, string Json, string After)? ProjectContext(CollaborationMessageSummary message) {
+        const string marker = "Project structure context JSON:";
+        if (message.AuthorKind != CollaborationMessageAuthorKind.System) {
+            return null;
+        }
+        var body = message.Body;
+        var start = body.IndexOf(marker, StringComparison.Ordinal);
+        if (start < 0 || start > 0 && body[start - 1] != '\n') {
+            return null;
+        }
+        var end = body.IndexOf('\n', start);
+        var json = body[(start + marker.Length)..(end < 0 ? body.Length : end)].Trim();
+        if (!json.StartsWith('{') || !json.EndsWith('}')) {
+            return null;
+        }
+        return (body[..start].TrimEnd('\r', '\n'), json, end < 0 ? string.Empty : body[(end + 1)..]);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender) {

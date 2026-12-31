@@ -12,7 +12,9 @@ public sealed class PrivateConversationSession(
     Action changed,
     Action<ConversationLocation, UrlHistoryMode> publish,
     Action<string> navigate,
-    Func<Task> refreshBadge) : IPrivateConversationsView, IDisposable {
+    Func<Task> refreshBadge,
+    IConversationAgentDirectory? directory = null,
+    IConversationRounds? rounds = null) : IPrivateConversationsView, IDisposable {
     private readonly CancellationTokenSource lifetime = new();
     private readonly Dictionary<Guid, ConversationComposer> drafts = [];
     private readonly Dictionary<Guid, ConversationPosition> positions = [];
@@ -22,6 +24,7 @@ public sealed class PrivateConversationSession(
     private string? commandError;
     private bool disposed;
 
+    public bool IsPersonal => accounts.IsPersonal;
     public ConversationPerson? Actor { get; private set; }
     public IReadOnlyList<ConversationSummary> Items { get; private set; } = [];
     public ConversationSummary? Invitation { get; private set; }
@@ -37,7 +40,7 @@ public sealed class PrivateConversationSession(
     public bool Saving { get; private set; }
     public bool Loading { get; private set; }
     public bool Dirty => Composer?.IsDirty == true || drafts.Count > 0 ||
-        Picker.Panel == ConversationPanel.New && (Picker.Recipients.Count > 0 || !string.IsNullOrWhiteSpace(Picker.Title));
+        Picker.Panel == ConversationPanel.New && (Picker.SelectedAgents.Count > 0 || Picker.Recipients.Count > 0 || !string.IsNullOrWhiteSpace(Picker.Title));
     public string? Error => readError ?? commandError;
 
     public Task ApplyAsync(ConversationLocation next) {
@@ -47,7 +50,16 @@ public sealed class PrivateConversationSession(
         ResetSelection();
         location = next;
         commandError = null;
-        return RefreshAsync();
+        return next.StartWithAgents ? BeginAgentChatAsync() : RefreshAsync();
+    }
+
+    private async Task BeginAgentChatAsync() {
+        await RefreshAsync();
+        if (!disposed && location.StartWithAgents && Actor is not null) {
+            location = location with { StartWithAgents = false };
+            publish(location, UrlHistoryMode.Replace);
+            await ShowAsync(ConversationPanel.New, startWithAgents: true);
+        }
     }
 
     public Task SelectAsync(Guid? conversationId, Guid? messageId = null) {
@@ -172,7 +184,8 @@ public sealed class PrivateConversationSession(
                     publish(location, UrlHistoryMode.Replace);
                 }
             }
-            if (Picker is { Searched: true } picker) {
+            if (Picker is { Searched: true } picker && picker.Panel is not (ConversationPanel.Ask or ConversationPanel.Members or ConversationPanel.Agents) &&
+                picker.Step != AgentWizardStep.Choose) {
                 await PopulateAsync(picker, picker.AppliedQuery, token);
             }
             if (countsChanged) {
@@ -250,11 +263,20 @@ public sealed class PrivateConversationSession(
         }
     }
 
-    public Task ShowAsync(ConversationPanel panel, ConversationEntry? entry = null) {
+    public Task ShowAsync(ConversationPanel panel, ConversationEntry? entry = null) => ShowAsync(panel, false, entry);
+
+    private Task ShowAsync(ConversationPanel panel, bool startWithAgents, ConversationEntry? entry = null) {
         commandError = null;
         Picker = new(panel, entry);
+        if (panel == ConversationPanel.New && (IsPersonal || startWithAgents)) {
+            Picker.Kind = ConversationKind.Group;
+            Picker.Step = AgentWizardStep.Choose;
+        }
+        if (panel is ConversationPanel.Agents or ConversationPanel.Ask && Detail is { } detail) {
+            Picker.SelectedAgents.UnionWith(detail.Agents.Where(agent => agent.SponsorId == Actor?.UserId).Select(agent => agent.Id));
+        }
         changed();
-        return panel is ConversationPanel.New or ConversationPanel.Invite or ConversationPanel.Link or ConversationPanel.Tag
+        return panel is not (ConversationPanel.None or ConversationPanel.Search)
             ? FindAsync(Picker) : Task.CompletedTask;
     }
 
@@ -269,6 +291,17 @@ public sealed class PrivateConversationSession(
     private async Task PopulateAsync(ConversationPicker picker, string query, CancellationToken token) {
         var actor = Actor?.UserId;
         switch (picker.Panel) {
+            case ConversationPanel.Ask when Detail is { } detail && Composer is { } composer:
+                picker.Round ??= ConversationRound.Review(detail, composer.SubmissionId, composer.Body ?? string.Empty);
+                break;
+            case ConversationPanel.Agents or ConversationPanel.Members:
+            case ConversationPanel.New when picker.Step == AgentWizardStep.Choose:
+                var agents = directory is null ? [] : await directory.ListAsync(token);
+                await RequireActorAsync(actor, token);
+                picker.Agents = agents;
+                break;
+            case ConversationPanel.New when IsPersonal:
+                break;
             case ConversationPanel.New or ConversationPanel.Invite:
                 var people = await accounts.SearchAsync(query, token);
                 await RequireActorAsync(actor, token);
@@ -316,12 +349,35 @@ public sealed class PrivateConversationSession(
         });
     }
 
+    public Task ConfirmAgentsAsync(ConversationPicker picker) {
+        if (rounds is null || Picker != picker || Detail is not { } detail || Composer is not { } composer || picker.Unconfirmed) {
+            return Task.CompletedTask;
+        }
+        var agents = picker.SelectedAgents.ToArray();
+        return SaveAsync(async token => {
+            if (picker.Panel == ConversationPanel.Agents) {
+                await rounds.SetAgentsAsync(detail.Summary.MembershipKey, agents, token);
+            } else if (picker.Panel == ConversationPanel.Ask && picker.Round is { } request &&
+                request.SubmissionId == composer.SubmissionId && request.Question == composer.Body?.Trim() && composer.Reference is null) {
+                commandError = await rounds.ExecuteAsync(request, agents, token);
+                if (Composer == composer) {
+                    Composer = new(composer.MembershipId);
+                }
+            } else {
+                throw new ConversationRejectedException("The draft changed. Review the question again.");
+            }
+            if (Picker == picker) {
+                Picker = new(ConversationPanel.None);
+            }
+        }, () => picker.Unconfirmed = true);
+    }
+
     public Task StartAsync(ConversationPicker picker) {
         if (picker != Picker || picker.Panel != ConversationPanel.New) {
             return Task.CompletedTask;
         }
         var request = new StartConversation(picker.SubmissionId, picker.Kind, picker.Title?.Trim() ?? string.Empty,
-            picker.Recipients.Select(person => person.UserId).ToArray());
+            picker.Recipients.Select(person => person.UserId).ToArray(), picker.SelectedAgents.ToArray());
         return SaveAsync(async token => {
             var id = await owner.StartAsync(request, token);
             if (!disposed && Picker == picker) {

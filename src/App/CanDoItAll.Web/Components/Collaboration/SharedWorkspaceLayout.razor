@@ -104,9 +104,9 @@
 }
 
 @code {
-    private static RenderFragment ConversationArchive => @<PrivateConversationArchive />;
+    internal static RenderFragment ConversationArchive => @<PrivateConversationArchive />;
 
-    private static RenderFragment<PrivateConversationsPage.ToolContext> ConversationTools =>
+    internal static RenderFragment<PrivateConversationsPage.ToolContext> ConversationTools =>
         context => @<PrivateConversationTools @key="context.Detail.Summary.MembershipId" Context="context" />;
 
     private static RenderFragment<ProcessRuntimeOperatorActionProjection> OperatorAdvice =>

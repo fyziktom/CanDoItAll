@@ -21,27 +21,47 @@
         }
         @if (picker.Panel == ConversationPanel.Members && View.Detail is { } detail) {
             var summary = detail.Summary;
-            @foreach (var member in detail.Members) {
-                <Split @key="member.Person.UserId" Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween"
-                       data-testid="private-member">
-                    <Cluster Gap="LayoutGap.Small">
-                        <strong>@member.Person.DisplayName</strong>
-                        <StatusBadge Tone="neutral" Text="@(member.IsOwner ? "Owner" : member.Membership.ToString())" />
-                    </Cluster>
-                    @if (summary.Kind == ConversationKind.Group && summary.IsOwner && !member.IsOwner) {
-                        <Button Text="Remove" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
-                                Click="@(() => removal = member)" data-testid="private-remove" />
-                    }
-                </Split>
-            }
+            <Grid Columns="2" Gap="LayoutGap.Small">
+                @foreach (var member in detail.Members) {
+                    <SurfaceCard @key="member.Person.UserId" Soft="true" data-testid="private-member">
+                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.NoWrap" AlignItems="AlignItems.Center">
+                            <Avatar FallbackText="@Initials(member.Person.DisplayName)" UseDefaultImageWhenMissing="false" aria-hidden="true" />
+                            <Stack GapScale="LayoutGap.Tiny" Style="overflow-wrap:anywhere">
+                                <strong>@member.Person.DisplayName</strong>
+                                <SmallText>@(member.IsOwner ? "Owner" : member.Membership.ToString())</SmallText>
+                                @if (summary.Kind == ConversationKind.Group && summary.IsOwner && !member.IsOwner) {
+                                    <Button Text="Remove" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                                            Click="@(() => removal = member)" data-testid="private-remove" />
+                                }
+                            </Stack>
+                        </Cluster>
+                    </SurfaceCard>
+                }
+                @foreach (var agent in detail.Agents) {
+                    var card = picker.Agents.FirstOrDefault(candidate => candidate.Id == agent.Id);
+                    var sponsor = detail.Members.FirstOrDefault(member => member.Person.UserId == agent.SponsorId);
+                    <SurfaceCard @key="agent" Soft="true" data-testid="private-agent-member">
+                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.NoWrap" AlignItems="AlignItems.Center">
+                            <Avatar ImageUrl="@card?.AvatarUrl" Alt="" FallbackText="@Initials(agent.Name)" UseDefaultImageWhenMissing="false" />
+                            <Stack GapScale="LayoutGap.Tiny" Style="overflow-wrap:anywhere">
+                                <strong>@agent.Name</strong>
+                                <SmallText>AI agent · @(agent.SponsorId == View.Actor?.UserId ? "Added by you" : sponsor?.Person.DisplayName)</SmallText>
+                            </Stack>
+                        </Cluster>
+                    </SurfaceCard>
+                }
+            </Grid>
             @if (summary.Kind == ConversationKind.Group) {
-                @if (summary.IsOwner) {
-                    <Button Text="Invite" Icon="person_add" Size="ButtonSize.Small" Disabled="@(busy || detail.Members.Count >= ConversationLimits.Members)"
-                            Click="@(() => View.ShowAsync(ConversationPanel.Invite))" data-testid="private-invite" />
-                }
-                else {
-                    <Button Text="Leave group" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="@(() => leaving = true)" data-testid="private-leave" />
-                }
+                <Cluster Gap="LayoutGap.Small">
+                    <Button Text="Manage my agents" Icon="smart_toy" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                            Click="@(() => View.ShowAsync(ConversationPanel.Agents))" data-testid="private-manage-agents" />
+                    @if (summary.IsOwner && !View.IsPersonal) {
+                        <Button Text="Invite" Icon="person_add" Size="ButtonSize.Small" Disabled="@(busy || detail.Members.Count >= ConversationLimits.Members)"
+                                Click="@(() => View.ShowAsync(ConversationPanel.Invite))" data-testid="private-invite" />
+                    } else if (!summary.IsOwner) {
+                        <Button Text="Leave group" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="@(() => leaving = true)" data-testid="private-leave" />
+                    }
+                </Cluster>
                 @if (leaving || removal is not null) {
                     <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                         <SmallText>@(leaving ? "Leave this conversation and discard your draft?" : $"Remove {removal?.Person.DisplayName} from this group?")</SmallText>
@@ -53,48 +73,133 @@
                 }
             }
         }
+        else if (picker.Panel == ConversationPanel.Ask && picker.Round is { } review && View.Detail is { } conversation) {
+            <SmallText>@(review.ContextIds.Length switch {
+                0 => "Question only",
+                1 => "Question and the last message",
+                var count => $"Question and {count} recent messages"
+            }) · @(review.Audience.Length == 1 ? "Only you can see the replies" : $"{review.Audience.Length} people can see the replies")</SmallText>
+            <pre class="private-preview" data-testid="private-ask-preview">@review.Prompt</pre>
+            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                @foreach (var agent in conversation.Agents.Where(agent => agent.SponsorId == View.Actor?.UserId)) {
+                    var selected = picker.SelectedAgents.Contains(agent.Id);
+                    <Button Text="@agent.Name" Icon="@(selected ? "check" : "smart_toy")" Tone="@(selected ? ButtonTone.Info : ButtonTone.Default)"
+                            aria-pressed="@selected.ToString().ToLowerInvariant()" Disabled="locked" Click="@(() => ToggleAgent(picker, agent.Id))" />
+                }
+            </Cluster>
+            <SmallText>Each selected agent receives the same text through its configured provider. Requests may incur charges. Your question and replies will be posted here.</SmallText>
+            <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
+                <Button Text="Cancel" Tone="ButtonTone.Default" Click="CloseAsync" Disabled="View.Saving" data-testid="private-ask-cancel" />
+                <Button Text="@(View.Saving ? "Waiting for replies…" : $"Post and ask ({picker.SelectedAgents.Count})")" Icon="auto_awesome"
+                        Disabled="@(busy || locked || picker.SelectedAgents.Count == 0)" Click="@(() => View.ConfirmAgentsAsync(picker))" data-testid="private-ask-confirm" />
+            </Cluster>
+        }
+        else if (picker.Step == AgentWizardStep.Choose || picker.Panel == ConversationPanel.Agents) {
+            var creating = picker.Panel == ConversationPanel.New;
+            <SmallText>@(creating ? "1 of 2 · Choose up to three agents" : "Choose up to three agents to use in this chat")</SmallText>
+            <TextInput @bind-Value="agentFilter" Immediate="true" placeholder="Search by name or role" aria-label="Find an agent" disabled="@busy" />
+            @if (picker.SelectedAgents.Count > 0) {
+                <Cluster Gap="LayoutGap.Tiny" Wrap="FlexWrap.Wrap">
+                    @foreach (var agent in picker.Agents.Where(agent => picker.SelectedAgents.Contains(agent.Id))) {
+                        <Button Text="@agent.Name" Icon="close" Size="ButtonSize.Small" Tone="ButtonTone.Info"
+                                aria-label="@($"Remove {agent.Name}")" Click="@(() => ToggleAgent(picker, agent.Id))" Disabled="locked" />
+                    }
+                </Cluster>
+            }
+            <div class="private-choices">
+                @foreach (var card in picker.Agents.Where(Matches)) {
+                    var selected = picker.SelectedAgents.Contains(card.Id);
+                    <Button @key="card.Id" Class="private-choice" Tone="ButtonTone.Default" aria-pressed="@selected.ToString().ToLowerInvariant()"
+                            Disabled="@(locked || !selected && picker.SelectedAgents.Count >= ConversationRound.MaximumAgents)" data-testid="private-agent-choice"
+                            Click="@(() => ToggleAgent(picker, card.Id))">
+                        <span class="private-choice-body">
+                            <Avatar ImageUrl="@card.AvatarUrl" FallbackText="@Initials(card.Name)" Alt="" UseDefaultImageWhenMissing="false" />
+                            <span class="private-identity" title="@($"{card.Name} · {card.Profile}")">
+                                <strong>@card.Name</strong>
+                                @if (card.Profile.Length > 0) {
+                                    <small>@card.Profile</small>
+                                }
+                            </span>
+                            @if (selected) {
+                                <span class="private-checked" aria-hidden="true">✓</span>
+                            }
+                        </span>
+                    </Button>
+                }
+                @if (!View.Loading && !picker.Agents.Any(Matches)) {
+                    <SmallText>@(picker.Agents.Count == 0 ? "No active chat agents are available. Check agent access and provider setup." : "No matching agents.")</SmallText>
+                }
+            </div>
+            @if (!creating && View.Detail is { } source) {
+                @foreach (var stale in source.Agents.Where(agent => agent.SponsorId == View.Actor?.UserId &&
+                    picker.SelectedAgents.Contains(agent.Id) && !picker.Agents.Any(card => card.Id == agent.Id))) {
+                    <Button Text="@($"Remove unavailable agent · {stale.Name}")" Icon="close" Disabled="locked" Click="@(() => ToggleAgent(picker, stale.Id))" />
+                }
+            }
+            <SmallText>Only “Ask AI” sends messages to these agents. You can review the text first.</SmallText>
+            <Split Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+                @if (creating && !View.IsPersonal) {
+                    <Button Text="People only" Tone="ButtonTone.Default" Disabled="locked" Click="@(() => View.ShowAsync(ConversationPanel.New))" />
+                } else {
+                    <Button Text="Cancel" Tone="ButtonTone.Default" Disabled="View.Saving" Click="CloseAsync" />
+                }
+                <Button Text="@(creating ? $"Next ({picker.SelectedAgents.Count})" : "Save agents")" Disabled="@(busy || locked || creating && picker.SelectedAgents.Count == 0)"
+                        Click="@(() => creating ? StepAsync(picker, AgentWizardStep.Details) : View.ConfirmAgentsAsync(picker))"
+                        data-testid="@(creating ? "private-next" : "private-save-agents")" />
+            </Split>
+        }
         else if (picker.Panel is ConversationPanel.New or ConversationPanel.Invite) {
             var creating = picker.Panel == ConversationPanel.New;
             var group = creating && picker.Kind == ConversationKind.Group;
             @if (creating) {
-                <FormField Text="Conversation type">
-                    <SelectInput @bind-Value="picker.Kind" @bind-Value:after="picker.Recipients.Clear" disabled="@locked" data-testid="private-kind">
-                        <option value="@ConversationKind.Direct">Direct message</option>
-                        <option value="@ConversationKind.Group">Group</option>
-                    </SelectInput>
-                </FormField>
+                @if (picker.Step == AgentWizardStep.Details) {
+                    <Button Text="Back to agents" Icon="arrow_back" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="locked"
+                            Click="@(() => StepAsync(picker, AgentWizardStep.Choose))" />
+                    <SmallText>2 of 2 · @string.Join(", ", picker.Agents.Where(agent => picker.SelectedAgents.Contains(agent.Id)).Select(agent => agent.Name))</SmallText>
+                } else {
+                    <Button Text="Chat with agents" Icon="smart_toy" Tone="ButtonTone.Default" Disabled="locked"
+                            Click="@(() => StepAsync(picker, AgentWizardStep.Choose))" data-testid="private-kind-agents" />
+                    <FormField Text="Conversation type">
+                        <SelectInput @bind-Value="picker.Kind" @bind-Value:after="picker.Recipients.Clear" disabled="@locked" data-testid="private-kind">
+                            <option value="@ConversationKind.Direct">Direct message</option>
+                            <option value="@ConversationKind.Group">Group</option>
+                        </SelectInput>
+                    </FormField>
+                }
                 @if (group) {
-                    <FormField Text="Group name">
+                    <FormField Text="@(picker.Step == AgentWizardStep.Details ? "Chat name" : "Group name")">
                         <TextInput @bind-Value="picker.Title" Immediate="true" maxlength="@ConversationLimits.Title" disabled="@locked" data-testid="private-subject" />
                     </FormField>
                 }
             }
-            <FormField Text="People">
-                <ChildContent>
-                    <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="100" disabled="@locked" placeholder="Search by name" data-testid="private-directory-query" />
-                </ChildContent>
-                <End>
-                    <Button Text="Find" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(busy || locked)"
-                            Click="@(() => View.FindAsync(picker))" data-testid="private-directory-search" />
-                </End>
-            </FormField>
-            @if (picker.Searched && picker.People.Count == 0) {
-                <SmallText>No eligible people found.</SmallText>
-            }
-            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" Style="max-height:12rem;overflow:auto">
-                @foreach (var person in picker.People) {
-                    var selected = picker.Recipients.Any(candidate => candidate.UserId == person.UserId);
-                    <Button @key="person.UserId" Text="@person.DisplayName" Icon="@(selected ? "check" : "person")" Tone="@(selected ? ButtonTone.Info : ButtonTone.Default)"
-                            Size="ButtonSize.Small" Disabled="@(locked || !selected && picker.Recipients.Count >= ConversationLimits.Members - 1)"
-                            aria-pressed="@selected.ToString().ToLowerInvariant()" Click="@(() => Choose(picker, person, group))" data-testid="private-directory-user" />
+            @if (!View.IsPersonal) {
+                <FormField Text="@(picker.Step == AgentWizardStep.Details ? "Invite people (optional)" : "People")">
+                    <ChildContent>
+                        <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="100" disabled="@locked" placeholder="Search by name" data-testid="private-directory-query" />
+                    </ChildContent>
+                    <End>
+                        <Button Text="Find" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(busy || locked)"
+                                Click="@(() => View.FindAsync(picker))" data-testid="private-directory-search" />
+                    </End>
+                </FormField>
+                @if (picker.Searched && picker.People.Count == 0) {
+                    <SmallText>No eligible people found.</SmallText>
                 }
-            </Cluster>
-            @if (picker.Recipients.Count > 0) {
-                <SmallText>@string.Join(", ", picker.Recipients.Select(person => person.DisplayName))</SmallText>
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" Style="max-height:12rem;overflow:auto">
+                    @foreach (var person in picker.People) {
+                        var selected = picker.Recipients.Any(candidate => candidate.UserId == person.UserId);
+                        <Button @key="person.UserId" Text="@person.DisplayName" Icon="@(selected ? "check" : "person")" Tone="@(selected ? ButtonTone.Info : ButtonTone.Default)"
+                                Size="ButtonSize.Small" Disabled="@(locked || !selected && picker.Recipients.Count >= ConversationLimits.Members - 1)"
+                                aria-pressed="@selected.ToString().ToLowerInvariant()" Click="@(() => Choose(picker, person, group))" data-testid="private-directory-user" />
+                    }
+                </Cluster>
+                @if (picker.Recipients.Count > 0) {
+                    <SmallText>@string.Join(", ", picker.Recipients.Select(person => person.DisplayName))</SmallText>
+                }
             }
             @if (creating) {
-                <Button Text="@(picker.Unconfirmed ? "Retry" : group ? "Create group" : "Start conversation")"
-                        Disabled="@(busy || picker.Recipients.Count == 0 || group && string.IsNullOrWhiteSpace(picker.Title))"
+                <Button Text="@(picker.Unconfirmed ? "Retry" : picker.Step == AgentWizardStep.Details ? "Create chat" : group ? "Create group" : "Start conversation")"
+                        Disabled="@(busy || picker.Recipients.Count == 0 && picker.SelectedAgents.Count == 0 || group && string.IsNullOrWhiteSpace(picker.Title))"
                         Click="@(() => View.StartAsync(picker))" data-testid="private-create" />
             }
             else if (View.Detail is { } inviting) {
@@ -187,6 +292,26 @@
 
     private ConversationMember? removal;
     private bool leaving;
+    private string? agentFilter;
+
+    private bool Matches(ConversationAgentCard card) => string.IsNullOrWhiteSpace(agentFilter) ||
+        card.Name.Contains(agentFilter.Trim(), StringComparison.OrdinalIgnoreCase) || card.Profile.Contains(agentFilter.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static string Initials(string name) => string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+        .Select(part => char.ToUpperInvariant(part[0])));
+
+    private static void ToggleAgent(ConversationPicker picker, Guid id) {
+        if (!picker.SelectedAgents.Remove(id) && picker.SelectedAgents.Count < ConversationRound.MaximumAgents) {
+            picker.SelectedAgents.Add(id);
+        }
+    }
+
+    private Task StepAsync(ConversationPicker picker, AgentWizardStep step) {
+        picker.Kind = ConversationKind.Group;
+        picker.Step = step;
+        agentFilter = null;
+        return View.FindAsync(picker);
+    }
 
     internal static string KindLabel(ConversationTargetKind kind) => kind switch {
         ConversationTargetKind.GanttTask => "Gantt task",
@@ -210,7 +335,9 @@
     private static string Title(ConversationPanel panel) => panel switch {
         ConversationPanel.New => "New conversation",
         ConversationPanel.Invite => "Invite a person",
-        ConversationPanel.Members => "Members",
+        ConversationPanel.Members => "Participants",
+        ConversationPanel.Agents => "Manage my agents",
+        ConversationPanel.Ask => "Review agent request",
         ConversationPanel.Link => "Attach a link",
         ConversationPanel.Search => "Find tagged messages",
         ConversationPanel.Tag => "Tag messages",

@@ -7,15 +7,17 @@ namespace CanDoItAll.Modules.Collaboration.Pages;
 public sealed record ConversationSummaryDestination(Guid ProjectId, Guid LifetimeId, Guid? ParentId = null);
 
 public sealed record ConversationLocation(Guid? ConversationId = null, Guid? MessageId = null,
-    ConversationSummaryDestination? SummaryDestination = null);
+    ConversationSummaryDestination? SummaryDestination = null, bool StartWithAgents = false);
 
 public sealed class ConversationLocationCodec : IUrlStateCodec<ConversationLocation> {
+    public const string NewKey = "new";
+    public const string AgentMode = "agents";
     public const string ConversationKey = "conversationId";
     public const string MessageKey = "messageId";
     public const string SummaryProjectKey = "summaryProject";
     public const string SummaryLifetimeKey = "summaryLifetime";
     public const string SummaryParentKey = "summaryParent";
-    public IReadOnlyList<string> Keys { get; } = [ConversationKey, MessageKey, SummaryProjectKey, SummaryLifetimeKey, SummaryParentKey];
+    public IReadOnlyList<string> Keys { get; } = [NewKey, ConversationKey, MessageKey, SummaryProjectKey, SummaryLifetimeKey, SummaryParentKey];
 
     public ConversationLocation Read(UrlQuery query) {
         var id = query.GetId(ConversationKey);
@@ -26,10 +28,12 @@ public sealed class ConversationLocationCodec : IUrlStateCodec<ConversationLocat
             query.GetAll(SummaryParentKey).Count == (parent.HasValue ? 1 : 0)) {
             destination = new(project, lifetime, parent);
         }
-        return new(id, id.HasValue ? query.GetId(MessageKey) : null, destination);
+        return new(id, id.HasValue ? query.GetId(MessageKey) : null, destination,
+            query.GetAll(NewKey) is [AgentMode]);
     }
 
     public void Write(ConversationLocation state, UrlQueryWriter query) {
+        query.Text(NewKey, state.StartWithAgents ? AgentMode : null);
         query.Id(ConversationKey, state.ConversationId);
         query.Id(MessageKey, state.ConversationId.HasValue ? state.MessageId : null);
         query.Id(SummaryProjectKey, state.SummaryDestination?.ProjectId);
@@ -40,6 +44,10 @@ public sealed class ConversationLocationCodec : IUrlStateCodec<ConversationLocat
 
 public partial class PrivateConversationsPage {
     public const string RoutePath = "/conversations";
+    public const string StartAgentChatPath = RoutePath + "?" + ConversationLocationCodec.NewKey + "=" + ConversationLocationCodec.AgentMode;
+
+    [SupplyParameterFromQuery(Name = ConversationLocationCodec.NewKey)]
+    public string? NewQuery { get; set; }
 
     [SupplyParameterFromQuery(Name = ConversationLocationCodec.ConversationKey)]
     public string? ConversationIdQuery { get; set; }
@@ -59,6 +67,8 @@ public partial class PrivateConversationsPage {
     [Inject] private IEnumerable<IPrivateConversations> Owners { get; set; } = default!;
     [Inject] private IEnumerable<IConversationAccounts> Accounts { get; set; } = default!;
     [Inject] private IEnumerable<IConversationLinks> Links { get; set; } = default!;
+    [Inject] private IEnumerable<IConversationAgentDirectory> Directories { get; set; } = default!;
+    [Inject] private IEnumerable<IConversationRounds> Rounds { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
     [Inject] private ILogger<PrivateConversationSession> Logger { get; set; } = default!;
 
@@ -78,7 +88,8 @@ public partial class PrivateConversationsPage {
         url = new(Navigation, new ConversationLocationCodec(), null, typeof(PrivateConversationsPage));
         session = new(owner, Accounts.Single(), Links.Single(), Logger, StateHasChanged, (location, mode) => url.Navigate(location, mode),
             route => Navigation.NavigateTo(route),
-            () => RefreshPrivateConversations.HasDelegate ? RefreshPrivateConversations.InvokeAsync() : Task.CompletedTask);
+            () => RefreshPrivateConversations.HasDelegate ? RefreshPrivateConversations.InvokeAsync() : Task.CompletedTask,
+            Directories.SingleOrDefault(), Rounds.SingleOrDefault());
     }
 
     protected override Task OnParametersSetAsync() {

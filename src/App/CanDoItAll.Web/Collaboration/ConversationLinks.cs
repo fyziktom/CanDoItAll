@@ -1,7 +1,9 @@
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Projects.Pages;
 using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workbench.Pages;
+using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Web.Collaboration;
@@ -10,18 +12,32 @@ internal static class ConversationLinkRegistration {
     public static IServiceCollection AddConversationLinks(this IServiceCollection services) {
         services.AddScoped<IConversationLinks, ConversationLinks>();
         services.AddScoped<SharedWorkLinks>();
+        services.AddScoped<IConversationWorkLinks>(provider => provider.GetRequiredService<SharedWorkLinks>());
         services.AddScoped<ConversationProjectFiles>();
         services.AddScoped<IConversationTaskActions, ConversationTaskService>();
         services.AddScoped<IConversationAgentRuntime, ConversationAgentRuntime>();
         services.AddScoped<ConversationAgentActions>();
+        services.AddScoped<ReadConversationVoiceAccess>(provider => provider.GetRequiredService<SharedProjectAssistant>().VoiceAccessAsync);
+        services.AddScoped<CanGenerateConversationSummary>(provider => {
+            var session = provider.GetRequiredService<SharedProjectWebSession>();
+            return async (userId, token) => {
+                var account = await session.RequireAccountAsync(token);
+                if (account.UserId != userId) {
+                    throw new UnauthorizedAccessException();
+                }
+                return account.Scopes.Contains(ApiAccessScopeNames.ReadLlmChats) &&
+                    account.Scopes.Contains(ApiAccessScopeNames.ManageLlmChats) &&
+                    account.Scopes.Contains(ApiAccessScopeNames.ExecuteLlmChats);
+            };
+        });
         services.AddScoped<ConversationSummaryService>();
         return services;
     }
 }
 
 internal sealed class ConversationLinks(SharedProjectPortfolio projects, SharedProjectStructure structure,
-    IConversationAccounts accounts, SharedAdviceLinks advice, TimeProvider clock, SharedAgentHistory history,
-    SharedWorkLinks work) : IConversationLinks {
+    IConversationAccounts accounts, TimeProvider clock, IConversationWorkLinks work,
+    SharedAdviceLinks? advice = null, SharedAgentHistory? history = null) : IConversationLinks {
     public async Task<IReadOnlyList<ConversationLink>> SearchAsync(string query, CancellationToken token = default) {
         var actor = await accounts.RequireCurrentAsync(token);
         if (SharedWorkLinks.Parse(query) is { } search) {
@@ -64,11 +80,11 @@ internal sealed class ConversationLinks(SharedProjectPortfolio projects, SharedP
             if (workTarget) {
                 link = await work.ResolveAsync(reference, actor.UserId, token);
             } else if (reference is { Kind: ConversationTargetKind.AgentTranscript, ProjectId: null, LifetimeId: null }) {
-                if (await history.ReadShareAsync(reference.Id, token) is not null) {
+                if (history is not null && await history.ReadShareAsync(reference.Id, token) is not null) {
                     link = new(reference, "Shared agent transcript", $"/conversations/transcript/{reference.Id:D}");
                 }
             } else if (reference.Kind is ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation) {
-                link = await advice.ResolveAsync(reference, token);
+                link = advice is null ? null : await advice.ResolveAsync(reference, token);
             } else if (reference.Kind == ConversationTargetKind.Project && reference.ProjectId is null) {
                 var project = await projects.RequireProjectAsync(reference.Id, token);
                 link = ProjectLink(project);
@@ -93,14 +109,14 @@ internal sealed class ConversationLinks(SharedProjectPortfolio projects, SharedP
     internal static string MemberLink(Guid projectId, Guid lifetimeId) =>
         $"{SharedWorkspaceNavigation.ProjectsPath}?project={projectId:D}&lifetime={lifetimeId:D}";
 
-    private static ConversationLink ProjectLink(SharedProjectSummary project) =>
+    private ConversationLink ProjectLink(SharedProjectSummary project) =>
         new(new(ConversationTargetKind.Project, project.Id, LifetimeId: project.LifetimeId), project.Name,
-            MemberLink(project.Id, project.LifetimeId));
+            accounts.IsPersonal ? ProjectsUrlCodec.Dashboard(project.Id) : MemberLink(project.Id, project.LifetimeId));
 
     private static bool CanLink(SharedStructureItem node) => node.RecordId != Guid.Empty && !string.IsNullOrWhiteSpace(node.Title)
         && node.Kind is not (ProjectObjectType.SecretReference or ProjectObjectType.ProjectRoot);
 
-    private static IEnumerable<ConversationLink> NodeLinks(SharedStructureGraph graph, SharedStructureItem node) {
+    private IEnumerable<ConversationLink> NodeLinks(SharedStructureGraph graph, SharedStructureItem node) {
         var kind = node.Kind switch {
             ProjectObjectType.File => ConversationTargetKind.File,
             ProjectObjectType.WorkItem => ConversationTargetKind.Task,
@@ -110,7 +126,7 @@ internal sealed class ConversationLinks(SharedProjectPortfolio projects, SharedP
         };
         var target = new ConversationReference(kind, node.RecordId, graph.Project.ProjectId, graph.Project.LifetimeId);
         var anchor = new ProjectStructureAnchor(node.RecordId, graph.Project.LifetimeId);
-        var route = kind == ConversationTargetKind.File
+        var route = kind == ConversationTargetKind.File && !accounts.IsPersonal
             ? $"/resources?project={graph.Project.ProjectId:D}&lifetime={graph.Project.LifetimeId:D}&file={node.RecordId:D}"
             : ProjectStructureUrlCodec.ObjectRoute(graph.Project.ProjectId, anchor);
         yield return new(target, node.Title, route);

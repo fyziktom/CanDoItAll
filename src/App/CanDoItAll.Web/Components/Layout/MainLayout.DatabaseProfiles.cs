@@ -429,11 +429,15 @@ public partial class MainLayout
         var generation = ++collaborationReadGeneration;
         try {
             var unreadCount = (await CollaborationService.GetShellStateAsync()).UnreadCount;
-            if (collaborationDisposed || generation != collaborationReadGeneration || collaborationUnreadCount == unreadCount) {
+            var privateUnread = SharedSession is null && RendererInfo.IsInteractive && PrivateConversationOwners.SingleOrDefault() is { } conversations
+                ? await conversations.UnreadAsync(layoutLifetime.Token) : 0;
+            if (collaborationDisposed || generation != collaborationReadGeneration ||
+                collaborationUnreadCount == unreadCount && privateUnreadCount == privateUnread) {
                 return;
             }
 
             collaborationUnreadCount = unreadCount;
+            privateUnreadCount = privateUnread;
             await InvokeAsync(StateHasChanged);
         } catch (Exception exception) {
             CollaborationLogger.LogWarning(exception, "Collaboration shell badge refresh failed at generation {Generation}; retaining the accepted count.", generation);

@@ -19,7 +19,8 @@ public enum CollaborationScenario {
     DelayedTarget,
     DelayedReconciliation,
     DelayedHistory,
-    ClosedThread
+    ClosedThread,
+    ProcessApproval
 }
 
 public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView, IDisposable {
@@ -55,7 +56,9 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
     public CollaborationScenarioWorkspace(CollaborationScenario scenario, Action changed) {
         this.scenario = scenario;
         this.changed = changed;
-        if (scenario != CollaborationScenario.Empty) {
+        if (scenario == CollaborationScenario.ProcessApproval) {
+            threads.AddRange(Enumerable.Range(1, 46).Select(ProcessApproval));
+        } else if (scenario != CollaborationScenario.Empty) {
             threads.Add(Thread(1, "Release readiness", CollaborationInboxItemKind.Notification, true));
             threads.Add(Thread(2, "Approval needed", CollaborationInboxItemKind.Escalation, true));
             threads.Add(Thread(3, "System checkpoint", CollaborationInboxItemKind.Notification, false));
@@ -418,6 +421,24 @@ public sealed class CollaborationScenarioWorkspace : ICollaborationWorkspaceView
             Threads = Page(Workspace.Threads, CollaborationSection.Threads)
         };
         T[] Page<T>(IEnumerable<T> items, CollaborationSection section) => items.Skip(window.OffsetFor(section)).Take(CollaborationListWindow.Size).ToArray();
+    }
+
+    private static CollaborationThreadDetailModel ProcessApproval(int id) {
+        var title = id == 1 ? "Main app" : $"Service {id}";
+        var thread = Thread(id, $"Launch approval / {title}", CollaborationInboxItemKind.Escalation, true);
+        var body = $"Launch plan '{title}' is waiting for approval.\nProject structure context JSON: {{\"NodeTitle\":\"{title}\",\"Note\":\"<script>example</script>\"}}\nApprover: Release lead";
+        var request = thread.Messages[0] with { AuthorName = "Process launch", AuthorKind = CollaborationMessageAuthorKind.System, Body = body };
+        var reply = Message(100 + id, "Please check the launch window before approving.", 2);
+        return thread with {
+            ContextKind = CollaborationContextKind.ProcessLaunch,
+            ContextLabel = title,
+            ContextRoute = null,
+            UnreadCount = id <= 44 ? 2 : 1,
+            Participants = [new(Id(200 + id), "process", request.AuthorName, CollaborationParticipantKind.System, "Requester"), thread.Participants[0]],
+            Messages = [request, reply],
+            LastActivityAtUtc = reply.CreatedAtUtc,
+            LastSequence = reply.Sequence
+        };
     }
 
     private static CollaborationThreadDetailModel ReleaseDiscussion(CollaborationThreadDetailModel thread) {
