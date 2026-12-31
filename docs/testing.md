@@ -413,6 +413,16 @@ component CI shards. They do not depend on a running production host.
 | `tests/Components/CanDoItAll.Tests.Components/CanDoItAll.Tests.Components.csproj` | `FullyQualifiedName~CollaborationHostTests\|FullyQualifiedName~MainLayoutCollaborationTests\|FullyQualifiedName~CollaborationReconciliationTests` | Real page, owner and shell over PostgreSQL; controlled real-form draft retention and accepted mark-read completion |
 | `tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj` | `FullyQualifiedName~CollaborationIntegrationTests\|FullyQualifiedName~CollaborationSnapshotTests` | Save boundary, submission collisions, observers, history upgrade, restart, bounded SQL and concurrent appends |
 | `tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj` | `FullyQualifiedName~CollaborationBrowserTests\|FullyQualifiedName~CollaborationSandboxBrowserTests` | Production writes/read-back and independent sandbox journeys at 1600 × 1000 |
+| `tests/Unit/CanDoItAll.Tests.Unit/CanDoItAll.Tests.Unit.csproj` | `FullyQualifiedName~CollaborationDbContextTests\|FullyQualifiedName~ProjectStructureUrlCodecTests\|FullyQualifiedName~ProcessReworkIncidentTests` | Database mapping, authorized object navigation, Gantt selection and rework eligibility |
+| `tests/Components/CanDoItAll.Tests.Components/CanDoItAll.Tests.Components.csproj` | `FullyQualifiedName~PrivateConversation` | Agent disclosure, stale history, independent requests, voice capture and cancellation |
+| `tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj` | `FullyQualifiedName~PrivateConversation\|FullyQualifiedName~MigrationBootstrapIntegrationTests\|FullyQualifiedName~MigrationAuthorityIntegrationTests` | Membership epochs, tags, receipts, archive, process advice and migration authority |
+| `tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj` | `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_conversations` | Isolated shared accounts, project permissions, tasks, archive, local model endpoint and synthetic Chromium audio |
+
+The [private conversation surface](architecture/collaboration-private-conversations.md)
+uses ordinary shared accounts. Keep the private browser filter separate from live
+provider qualification. Its local HTTP fixture records only synthetic requests, and
+its Chromium process uses a synthetic microphone. The dedicated Collaboration unit
+and renderer filters above already include the private session and picker cases.
 
 Use `--list-tests` and compare source-derived counts before each new filter, then execute
 the same filter on current assemblies. The existing `CollaborationDbContextTests` is the

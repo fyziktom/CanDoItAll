@@ -1,0 +1,60 @@
+namespace CanDoItAll.Modules.Collaboration;
+
+public sealed record ConversationPerson(Guid UserId, string DisplayName);
+
+public static class ConversationLimits {
+    public const int Members = 50;
+    public const int Tag = 60;
+    public const int Title = 160;
+    public const int Body = 16_000;
+}
+
+public interface IConversationAccounts {
+    Task<ConversationPerson> RequireCurrentAsync(CancellationToken token = default);
+    Task<ConversationPerson?> FindAsync(Guid userId, CancellationToken token = default);
+    Task<IReadOnlyList<ConversationPerson>> SearchAsync(string query, CancellationToken token = default);
+}
+
+public enum ConversationKind { Direct, Group }
+public enum ConversationMembership { Invited, Active }
+public enum ConversationMembershipChange { Invite, Accept, Leave, Remove }
+public enum ConversationTargetKind { Project, Node, Task, File, Workflow, Process, ProcessRun, Contact, ProcessRecommendation, GanttTask }
+public sealed record ConversationReference(ConversationTargetKind Kind, Guid Id, Guid? ProjectId = null, Guid? LifetimeId = null);
+public sealed record ConversationLink(ConversationReference Reference, string Label, string Route);
+
+public interface IConversationLinks {
+    Task<IReadOnlyList<ConversationLink>> SearchAsync(string query, CancellationToken token = default);
+    Task<ConversationLink?> ResolveAsync(ConversationReference reference, CancellationToken token = default);
+}
+
+public readonly record struct ConversationMembershipKey(Guid ConversationId, Guid MembershipId, ConversationMembership State);
+public sealed record ConversationSummary(Guid ConversationId, ConversationKind Kind, string Title,
+    ConversationMembership Membership, bool IsOwner, bool Archived, int UnreadCount, DateTimeOffset UpdatedAtUtc, Guid MembershipId) {
+    public ConversationMembershipKey MembershipKey => new(ConversationId, MembershipId, Membership);
+}
+public sealed record ConversationMember(ConversationPerson Person, ConversationMembership Membership, bool IsOwner, Guid? MembershipId = null);
+public sealed record ConversationEntry(Guid MessageId, long Sequence, ConversationPerson Author, string Body,
+    DateTimeOffset CreatedAtUtc, IReadOnlyList<string> Tags, ConversationReference? Reference = null);
+public sealed record ConversationDetail(ConversationSummary Summary, IReadOnlyList<ConversationMember> Members,
+    IReadOnlyList<ConversationEntry> Messages, bool HasOlder, bool HasNewer);
+public sealed record ConversationHit(Guid ConversationId, Guid MessageId, string Title, string Excerpt);
+public sealed record StartConversation(Guid SubmissionId, ConversationKind Kind, string Title, IReadOnlyList<Guid> Recipients);
+public sealed record SendConversationMessage(Guid ConversationId, Guid SubmissionId, string Body,
+    ConversationReference? Reference = null, Guid? MembershipId = null);
+
+public sealed class ConversationRejectedException(string message) : Exception(message);
+
+public interface IPrivateConversations {
+    Task<int> UnreadAsync(CancellationToken token = default);
+    Task<IReadOnlyList<ConversationSummary>> ListAsync(bool archived = false, int offset = 0, CancellationToken token = default);
+    Task<ConversationDetail?> OpenAsync(Guid conversationId, CollaborationMessageWindow window = default, CancellationToken token = default);
+    Task<Guid> StartAsync(StartConversation request, CancellationToken token = default);
+    Task<Guid> SendAsync(SendConversationMessage request, CancellationToken token = default);
+    Task ChangeMembershipAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId = null,
+        Guid? targetMembershipId = null, CancellationToken token = default);
+    Task MarkReadAsync(Guid conversationId, Guid messageId, CancellationToken token = default);
+    Task ArchiveAsync(ConversationMembershipKey expected, bool archived, CancellationToken token = default);
+    Task TagAsync(Guid conversationId, Guid messageId, string tag, int count = 1, CancellationToken token = default);
+    Task<IReadOnlyList<ConversationHit>> SearchAsync(string tag, CancellationToken token = default);
+    Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default);
+}

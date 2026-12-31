@@ -11,10 +11,13 @@
 @using CanDoItAll.Modules.Workbench
 @using CanDoItAll.SharedKernel
 @using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Processes.Projections
+@using CanDoItAll.Modules.Collaboration.Pages
 @using CanDoItAll.Web.Composition
 @using CanDoItAll.Web.Infrastructure
 @implements IAsyncDisposable
 @inject SharedProjectWebSession Session
+@inject CanDoItAll.Modules.Collaboration.IPrivateConversations PrivateConversations
 @inject CanDoItAll.Modules.Projects.SharedProjectPortfolio Portfolio
 @inject IConversationShellCoordinator Conversations
 @inject IEnumerable<IConversationShellContributor> ChatSources
@@ -53,7 +56,11 @@
                     @switch (page) {
                         case SharedWorkspacePage.Native:
                             <CascadingValue Value="@(new PromptGalleryPage.Access(shell.Account.Scopes.Contains(ApiAccessScopeNames.WritePrompts)))">
-                                <RouteView RouteData="RouteData" />
+                                <CascadingValue Value="ConversationTools">
+                                    <CascadingValue Value="OperatorAdvice">
+                                        <RouteView RouteData="RouteData" />
+                                    </CascadingValue>
+                                </CascadingValue>
                             </CascadingValue>
                             break;
                         case SharedWorkspacePage.Projects:
@@ -95,6 +102,12 @@
 }
 
 @code {
+    private static RenderFragment<PrivateConversationsPage.ToolContext> ConversationTools =>
+        context => @<PrivateConversationTools @key="context.Detail.Summary.MembershipId" Context="context" />;
+
+    private static RenderFragment<ProcessRuntimeOperatorActionProjection> OperatorAdvice =>
+        action => @<ProcessAdviceRequest @key="(action.RunId, action.StepInstanceId)" Action="action" />;
+
     [Parameter, EditorRequired] public string Path { get; set; } = string.Empty;
     [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
     private readonly CancellationTokenSource lifetime = new();
@@ -165,7 +178,8 @@
                 if (!account.IsAdministrator && account.Scopes.Contains(ApiAccessScopeNames.ReadLlmChats)) {
                     sources.Add(ChatSources.OfType<LlmChatConversationShellContributor>().Single());
                 }
-                shell = new(account, SharedWorkspaceNavigation.Items(account, Transfers.Value.Enabled, Contributors), Portfolio);
+                shell = new(account, SharedWorkspaceNavigation.Items(account, Transfers.Value.Enabled, Contributors), Portfolio,
+                    PrivateConversations.UnreadAsync);
                 accessUnavailable = false;
                 StateHasChanged();
             } else if (!account.IsAdministrator) {

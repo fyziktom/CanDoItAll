@@ -1,0 +1,151 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Modules.Collaboration.Pages
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject IConversationAgentRuntime Agents
+@inject ConversationAgentActions Actions
+@inject IConversationLinks Links
+@inject IConversationTaskActions Tasks
+@inject ILogger<PrivateConversationTools> Logger
+
+<ProcessRecommendation Context="Context" />
+<Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+    <Button Text="Project task" Icon="add_task" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+            Click="@(() => RunAsync(ShowTaskAsync))" data-testid="private-task" />
+    <Button Text="Agent tools" Icon="smart_toy" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+            Click="@(() => RunAsync(ShowAgentsAsync))" data-testid="private-tools-toggle" />
+    <PrivateConversationArchive Detail="Context.Detail" />
+</Cluster>
+<PrivateConversationVoice @key="Context.ComposerId" Detail="Context.Detail" AppendDraft="Context.AppendDraft" />
+@if (panel != Tool.None) {
+    <SectionCard Title="@(panel == Tool.Project ? "Create a project task" : "Review with agents")">
+        <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+            @if (panel == Tool.Project) {
+                @if (request is null) {
+                    <FormField Text="Find project">
+                        <ChildContent>
+                            <TextInput @bind-Value="search" Immediate="true" maxlength="100" disabled="@busy" data-testid="private-task-search" />
+                        </ChildContent>
+                        <End>
+                            <Button Text="Find" Disabled="busy" Click="@(() => RunAsync(FindProjectsAsync))" />
+                        </End>
+                    </FormField>
+                    <FormField Text="Destination">
+                        <SelectInput @bind-Value="projectId" disabled="@busy" data-testid="private-task-project">
+                            <option value="@Guid.Empty">Select a project</option>
+                            @foreach (var project in projects) {
+                                <option value="@project.Reference.Id">@project.Label</option>
+                            }
+                        </SelectInput>
+                    </FormField>
+                    <FormField Text="Task title">
+                        <TextInput @bind-Value="title" Immediate="true" disabled="@busy" maxlength="200" data-testid="private-task-title" />
+                    </FormField>
+                    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                        <FormField Text="Start (UTC)">
+                            <InputDate TValue="DateTime" @bind-Value="start" Type="InputDateType.DateTimeLocal" disabled="@busy" />
+                        </FormField>
+                        <FormField Text="Duration">
+                            <SelectInput @bind-Value="hours" disabled="@busy">
+                                @foreach (var amount in new[] { 1, 2, 4, 8, 24 }) {
+                                    <option value="@amount">@amount h</option>
+                                }
+                            </SelectInput>
+                        </FormField>
+                        <Button Text="Review task" Disabled="@(busy || projectId == Guid.Empty || string.IsNullOrWhiteSpace(title))"
+                                Click="ReviewTask" data-testid="private-task-review" />
+                    </Cluster>
+                } else {
+                    <SmallText>@title · @request.StartUtc.ToString("u") · @hours h</SmallText>
+                    <SmallText>People with access to @destination will see this title. Only a link will be posted here.</SmallText>
+                    <Cluster Gap="LayoutGap.Small">
+                        <Button Text="@(submitted ? "Check task and retry link" : "Create task and link")" Disabled="busy"
+                                Click="@(() => RunAsync(CommitTaskAsync))" data-testid="private-task-confirm" />
+                        @if (!submitted) {
+                            <Button Text="Edit" Tone="ButtonTone.Default" Click="@(() => request = null)" />
+                        }
+                    </Cluster>
+                }
+            } else if (choices.Count == 0) {
+                <SmallText>No assigned agents are available for this account.</SmallText>
+            } else {
+                <FormField Text="Assigned agent">
+                    <SelectInput @bind-Value="agentId" @bind-Value:after="ClearHistory" disabled="@busy" data-testid="private-agent">
+                        @foreach (var agent in choices) {
+                            <option value="@agent.Id">@agent.Name</option>
+                        }
+                    </SelectInput>
+                </FormField>
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    <Button Text="My history" Tone="ButtonTone.Default" Disabled="busy" Click="@(() => RunAsync(LoadHistoryAsync))" />
+                    <Button Text="Add to request" Disabled="@(busy || selected.Count >= 3 || selected.Any(row => row.Id == agentId))"
+                            Click="@(() => selected.Add(choices.Single(row => row.Id == agentId)))" />
+                    @foreach (var agent in selected) {
+                        <Button Text="@agent.Name" Icon="close" Disabled="busy" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                Click="@(() => selected.Remove(agent))" />
+                    }
+                </Cluster>
+                @if (sessions.Count > 0) {
+                    <FormField Text="Private agent history">
+                        <SelectInput @bind-Value="sessionId" @bind-Value:after="LoadAnswersAsync" disabled="@busy">
+                            <option value="@Guid.Empty">Choose a conversation</option>
+                            @foreach (var item in sessions) {
+                                <option value="@item.Id">@item.Title</option>
+                            }
+                        </SelectInput>
+                    </FormField>
+                    @foreach (var item in answers) {
+                        <SmallText>@item.Answer</SmallText>
+                        <Button Text="Copy this answer to my draft" Disabled="busy" Tone="ButtonTone.Default"
+                                Click="@(() => RunAsync(() => CopyExcerptAsync(item)))" />
+                    }
+                }
+                @if (selected.Count > 0) {
+                    <FormField Text="Request">
+                        <SelectInput @bind-Value="purpose" disabled="@busy" data-testid="private-agent-purpose">
+                            <option value="@ConversationPurpose.Question">Ask a question</option>
+                            <option value="@ConversationPurpose.Summary">Draft a summary</option>
+                            <option value="@ConversationPurpose.Tags">Suggest tags</option>
+                            <option value="@ConversationPurpose.TaskTitle">Suggest a task title</option>
+                        </SelectInput>
+                    </FormField>
+                    @if (purpose == ConversationPurpose.Question) {
+                        <FormField Text="Question">
+                            <TextAreaInput @bind-Value="question" maxlength="2000" disabled="@busy" />
+                        </FormField>
+                    }
+                    <FormField Text="Conversation text to send">
+                        <SelectInput @bind-Value="count" @bind-Value:after="Capture" disabled="@busy" data-testid="private-agent-history">
+                            <option value="0">No history</option>
+                            @if (!Context.Detail.HasNewer) {
+                                @foreach (var n in new[] { 1, 2, 3, 5 }.Where(n => n <= Context.Detail.Messages.Count)) {
+                                    <option value="@n">Last @n</option>
+                                }
+                            }
+                        </SelectInput>
+                    </FormField>
+                    @if (review is { Text.Length: > 0 }) {
+                        <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@review.Text</SmallText>
+                    }
+                    <SmallText>Each selected agent receives this request through its provider. Charges may apply. Suggestions stay private until you send a message.</SmallText>
+                    <Button Text="Send request to selected agents" Disabled="@(busy || review is null ||
+                            (purpose == ConversationPurpose.Question ? string.IsNullOrWhiteSpace(question) : count == 0))"
+                            Click="@(() => RunAsync(AskAsync))" data-testid="private-agent-confirm" />
+                }
+                @foreach (var result in results) {
+                    <SmallText role="status">@result.Agent.Name · @result.Status</SmallText>
+                    @if (result.Reply is { } reply) {
+                        <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@reply.Text</SmallText>
+                        <Button Text="Add suggestion to draft" Disabled="busy" Tone="ButtonTone.Default"
+                                Click="@(() => RunAsync(() => CopyReplyAsync(result.Agent, reply)))" />
+                    }
+                }
+            }
+            <Button Text="Close" Disabled="busy" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="Close" />
+        </Stack>
+    </SectionCard>
+}
+@if (status is not null) {
+    <SmallText role="status" data-testid="private-tools-status">@status</SmallText>
+}

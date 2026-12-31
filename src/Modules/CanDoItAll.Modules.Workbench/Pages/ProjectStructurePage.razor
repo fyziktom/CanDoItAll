@@ -101,6 +101,7 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                                             OpenAgentCatalog="ToggleAgentWindowAsync"
                                             ReadAuthoritativeProject="@(authorizeRead => ReloadSurfaceAsync(canPublish: () => !deferredCompletionCts.IsCancellationRequested, onPublished: StateHasChanged, authorizeRead: authorizeRead))"
                                             ObservationChanged="HandleGanttObservationChanged"
+                                            LinkedTaskAnchor="@(IsGanttViewVisible ? url.State.Anchor : null)"
                                             ChangedTaskIds="@(ganttChangeSelection.ContextId == changeInbox.ContextId ? ganttChangeSelection.Tasks : [])">
                     <ToolbarSupplement>
                         @if (IsGanttViewVisible) {
@@ -426,6 +427,12 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
     [SupplyParameterFromQuery(Name = ProjectStructureUrlCodec.TabKey)]
     public string? TabQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = ProjectStructureUrlCodec.ObjectKey)]
+    public string? ObjectIdQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = ProjectStructureUrlCodec.LifetimeKey)]
+    public string? LifetimeIdQuery { get; set; }
+
     private UrlStateBinding<ProjectStructureUrlState> url = default!;
     private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? observedActor;
     private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? displayedActor;
@@ -475,8 +482,11 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             _ => throw new ArgumentOutOfRangeException(nameof(index), index, "The project structure view index is undefined.")
         });
 
-    private void SelectStructureView(ProjectStructureView view)
-        => url.Navigate(url.State with { View = view }, UrlHistoryMode.Push);
+    private void SelectStructureView(ProjectStructureView view) {
+        if (view != url.State.View) {
+            url.Navigate(new ProjectStructureUrlState(view), UrlHistoryMode.Push);
+        }
+    }
 
     private readonly ProjectStructureActionCatalogAdapter actionCatalog = new();
     private readonly ProjectStructureGraphAdapter graphAdapter = new();
@@ -573,7 +583,9 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
 
     protected override async Task OnParametersSetAsync()
     {
+        var previousAnchor = url.State.Anchor;
         url.Apply(canonicalize: RendererInfo.IsInteractive);
+        var anchor = url.State.Anchor;
         RetireInactiveAuthoring();
 
         var processNavigation = StructureNavigationFence;
@@ -616,16 +628,16 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
             await CloseAttachmentPreviewAsync();
         }
 
-        if (scopeChanged || actorChanged) {
+        if (scopeChanged || actorChanged || anchor is not null && previousAnchor != anchor) {
             RetireFileBrowserOpening();
             changeBaseline = ChangeFeed.Read(InsightsAdmissions.DatabaseProfileId, [ProjectId]).Cursor;
-            await ReloadSurfaceAsync();
+            await ReloadSurfaceAsync(anchor: anchor);
         }
     }
 
     private async Task ReloadSurfaceAsync(string? preferredSelectionId = null, Func<bool>? canPublish = null,
         Action? onPublished = null, IReadOnlyList<string>? preferredSelectionIds = null, bool preserveEditorDrafts = false,
-        Func<CancellationToken, ValueTask>? authorizeRead = null) {
+        Func<CancellationToken, ValueTask>? authorizeRead = null, ProjectStructureAnchor? anchor = null) {
         IReadOnlyList<string> preferredSelection = preferredSelectionIds ??
             (string.IsNullOrWhiteSpace(preferredSelectionId) ? [] : [preferredSelectionId]);
         IReadOnlyList<string>? liveSelectionSnapshot = surface?.ProjectId == ProjectId
@@ -736,6 +748,18 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
                 return;
             }
             var reloadedSurface = projection?.Surface ?? loadResult.Surface;
+            if (anchor is not null) {
+                var admission = member?.Project ?? reloadedSurface.ExpectedProjectAdmission;
+                var linked = admission?.LifetimeId == anchor.LifetimeId
+                    ? reloadedSurface.Nodes.FirstOrDefault(node => node.RecordId == anchor.RecordId)
+                    : null;
+                if (linked is null || url.State.View == ProjectStructureView.Gantt &&
+                    (!IsGanttViewVisible || !ProjectStructureGanttProjectionAdapter.IsCanonicalTask(linked))) {
+                    NotificationService.Warning("Link unavailable", "This object is no longer available in the project.");
+                } else if (url.State.View == ProjectStructureView.Canvas) {
+                    preferredSelection = [linked.Id];
+                }
+            }
             var uiState = NormalizePersistedCanvasUiState(
                 !string.IsNullOrWhiteSpace(currentViewStateJson)
                     ? CanvasWorkbenchUiState.Parse(currentViewStateJson)

@@ -46,6 +46,24 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         return await Visible(context, actor).OrderBy(row => row.Name).ThenBy(row => row.Id).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<SharedProjectSummary>> SearchAsync(string name, CancellationToken token) {
+        var actor = await session.RequireCurrentAsync(token);
+        if (actor is SharedProjectActor.Member { CanReadProjects: false }) {
+            return [];
+        }
+        await using var context = await contexts.CreateDbContextAsync(token);
+        var query = Visible(context, actor);
+        var prefix = name.Trim().ToUpperInvariant();
+        if (prefix.Length > 0) {
+            query = query.Where(project => project.Name.ToUpper().Contains(prefix));
+        }
+        var results = await query.OrderBy(project => project.Name).ThenBy(project => project.Id).Take(50).ToArrayAsync(token);
+        if (actor != await session.RequireCurrentAsync(token)) {
+            throw new UnauthorizedAccessException();
+        }
+        return results;
+    }
+
     public async Task<(IReadOnlyList<SharedProjectSummary> Projects, IReadOnlyList<ProjectHierarchyLinkSummary> Links)> ReadBoardAsync(
         CancellationToken token) {
         var actor = await session.RequireCurrentAsync(token);

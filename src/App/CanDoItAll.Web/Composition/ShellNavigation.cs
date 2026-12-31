@@ -1,4 +1,5 @@
 ﻿using CanDoItAll.SharedKernel;
+using CanDoItAll.Modules.Collaboration.Pages;
 using System.Globalization;
 
 namespace CanDoItAll.Web.Composition;
@@ -27,21 +28,20 @@ public static class ShellNavigation
         int collaborationUnreadCount,
         IEnumerable<IShellNavigationContributor> contributors) => WithUnreadCount(BuildItems(contributors), collaborationUnreadCount);
 
-    internal static IReadOnlyList<ShellNavigationItem> WithUnreadCount(IReadOnlyList<ShellNavigationItem> items, int collaborationUnreadCount) {
-        if (collaborationUnreadCount <= 0)
-        {
+    internal static IReadOnlyList<ShellNavigationItem> WithUnreadCount(IReadOnlyList<ShellNavigationItem> items,
+        int collaborationUnreadCount, int privateUnreadCount = 0) {
+        if (collaborationUnreadCount <= 0 && privateUnreadCount <= 0) {
             return items;
         }
 
-        var badgeText = collaborationUnreadCount > 99
-            ? "99+"
-            : collaborationUnreadCount.ToString(CultureInfo.InvariantCulture);
-
-        return items
-            .Select(item => string.Equals(item.Route, "/collaboration", StringComparison.OrdinalIgnoreCase)
-                ? item with { BadgeText = badgeText }
-                : item)
-            .ToArray();
+        return items.Select(item => {
+            var count = string.Equals(item.Route, "/collaboration", StringComparison.OrdinalIgnoreCase)
+                ? collaborationUnreadCount
+                : string.Equals(item.Route, PrivateConversationsPage.RoutePath, StringComparison.OrdinalIgnoreCase)
+                    ? privateUnreadCount
+                    : 0;
+            return count <= 0 ? item : item with { BadgeText = count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture) };
+        }).ToArray();
     }
 
     public static ShellNavigationItem MatchRoute(string relativeRoute)

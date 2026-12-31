@@ -9,6 +9,9 @@ public static class CollaborationModuleServiceCollectionExtensions
 {
     public static IServiceCollection AddAccountCollaborationWorkspace(this IServiceCollection services, Func<IServiceProvider, RequireCollaborationAccount> resolve) {
         services.AddScoped(resolve);
+        services.AddScoped<IPrivateConversations, PrivateConversationService>();
+        services.AddScoped<ConversationTaskOperations>();
+        services.AddScoped<ConversationArchiveService>();
         services.Replace(ServiceDescriptor.Scoped<ICollaborationWorkspaceOwner, AccountCollaborationWorkspace>());
         return services;
     }
@@ -16,6 +19,10 @@ public static class CollaborationModuleServiceCollectionExtensions
     public static IServiceCollection AddCollaborationModule(this IServiceCollection services)
     {
         services.AddPooledDbContextFactory<CollaborationDbContext>((serviceProvider, optionsBuilder) => {
+            var database = serviceProvider.GetRequiredService<ICanonicalRuntimeDatabase>();
+            AppDbContextOptionsConfigurator.Configure(optionsBuilder, database.Profile);
+        });
+        services.AddPooledDbContextFactory<PrivateConversationDbContext>((serviceProvider, optionsBuilder) => {
             var database = serviceProvider.GetRequiredService<ICanonicalRuntimeDatabase>();
             AppDbContextOptionsConfigurator.Configure(optionsBuilder, database.Profile);
         });

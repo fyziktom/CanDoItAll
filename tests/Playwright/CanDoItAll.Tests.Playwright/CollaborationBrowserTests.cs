@@ -243,8 +243,11 @@ public sealed class CollaborationBrowserTests(PlaywrightAppFixture fixture) {
         await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "production-deep-link.png"), FullPage = true });
         await page.GetByTestId("collaboration-open-context").ClickAsync();
         await page.WaitForURLAsync("**/scheduler");
+        await Assertions.Expect(page.GetByTestId("scheduler-tab-new")).ToBeVisibleAsync();
         await page.GoBackAsync();
         await ReadyAsync(page);
+        await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync(subject);
+        Assert.Contains($"threadId={saved.ThreadId:D}", page.Url, StringComparison.Ordinal);
         await page.GotoAsync($"{fixture.BaseUrl}/collaboration?threadId={Guid.NewGuid():D}");
         await ReadyAsync(page);
         await Assertions.Expect(page.GetByText("Thread not found", new() { Exact = true })).ToBeVisibleAsync();

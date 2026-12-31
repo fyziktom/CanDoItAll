@@ -423,6 +423,7 @@ public partial class MainLayout
 
     private async Task LoadCollaborationShellStateAsync() {
         if (IsMember) {
+            await ReviewPrivateUnreadAsync(layoutLifetime.Token);
             return;
         }
         var generation = ++collaborationReadGeneration;
@@ -436,6 +437,24 @@ public partial class MainLayout
             await InvokeAsync(StateHasChanged);
         } catch (Exception exception) {
             CollaborationLogger.LogWarning(exception, "Collaboration shell badge refresh failed at generation {Generation}; retaining the accepted count.", generation);
+        }
+    }
+
+    private async Task ReviewPrivateUnreadAsync(CancellationToken token) {
+        if (!IsLayoutCurrent || SharedSession is not { Account.IsAdministrator: false } shell) {
+            return;
+        }
+        var generation = ++collaborationReadGeneration;
+        try {
+            var unread = await shell.ReadPrivateUnread(token);
+            if (!IsLayoutCurrent || generation != collaborationReadGeneration || privateUnreadCount == unread) {
+                return;
+            }
+            privateUnreadCount = unread;
+            await InvokeAsync(StateHasChanged);
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+        } catch (Exception error) {
+            CollaborationLogger.LogWarning(error, "Private conversation badge refresh failed at generation {Generation}.", generation);
         }
     }
 

@@ -1,5 +1,6 @@
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.AgentFramework.Pages.Navigation;
+using CanDoItAll.Modules.Collaboration.Pages;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
@@ -11,7 +12,7 @@ namespace CanDoItAll.Web.Collaboration;
 internal enum SharedWorkspacePage { Unavailable, Native, Projects, ProjectStructure, ProjectCalendar, Resources, Directory, WorkforceAssignments, AssignedAgents, WorkflowCatalog, ProcessCatalog }
 
 internal sealed record SharedShellSession(ApiSessionIdentity Account, IReadOnlyList<ShellNavigationItem> Items,
-    SharedProjectPortfolio Projects) {
+    SharedProjectPortfolio Projects, Func<CancellationToken, Task<int>> ReadPrivateUnread) {
     public event Func<CancellationToken, Task>? Reviewing;
 
     public async Task ReviewAsync(CancellationToken token) {
@@ -34,6 +35,8 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
     internal const string ProcessesPath = "/processes";
 
     public IEnumerable<ShellNavigationContribution> GetShellNavigationContributions() => [
+        new(nameof(SharedWorkspaceNavigation), "/collaboration", new("Conversations", PrivateConversationsPage.RoutePath,
+            "chat", "Direct and group conversations with workspace members."), IsSubItem: false),
         new(nameof(SharedWorkspaceNavigation), "/settings", new("Project access", MembershipsPath, "group", "Manage project membership and access to linked data."), Order: 10),
         new(nameof(SharedWorkspaceNavigation), "/settings", new("Transfer requests", TransfersPath, "move_to_inbox", "Tickets, submissions and reviews."), Order: 20),
         new(nameof(SharedWorkspaceNavigation), "/settings", new("User accounts", AccountsPath, "manage_accounts", "Manage shared workspace accounts."), Order: 30)
@@ -52,6 +55,9 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
         }
         if (route == LegacyPath) {
             return SharedWorkspacePage.Unavailable;
+        }
+        if (route == PrivateConversationsPage.RoutePath) {
+            return SharedConversationAccounts.IsPerson(account) ? SharedWorkspacePage.Native : SharedWorkspacePage.Unavailable;
         }
         if (account.IsAdministrator) {
             return SharedWorkspacePage.Native;

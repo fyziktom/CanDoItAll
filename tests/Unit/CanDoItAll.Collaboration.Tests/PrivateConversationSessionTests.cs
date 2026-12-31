@@ -1,0 +1,253 @@
+using CanDoItAll.Collaboration.UI;
+using CanDoItAll.Modules.Collaboration;
+using CanDoItAll.Modules.Collaboration.Pages;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace CanDoItAll.Tests.Unit.Collaboration;
+
+public sealed class PrivateConversationSessionTests {
+    [Fact]
+    public async Task A_late_read_cannot_replace_the_selected_chat_or_retained_reply() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.ApplyAsync(new(store.First.Summary.ConversationId));
+        var draft = session.Composer!;
+        draft.Body = "Retained only within A";
+        var pending = new TaskCompletionSource<ConversationDetail?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.Next = pending.Task;
+        var delayed = session.PollAsync();
+        await session.SelectAsync(store.Second.Summary.ConversationId);
+        Assert.NotSame(draft, session.Composer);
+        pending.SetResult(store.First);
+        await delayed;
+        Assert.Same(store.Second, session.Detail);
+        await session.SelectAsync(store.First.Summary.ConversationId);
+        Assert.Same(draft, session.Composer);
+        Assert.Equal("Retained only within A", session.Composer!.Body);
+    }
+
+    [Fact]
+    public async Task Restore_uses_the_visible_message_and_offset_only_for_the_same_membership() {
+        var store = new Owner();
+        using var session = store.Session();
+        var first = store.First.Summary;
+        var visible = Assert.Single(store.First.Messages).MessageId;
+        await session.SelectAsync(first.ConversationId);
+        session.Remember(first.MembershipId, visible, -42.5);
+        await session.SelectAsync(store.Second.Summary.ConversationId);
+        session.Remember(first.MembershipId, visible, -99);
+        Assert.Null(session.Position);
+        await session.SelectAsync(first.ConversationId);
+        Assert.Equal(CollaborationMessageWindow.Around(visible), store.Window);
+        Assert.Equal(new ConversationPosition(first.MembershipId, visible, -42.5), session.Position);
+        session.Remember(first.MembershipId, Guid.NewGuid(), -77);
+        Assert.Equal(-42.5, session.Position!.Offset);
+
+        await session.SelectAsync(store.Second.Summary.ConversationId);
+        store.First = store.First with { Summary = first with { MembershipId = Guid.NewGuid() } };
+        await session.SelectAsync(first.ConversationId);
+        Assert.Equal(CollaborationMessageWindow.Latest, store.Window);
+        Assert.Null(session.Position);
+        session.Remember(store.First.Summary.MembershipId, visible, -9);
+        await session.SelectAsync(first.ConversationId, visible);
+        Assert.Null(session.Position);
+        Assert.Equal(visible, session.Anchor);
+    }
+
+    [Fact]
+    public async Task New_membership_and_lost_access_invalidate_prior_history_draft_picker_and_commands() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.ApplyAsync(new(store.First.Summary.ConversationId));
+        var old = session.Composer!;
+        old.Body = "unsent";
+        await session.ShowAsync(ConversationPanel.Members);
+        store.First = store.First with { Summary = store.First.Summary with { MembershipId = Guid.NewGuid() }, Messages = [] };
+        await session.PollAsync();
+        Assert.Empty(session.Detail!.Messages);
+        Assert.NotSame(old, session.Composer);
+        Assert.Equal(ConversationPanel.None, session.Picker.Panel);
+        await session.SendAsync(old);
+        Assert.Empty(store.Submissions);
+        store.Revoked = true;
+        await session.PollAsync();
+        Assert.Null(session.Detail);
+        Assert.Null(session.Composer);
+        Assert.DoesNotContain(session.Items, item => item.ConversationId == store.First.Summary.ConversationId);
+        store.Denied = true;
+        await session.PollAsync();
+        Assert.Null(session.Actor);
+        Assert.Empty(session.Items);
+    }
+
+    [Fact]
+    public async Task Identity_change_during_a_read_clears_the_session_before_any_results_are_published() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.ApplyAsync(new(store.First.Summary.ConversationId));
+        session.Composer!.Body = "Private draft";
+        var pending = new TaskCompletionSource<ConversationDetail?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.Next = pending.Task;
+        var poll = session.PollAsync();
+        store.Current = new(Guid.NewGuid(), "Other member");
+        pending.SetResult(store.First);
+        await poll;
+        Assert.Null(session.Actor);
+        Assert.Null(session.Detail);
+        Assert.Empty(session.Items);
+        Assert.False(session.Dirty);
+    }
+
+    [Fact]
+    public async Task A_command_cannot_be_submitted_under_a_different_identity_before_the_next_poll() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.ApplyAsync(new(store.First.Summary.ConversationId));
+        var composer = session.Composer!;
+        composer.Body = "Private draft";
+        store.Current = new(Guid.NewGuid(), "Other member");
+        await session.SendAsync(composer);
+        Assert.Empty(store.Submissions);
+        Assert.Null(session.Actor);
+        Assert.Null(session.Detail);
+        Assert.Empty(session.Items);
+        Assert.False(session.Dirty);
+    }
+
+    [Fact]
+    public async Task Manual_refresh_after_removal_also_rechecks_visible_search_results() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.ApplyAsync(new(store.First.Summary.ConversationId));
+        await session.ShowAsync(ConversationPanel.Search);
+        session.Picker.Query = "Release";
+        await session.FindAsync(session.Picker);
+        Assert.Single(session.Picker.Hits);
+        store.Revoked = true;
+        await session.RefreshAsync();
+        Assert.Null(session.Detail);
+        Assert.Empty(session.Picker.Hits);
+    }
+
+    [Fact]
+    public async Task Send_waits_for_attachment_selection_or_explicit_close() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.ApplyAsync(new(store.First.Summary.ConversationId));
+        var draft = session.Composer!;
+        draft.Body = "See project";
+        await session.ShowAsync(ConversationPanel.Link);
+        await session.SendAsync(draft);
+        Assert.Empty(store.Submissions);
+        Assert.Same(draft, session.Composer);
+        draft.Reference = new(ConversationTargetKind.Project, Guid.NewGuid(), LifetimeId: Guid.NewGuid());
+        await session.ShowAsync(ConversationPanel.None);
+        await session.SendAsync(draft);
+        Assert.Equal(draft.Reference, Assert.Single(store.Submissions).Reference);
+    }
+
+    [Fact]
+    public async Task Uncertain_send_reuses_identity_and_successful_send_is_retired_before_a_failed_read() {
+        var store = new Owner { FailSend = true };
+        using var session = store.Session();
+        await session.ApplyAsync(new(store.First.Summary.ConversationId));
+        var draft = session.Composer!;
+        draft.Body = "One human message";
+        await session.SendAsync(draft);
+        Assert.True(draft.Unconfirmed);
+        store.FailSend = false;
+        store.FailRead = true;
+        await session.SendAsync(draft);
+        Assert.NotNull(session.Error);
+        store.FailRead = false;
+        await session.RefreshAsync();
+        Assert.NotSame(draft, session.Composer);
+        Assert.False(session.Dirty);
+        Assert.Equal(2, store.Submissions.Count);
+        Assert.Equal(store.Submissions[0], store.Submissions[1]);
+        Assert.Equal(store.First.Summary.MembershipId, store.Submissions[0].MembershipId);
+    }
+
+    [Fact]
+    public async Task Following_a_tag_requests_its_exact_window_and_attachment_open_rechecks_access() {
+        var store = new Owner();
+        using var session = store.Session();
+        var entry = Assert.Single(store.First.Messages);
+        await session.SelectAsync(store.First.Summary.ConversationId, entry.MessageId);
+        Assert.Equal(CollaborationMessageWindow.Around(entry.MessageId), store.Window);
+        await session.OpenLinkAsync(entry);
+        Assert.Null(store.Route);
+        store.Link = new(entry.Reference!, "Project", "/projects");
+        await session.OpenLinkAsync(entry);
+        Assert.Equal("/projects", store.Route);
+        store.Route = null;
+        store.Revoked = true;
+        await session.OpenLinkAsync(entry);
+        Assert.Null(store.Route);
+    }
+
+    private sealed class Owner : IPrivateConversations, IConversationAccounts, IConversationLinks {
+        private static readonly ConversationPerson Account = new(Guid.NewGuid(), "Member");
+        public ConversationPerson Current { get; set; } = Account;
+        public ConversationDetail First { get; set; } = NewConversation("First");
+        public ConversationDetail Second { get; } = NewConversation("Second");
+        public List<SendConversationMessage> Submissions { get; } = [];
+        public Task<ConversationDetail?>? Next { get; set; }
+        public CollaborationMessageWindow Window { get; private set; }
+        public bool Revoked { get; set; }
+        public bool Denied { get; set; }
+        public bool FailRead { get; set; }
+        public bool FailSend { get; set; }
+        public ConversationLink? Link { get; set; }
+        public string? Route { get; set; }
+
+        public PrivateConversationSession Session() => new(this, this, this, NullLogger<PrivateConversationSession>.Instance,
+            () => { }, (_, _) => { }, route => Route = route, () => Task.CompletedTask);
+
+        private static ConversationDetail NewConversation(string title) => new(
+            new(Guid.NewGuid(), ConversationKind.Group, title, ConversationMembership.Active, false, false, 0, DateTimeOffset.UnixEpoch, Guid.NewGuid()),
+            [new(Account, ConversationMembership.Active, false)],
+            [new(Guid.NewGuid(), 1, Account, "Content", DateTimeOffset.UnixEpoch, [], new(ConversationTargetKind.Project, Guid.NewGuid()))],
+            false, false);
+
+        public Task<ConversationPerson> RequireCurrentAsync(CancellationToken token = default) =>
+            Denied ? throw new UnauthorizedAccessException() : Task.FromResult(Current);
+
+        public Task<IReadOnlyList<ConversationSummary>> ListAsync(bool archived = false, int offset = 0, CancellationToken token = default) =>
+            Task.FromResult<IReadOnlyList<ConversationSummary>>(Revoked ? [Second.Summary] : [First.Summary, Second.Summary]);
+
+        public Task<ConversationDetail?> OpenAsync(Guid conversationId, CollaborationMessageWindow window = default, CancellationToken token = default) {
+            Window = window;
+            if (Next is { } pending) {
+                Next = null;
+                return pending;
+            }
+            if (FailRead) {
+                throw new InvalidOperationException();
+            }
+            return Task.FromResult(conversationId == Second.Summary.ConversationId ? Second : Revoked ? null : First);
+        }
+
+        public Task<Guid> SendAsync(SendConversationMessage request, CancellationToken token = default) {
+            Submissions.Add(request);
+            return FailSend ? throw new TimeoutException() : Task.FromResult(Guid.NewGuid());
+        }
+
+        public Task<ConversationLink?> ResolveAsync(ConversationReference reference, CancellationToken token = default) => Task.FromResult(Link);
+        public Task<int> UnreadAsync(CancellationToken token = default) => throw new NotSupportedException();
+        public Task<ConversationPerson?> FindAsync(Guid userId, CancellationToken token = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ConversationPerson>> SearchAsync(string query, CancellationToken token = default) => throw new NotSupportedException();
+        Task<IReadOnlyList<ConversationLink>> IConversationLinks.SearchAsync(string query, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<ConversationLink>>([]);
+        Task<IReadOnlyList<ConversationHit>> IPrivateConversations.SearchAsync(string tag, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<ConversationHit>>(Revoked ? [] :
+                [new(First.Summary.ConversationId, First.Messages[0].MessageId, First.Summary.Title, First.Messages[0].Body)]);
+        public Task<Guid> StartAsync(StartConversation request, CancellationToken token = default) => throw new NotSupportedException();
+        public Task ChangeMembershipAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId = null,
+            Guid? targetMembershipId = null, CancellationToken token = default) => throw new NotSupportedException();
+        public Task MarkReadAsync(Guid conversationId, Guid messageId, CancellationToken token = default) => throw new NotSupportedException();
+        public Task ArchiveAsync(ConversationMembershipKey expected, bool archived, CancellationToken token = default) => throw new NotSupportedException();
+        public Task TagAsync(Guid conversationId, Guid messageId, string tag, int count = 1, CancellationToken token = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default) => throw new NotSupportedException();
+    }
+}

@@ -1,0 +1,82 @@
+@using CanDoItAll.AppComponents.Navigation
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Modules.Collaboration.Pages
+@using CanDoItAll.Processes.Application
+@using CanDoItAll.Processes.Projections
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject SharedAdviceLinks Links
+@inject SharedConversationAdvice Advice
+@inject ILogger<ProcessAdviceRequest> Logger
+
+<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+    @if (thread is not null) {
+        <Button Text="Open advice request" Href="@thread" Size="ButtonSize.Small" data-testid="process-advice-open" />
+    } else if (incident is { } request) {
+        <SmallText>Ask another process operator about attempt @request.AttemptNumber. The private message contains a link and no process inputs or logs.</SmallText>
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+            <TextInput @bind-Value="search" Immediate="true" placeholder="Find an operator" disabled="@busy" maxlength="100" />
+            <Button Text="Search" Size="ButtonSize.Small" Disabled="busy" Click="@(() => RunAsync(null))" />
+            <Button Text="Close" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="@(() => incident = null)" />
+        </Cluster>
+        @if (people.Count == 0) {
+            <SmallText>No other matching process operators.</SmallText>
+        }
+        @foreach (var person in people) {
+            <Button @key="person.UserId" Text="@($"Ask {person.DisplayName} for advice")" Size="ButtonSize.Small" Disabled="busy"
+                    Click="@(() => RunAsync(person.UserId))" data-testid="process-advice-recipient" />
+        }
+    } else {
+        <Button Text="Ask for advice" Icon="question_answer" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                Disabled="busy" Click="@(() => RunAsync(null))" data-testid="process-advice-start" />
+    }
+    @if (error is not null) {
+        <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
+    }
+</Stack>
+
+@code {
+    [Parameter, EditorRequired] public ProcessRuntimeOperatorActionProjection Action { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private ProcessReworkIncident? incident;
+    private IReadOnlyList<ConversationPerson> people = [];
+    private string? search;
+    private string? thread;
+    private string? error;
+    private bool busy;
+
+    private async Task RunAsync(Guid? recipient) {
+        if (busy || lifetime.IsCancellationRequested) {
+            return;
+        }
+        busy = true;
+        error = null;
+        try {
+            if (recipient is null) {
+                (incident, people) = await Links.PrepareAsync(Action, search ?? string.Empty, lifetime.Token);
+            } else if (incident is not null) {
+                var sent = await Advice.AskAsync(incident, recipient.Value, lifetime.Token);
+                thread = new ConversationLocationCodec().Href(PrivateConversationsPage.RoutePath,
+                    new ConversationLocation(sent.ConversationId, sent.MessageId));
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception failure) {
+            if (failure is ConversationRejectedException or UnauthorizedAccessException) {
+                incident = null;
+                people = [];
+                error = "This step or operator is no longer available. Refresh the run.";
+            } else {
+                Logger.LogWarning(failure, "Could not confirm an advice request for run {RunId}, step {StepId}.", Action.RunId, Action.StepInstanceId);
+                error = "The request could not be confirmed. Retry with the same operator.";
+            }
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

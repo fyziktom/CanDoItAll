@@ -1,0 +1,194 @@
+@{
+    var picker = View.Picker;
+    if (picker.Panel == ConversationPanel.None) {
+        return;
+    }
+    var busy = View.Loading || View.Saving;
+    var locked = View.Saving || picker.Unconfirmed;
+}
+
+<SurfaceCard>
+    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween">
+            <strong>@Title(picker.Panel)</strong>
+            <Button Text="Close" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="View.Saving"
+                    Click="@(() => View.ShowAsync(ConversationPanel.None))" data-testid="private-close" />
+        </Split>
+        @if (picker.Panel == ConversationPanel.Members && View.Detail is { } detail) {
+            var summary = detail.Summary;
+            @foreach (var member in detail.Members) {
+                <Split @key="member.Person.UserId" Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween"
+                       data-testid="private-member">
+                    <Cluster Gap="LayoutGap.Small">
+                        <strong>@member.Person.DisplayName</strong>
+                        <StatusBadge Tone="neutral" Text="@(member.IsOwner ? "Owner" : member.Membership.ToString())" />
+                    </Cluster>
+                    @if (summary.Kind == ConversationKind.Group && summary.IsOwner && !member.IsOwner) {
+                        <Button Text="Remove" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                                Click="@(() => removal = member)" data-testid="private-remove" />
+                    }
+                </Split>
+            }
+            @if (summary.Kind == ConversationKind.Group) {
+                @if (summary.IsOwner) {
+                    <Button Text="Invite" Icon="person_add" Size="ButtonSize.Small" Disabled="@(busy || detail.Members.Count >= ConversationLimits.Members)"
+                            Click="@(() => View.ShowAsync(ConversationPanel.Invite))" data-testid="private-invite" />
+                }
+                else {
+                    <Button Text="Leave group" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="@(() => leaving = true)" data-testid="private-leave" />
+                }
+                @if (leaving || removal is not null) {
+                    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                        <SmallText>@(leaving ? "Leave this conversation and discard your draft?" : $"Remove {removal?.Person.DisplayName} from this group?")</SmallText>
+                        <Button Text="Confirm" Tone="ButtonTone.Danger" Disabled="busy" Size="ButtonSize.Small"
+                                Click="@(() => View.ChangeAsync(summary, leaving ? ConversationMembershipChange.Leave : ConversationMembershipChange.Remove,
+                                    removal?.Person.UserId, removal?.MembershipId))" data-testid="private-confirm" />
+                        <Button Text="Cancel" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="CancelRemoval" />
+                    </Cluster>
+                }
+            }
+        }
+        else if (picker.Panel is ConversationPanel.New or ConversationPanel.Invite) {
+            var creating = picker.Panel == ConversationPanel.New;
+            var group = creating && picker.Kind == ConversationKind.Group;
+            @if (creating) {
+                <FormField Text="Conversation type">
+                    <SelectInput @bind-Value="picker.Kind" @bind-Value:after="picker.Recipients.Clear" disabled="@locked" data-testid="private-kind">
+                        <option value="@ConversationKind.Direct">Direct message</option>
+                        <option value="@ConversationKind.Group">Group</option>
+                    </SelectInput>
+                </FormField>
+                @if (group) {
+                    <FormField Text="Group name">
+                        <TextInput @bind-Value="picker.Title" Immediate="true" maxlength="@ConversationLimits.Title" disabled="@locked" data-testid="private-subject" />
+                    </FormField>
+                }
+            }
+            <FormField Text="People">
+                <ChildContent>
+                    <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="100" disabled="@locked" placeholder="Search by name" data-testid="private-directory-query" />
+                </ChildContent>
+                <End>
+                    <Button Text="Find" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(busy || locked)"
+                            Click="@(() => View.FindAsync(picker))" data-testid="private-directory-search" />
+                </End>
+            </FormField>
+            @if (picker.Searched && picker.People.Count == 0) {
+                <SmallText>No eligible people found.</SmallText>
+            }
+            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" Style="max-height:12rem;overflow:auto">
+                @foreach (var person in picker.People) {
+                    var selected = picker.Recipients.Any(candidate => candidate.UserId == person.UserId);
+                    <Button @key="person.UserId" Text="@person.DisplayName" Icon="@(selected ? "check" : "person")" Tone="@(selected ? ButtonTone.Info : ButtonTone.Default)"
+                            Size="ButtonSize.Small" Disabled="@(locked || !selected && picker.Recipients.Count >= ConversationLimits.Members - 1)"
+                            aria-pressed="@selected.ToString().ToLowerInvariant()" Click="@(() => Choose(picker, person, group))" data-testid="private-directory-user" />
+                }
+            </Cluster>
+            @if (picker.Recipients.Count > 0) {
+                <SmallText>@string.Join(", ", picker.Recipients.Select(person => person.DisplayName))</SmallText>
+            }
+            @if (creating) {
+                <Button Text="@(picker.Unconfirmed ? "Retry" : group ? "Create group" : "Start conversation")"
+                        Disabled="@(busy || picker.Recipients.Count == 0 || group && string.IsNullOrWhiteSpace(picker.Title))"
+                        Click="@(() => View.StartAsync(picker))" data-testid="private-create" />
+            }
+            else if (View.Detail is { } inviting) {
+                <Button Text="Send invitation" Disabled="@(busy || picker.Recipients.Count != 1)"
+                        Click="@(() => View.ChangeAsync(inviting.Summary, ConversationMembershipChange.Invite, picker.Recipients.Single().UserId))" data-testid="private-invite-confirm" />
+            }
+        }
+        else if (picker.Panel == ConversationPanel.Link && View.Composer is { } composer) {
+            <SmallText>Search projects, or enter “project name / item” to find tasks, files and nodes.</SmallText>
+            <FormField Text="Find an item">
+                <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="100" data-testid="private-link-query" />
+            </FormField>
+            <Button Text="Search" Size="ButtonSize.Small" Disabled="busy" Click="@(() => View.FindAsync(picker))" data-testid="private-link-search" />
+            <SmallText>Only people who already have access can open a link.</SmallText>
+            @if (picker.Searched && picker.AppliedQuery == (picker.Query?.Trim() ?? string.Empty)) {
+                @foreach (var link in picker.Links) {
+                    <Button @key="link.Reference" Text="@($"{KindLabel(link.Reference.Kind)} · {link.Label}")" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                            Click="@(() => AttachAsync(picker, composer, link))" data-testid="private-link-result" />
+                }
+                @if (picker.Links.Count == 0) {
+                    <SmallText>No matching items available.</SmallText>
+                }
+            }
+        }
+        else if (picker.Panel == ConversationPanel.Search) {
+            <FormField Text="Tag">
+                <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="@ConversationLimits.Tag" data-testid="private-search-query" />
+            </FormField>
+            <Button Text="Search messages" Size="ButtonSize.Small" Disabled="@(busy || string.IsNullOrWhiteSpace(picker.Query))"
+                    Click="@(() => View.FindAsync(picker))" data-testid="private-search-submit" />
+            @foreach (var hit in picker.Hits) {
+                <SelectionListItem Title="@hit.Title" Summary="@hit.Excerpt" OnSelect="@(() => View.SelectAsync(hit.ConversationId, hit.MessageId))" DataTestId="private-hit" />
+            }
+            @if (picker.Searched && picker.Hits.Count == 0) {
+                <SmallText>No matching messages.</SmallText>
+            }
+        }
+        else if (picker.Panel == ConversationPanel.Tag) {
+            <FormField Text="Tag">
+                <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="@ConversationLimits.Tag" data-testid="private-tag-name" />
+            </FormField>
+            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                <Button Text="Suggest tags" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="@(() => View.FindAsync(picker))" />
+                @foreach (var suggestion in picker.Suggestions) {
+                    <Button Text="@suggestion" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => picker.Query = suggestion)" />
+                }
+            </Cluster>
+            <FormField Text="Number of messages ending here">
+                <NumberInput @bind-Value="picker.TagCount" min="1" max="@CollaborationMessageWindow.Size" step="1" data-testid="private-tag-count" />
+            </FormField>
+            <Button Text="Save tag" Size="ButtonSize.Small" Disabled="@(busy || string.IsNullOrWhiteSpace(picker.Query) || picker.TagCount is < 1 or > CollaborationMessageWindow.Size)"
+                    Click="@(() => View.TagAsync(picker))" data-testid="private-tag-save" />
+        }
+    </Stack>
+</SurfaceCard>
+
+@code {
+    [Parameter, EditorRequired] public IPrivateConversationsView View { get; set; } = default!;
+
+    private ConversationMember? removal;
+    private bool leaving;
+
+    internal static string KindLabel(ConversationTargetKind kind) => kind switch {
+        ConversationTargetKind.GanttTask => "Gantt task",
+        ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation => "process run",
+        _ => kind.ToString()
+    };
+
+    private void CancelRemoval() {
+        removal = null;
+        leaving = false;
+    }
+
+    private static string Title(ConversationPanel panel) => panel switch {
+        ConversationPanel.New => "New conversation",
+        ConversationPanel.Invite => "Invite a person",
+        ConversationPanel.Members => "Members",
+        ConversationPanel.Link => "Attach a link",
+        ConversationPanel.Search => "Find tagged messages",
+        ConversationPanel.Tag => "Tag messages",
+        _ => throw new ArgumentOutOfRangeException(nameof(panel))
+    };
+
+    private static void Choose(ConversationPicker picker, ConversationPerson person, bool multiple) {
+        if (picker.Recipients.RemoveAll(candidate => candidate.UserId == person.UserId) > 0) {
+            return;
+        }
+        if (!multiple) {
+            picker.Recipients.Clear();
+        }
+        picker.Recipients.Add(person);
+    }
+
+    private Task AttachAsync(ConversationPicker picker, ConversationComposer composer, ConversationLink link) {
+        if (View.Picker != picker || View.Composer != composer || composer.Unconfirmed || !picker.Links.Contains(link) ||
+            picker.AppliedQuery != (picker.Query?.Trim() ?? string.Empty)) {
+            return Task.CompletedTask;
+        }
+        composer.Reference = link.Reference;
+        return View.ShowAsync(ConversationPanel.None);
+    }
+}

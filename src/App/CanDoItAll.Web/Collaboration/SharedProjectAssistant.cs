@@ -46,6 +46,8 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
     SharedProjectFileAccess files, SharedAutomationActivity activity, SharedChatActions actions, SharedProjectWebSession session, IAgentFrameworkWorkspaceService catalog, IProviderRuntimeProfileSource providers, IAgentProviderCredentialResolver credentials, ILlmInvocationPort model,
     AgentConfigurationChanges changes, AgentConfigurationWriteContext writes, AccountAgentUsageStore usageStore,
     IOptions<WorkspaceHostingOptions> hosting, TimeProvider clock, ILogger<SharedProjectAssistant> logger, IPromptFirewall? firewall = null) {
+    internal const int MaximumQuestionLength = 4000;
+
     public async Task<SharedAssistantCatalog> ListAsync(CancellationToken token, bool inspect = false, Guid? selection = null) {
         if (inspect) {
             await resources.RequireCapabilityInspectionAsync(token);
@@ -300,7 +302,7 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
         string? expectedHash = null, IReadOnlyList<LlmAttachment>? images = null, Guid? sessionId = null,
         Action<ExecutionState, string>? progress = null, IReadOnlyList<SharedAttachment>? additional = null,
         bool fromApi = false) {
-        if (string.IsNullOrWhiteSpace(question) || question.Length > 4000) {
+        if (string.IsNullOrWhiteSpace(question) || question.Length > MaximumQuestionLength) {
             throw new ArgumentException("Enter a project question of up to 4,000 characters.");
         }
         if (attachment is null ? expectedHash is not null : thread is { Count: > 0 } && expectedHash is null) {
@@ -408,22 +410,27 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
     }
 
     internal async Task<SharedModelReply> AskWithoutProjectAsync(Guid agentId, string question, IReadOnlyList<SharedAssistantTurn> thread, CancellationToken token,
-        IReadOnlyList<LlmAttachment>? images = null, Guid? sessionId = null, Action<ExecutionState, string>? progress = null) {
+        IReadOnlyList<LlmAttachment>? images = null, Guid? sessionId = null, Action<ExecutionState, string>? progress = null,
+        Func<Task>? revalidateConversation = null) {
         var agent = await RequireAgentAsync(agentId, token);
         async Task RevalidateAsync() {
             if ((await RequireAgentAsync(agentId, token)).UpdatedAtUtc != agent.UpdatedAtUtc) {
                 throw new UnauthorizedAccessException();
             }
+            if (revalidateConversation is not null) {
+                await revalidateConversation();
+            }
         }
         return await InvokeAsync(agent, "No project is selected. You cannot browse storage.",
-            null, question, thread, RevalidateAsync, token, new(AccountAgentActivity.Conversation, null, null, sessionId), images, progress: progress);
+            null, question, thread, RevalidateAsync, token, new(AccountAgentActivity.Conversation, null, null, sessionId), images,
+            progress: progress, allowActions: revalidateConversation is null);
     }
 
     private async Task<SharedModelReply> InvokeAsync(AgentDefinition agent, string guidance, string? data, string question, IReadOnlyList<SharedAssistantTurn> thread,
         Func<Task> revalidate, CancellationToken token, SharedUsageTarget target, IReadOnlyList<LlmAttachment>? images = null,
         ReplyDocumentFormat? format = null, Action<ExecutionState, string>? progress = null, SharedStructureGraph? graph = null, bool sample = false,
-        IReadOnlyList<LlmAttachment>? uploads = null, PromptChannel channel = PromptChannel.SharedAgent) {
-        if (string.IsNullOrWhiteSpace(question) || question.Length > 4000) {
+        IReadOnlyList<LlmAttachment>? uploads = null, PromptChannel channel = PromptChannel.SharedAgent, bool allowActions = true) {
+        if (string.IsNullOrWhiteSpace(question) || question.Length > MaximumQuestionLength) {
             throw new ArgumentException("Enter a question of up to 4,000 characters.");
         }
         if (agent.ProviderProfileId is not { } id || string.IsNullOrWhiteSpace(agent.Model) ||
@@ -435,7 +442,7 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
             new(LlmMessageRole.System, guidance)
         };
         var output = format.HasValue ? SharedGeneratedDocument.Describe(format.Value) : default;
-        var interactive = !sample && target.SessionId.HasValue && !format.HasValue && provider.Kind == ProviderKind.OpenAi;
+        var interactive = allowActions && !sample && target.SessionId.HasValue && !format.HasValue && provider.Kind == ProviderKind.OpenAi;
         var viewer = interactive ? await session.RequireBrowserBindingAsync(token) : default;
         if (format.HasValue) {
             messages.Add(new(LlmMessageRole.System, output.Instructions + "\n" + SharedGeneratedDocument.ClarificationGuidance));

@@ -126,7 +126,10 @@
                     <CascadingValue TValue="IPageHeaderOutlet" Value="ToolbarState" IsFixed="true">
                         @{ var slot = CurrentDefinitionDraft; }
                         <CascadingValue TValue="WorkbenchDraftSlot" @key="slot" Value="slot">
-                            @Body
+                            <CascadingValue Name="RefreshPrivateConversations" TValue="EventCallback" IsFixed="true"
+                                            Value="@(EventCallback.Factory.Create(this, LoadCollaborationShellStateAsync))">
+                                @Body
+                            </CascadingValue>
                         </CascadingValue>
                     </CascadingValue>
                 </div>

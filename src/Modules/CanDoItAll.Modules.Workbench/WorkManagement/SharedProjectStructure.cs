@@ -23,6 +23,10 @@ public sealed record SharedStructureItem(string Id, Guid RecordId, ProjectObject
 public sealed record SharedStructureGraph(ProjectWriteAdmission Project, string Name, string RootId, ProjectWorkspaceFeatures Features,
     IReadOnlyList<SharedStructureItem> Nodes) {
     internal ProjectStructureGanttProjectionResult? Plan { get; init; }
+    public bool CanLinkGanttTask(SharedStructureItem item) =>
+        Features.HasFlag(ProjectWorkspaceFeatures.Gantt) && item.Kind == ProjectObjectType.WorkItem &&
+        item.RecordId != Guid.Empty && Nodes.Contains(item) && Plan is { IsValid: true } &&
+        Plan.Tasks.Any(task => task.Id.Value == item.Id);
     public IEnumerable<SharedStructureItem> TextNodes => Nodes.Where(node => SharedProjectStructure.HasProjectText(node.Kind, node.Subtype)).Take(60);
     internal Guid[] AttachmentNodes { get; init; } = [];
 }
@@ -96,9 +100,21 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
         if (graph.Project != expected) {
             throw new UnauthorizedAccessException();
         }
+        var scheduled = await WithScheduleAsync(graph, now, token);
+        return (scheduled, scheduled.Plan is { } plan ? ProjectStructureGanttScheduleSummary.Describe(plan) : null);
+    }
+
+    public async Task<SharedStructureGraph> ReadForLinksAsync(Guid id, DateTimeOffset now, CancellationToken token) {
+        var graph = await ReadAsync(id, token);
+        return graph.Nodes.Any(node => node.Kind == ProjectObjectType.WorkItem)
+            ? await WithScheduleAsync(graph, now, token) : graph;
+    }
+
+    private async Task<SharedStructureGraph> WithScheduleAsync(SharedStructureGraph graph, DateTimeOffset now, CancellationToken token) {
         if (!graph.Features.HasFlag(ProjectWorkspaceFeatures.Gantt)) {
-            return (graph, null);
+            return graph;
         }
+        var expected = graph.Project;
         var source = await workbench.GetStructureAsync(expected.ProjectId, token);
         var visible = ProjectStructureMemberAccess.ProjectVisibleStructure(source, graph).Surface;
         var state = await workbench.LoadGanttViewStateAsync(expected.ProjectId, token);
@@ -106,7 +122,7 @@ public sealed class SharedProjectStructure(SharedProjectPortfolio projects,
         var projection = gantt.Build(visible, [], new ProjectStructureGanttProjectionOptions(
             ProjectStructureGanttProjectionOptions.ResolveOriginUtc(visible, now),
             ProjectStructureGanttProjectionOptions.DefaultBarDuration, state.OrderedTaskNodeIds));
-        return (graph with { Plan = projection }, ProjectStructureGanttScheduleSummary.Describe(projection));
+        return graph with { Plan = projection };
     }
 
     public async Task<IReadOnlySet<SharedAutomationDependency>> DependenciesAsync(ProjectAutomationKind kind, CancellationToken token) {

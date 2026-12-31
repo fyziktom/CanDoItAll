@@ -8,6 +8,9 @@ using CanDoItAll.Processes.Runtime;
 
 namespace CanDoItAll.Processes.Application;
 
+public sealed record ProcessReworkIncident(ProcessRunId RootRunId, ProcessRunId RunId, ProcessStepInstanceId StepInstanceId,
+    int AttemptNumber, ProcessRuntimeStepStatus StepStatus);
+
 public sealed class ProcessRuntimeProjectionQueryService(
     IProcessProjectionStore projectionStore,
     ProcessProjectionJsonCodec jsonCodec,
@@ -2382,6 +2385,22 @@ public sealed class ProcessRuntimeProjectionQueryService(
                ProcessRuntimeStepStatus.Pending ||
                step.AttemptNumber > 0 &&
                step.Status is (ProcessRuntimeStepStatus.Failed or ProcessRuntimeStepStatus.Blocked);
+    }
+
+    public async Task<IReadOnlyList<ProcessReworkIncident>> ReadReworkIncidentsAsync(ProcessRunId runId, CancellationToken token) {
+        var states = runtimeStateStore ?? throw new InvalidOperationException("Process runtime state is unavailable.");
+        var state = await states.LoadAsync(runId, token);
+        return state is null || state.RunId != runId ? [] : ReworkIncidents(state, clock.GetUtcNow());
+    }
+
+    internal static IReadOnlyList<ProcessReworkIncident> ReworkIncidents(ProcessRuntimeStateSnapshot state, DateTimeOffset now) {
+        if (state.Status is not (ProcessRuntimeStatus.Blocked or ProcessRuntimeStatus.WaitingForUser) ||
+            HasOpenNonExpiredClaims(state, now)) {
+            return [];
+        }
+        return state.Steps.Where(step => IsOperatorReworkCandidate(state, step))
+            .Select(step => new ProcessReworkIncident(state.RootRunId, state.RunId, step.StepInstanceId, step.AttemptNumber, step.Status))
+            .ToArray();
     }
 
     private static bool IsOperatorReworkCandidate(

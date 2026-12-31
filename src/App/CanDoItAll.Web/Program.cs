@@ -136,6 +136,19 @@ if (sharedHosting) {
     builder.Services.AddScoped<CanDoItAll.Modules.Prompts.IPromptGalleryUiAccess, WebPromptGalleryUiAccess>();
     builder.Services.AddScoped<IAccountUiPreferences, SharedAccountUiPreferences>();
     builder.Services.AddScoped<SharedProjectWebSession>();
+    builder.Services.AddScoped<SharedConversationAccounts>();
+    builder.Services.AddScoped<IConversationAccounts>(services => services.GetRequiredService<SharedConversationAccounts>());
+    builder.Services.AddScoped<SharedAdviceLinks>(services => {
+        var accounts = services.GetRequiredService<SharedConversationAccounts>();
+        var scopes = services.GetRequiredService<IServiceScopeFactory>();
+        return new(accounts, accounts.ReadOperatorsAsync, async (runId, token) => {
+            await using var scope = scopes.CreateAsyncScope();
+            var projections = scope.ServiceProvider.GetRequiredService<CanDoItAll.Processes.Application.ProcessRuntimeProjectionQueryService>();
+            return await projections.ReadReworkIncidentsAsync(runId, token);
+        });
+    });
+    builder.Services.AddScoped<SharedConversationAdvice>();
+    builder.Services.AddConversationLinks();
     builder.Services.AddScoped<CanDoItAll.Modules.SchedulerPlanner.ISchedulerMandatePolicy, SharedSchedulerMandates>();
     builder.Services.AddScoped<CanDoItAll.Processes.Application.ResolveProcessOperatorSession>(services => {
         var session = services.GetRequiredService<SharedProjectWebSession>();
@@ -182,6 +195,7 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedAgentAutomation>();
     builder.Services.AddScoped<SharedChatActions>();
     builder.Services.AddScoped<SharedProjectAssistant>();
+    builder.Services.AddScoped<IPrivateConversationVoicePolicy, PrivateConversationVoicePolicy>();
     builder.Services.AddScoped<SharedAgentHistory>();
     builder.Services.AddScoped<SharedAgentConversations>();
     builder.Services.AddScoped<CanDoItAll.AgentFramework.Llm.SimpleChats.Components.ILlmChatUiConversationScope, SharedConversationScope>();

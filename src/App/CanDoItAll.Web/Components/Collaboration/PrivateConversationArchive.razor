@@ -1,0 +1,167 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@implements IDisposable
+@inject ConversationArchiveService Archives
+@inject IJSRuntime Browser
+@inject ILogger<PrivateConversationArchive> Log
+
+@if (Detail is { } current) {
+    <Button Text="Export or import" Tone="ButtonTone.Default" Icon="download" Click="Open" data-testid="private-transfer" />
+    <Dialog IsOpen="@open" DenseChrome="true" Size="ModalSize.Medium" Title="Conversation archive"
+            Eyebrow="@current.Summary.Title" CloseOnBackdrop="false" OnClose="Close" TestId="private-transfer-dialog">
+        <ChildContent>
+            <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+                @if (error is not null) {
+                    <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="private-transfer-error">
+                        <TextBlock Value="@error" />
+                    </Alert>
+                }
+                @if (page is { } history) {
+                    <TextBlock TextStyle="TextStyle.Subtitle2" Value="@($"Read-only copy · {history.Count} messages")" />
+                    <Stack GapScale="LayoutGap.Small" data-testid="private-import-history">
+                        @foreach (var item in history.Messages) {
+                            <Stack @key="item.MessageId" GapScale="LayoutGap.Small" data-testid="private-import-entry">
+                                <TextBlock TextStyle="TextStyle.Caption" Value="@($"{item.Author} · {item.CreatedAtUtc:u}")" />
+                                <TextBlock Value="@item.Body" />
+                                @if (item.Tags.Length > 0) {
+                                    <TextBlock TextStyle="TextStyle.Caption" Value="@string.Join(" · ", item.Tags)" />
+                                }
+                            </Stack>
+                        }
+                    </Stack>
+                    @if (history.Count > ConversationArchiveService.PageSize) {
+                        <Cluster>
+                            <Button Text="Previous" Tone="ButtonTone.Default" Disabled="@(busy || history.Offset == 0)"
+                                    Click="@(() => PageAsync(history.Offset - ConversationArchiveService.PageSize))" />
+                            <TextBlock Value="@($"{history.Offset + 1}–{history.Offset + history.Messages.Count} of {history.Count}")" />
+                            <Button Text="Next" Tone="ButtonTone.Default" Disabled="@(busy || history.Offset + history.Messages.Count >= history.Count)"
+                                    Click="@(() => PageAsync(history.Offset + ConversationArchiveService.PageSize))" />
+                        </Cluster>
+                    }
+                    <TextBlock Value="Closing this window discards this session copy. Your conversation remains unchanged." />
+                } else {
+                    <TextBlock Value="Download the messages and tags visible to you. The JSON contains private text and author names. Links and attachments are omitted." />
+                    <Button Text="Download JSON" Tone="ButtonTone.Default" Disabled="@busy" Click="DownloadAsync" data-testid="private-export" />
+                    <TextBlock TextStyle="TextStyle.Subtitle2" Value="Import for this session" />
+                    <TextBlock Value="Select an unchanged export from this conversation, up to 8 MiB. The copy opens here for reading only." />
+                    <InputFile @key="inputVersion" disabled="@busy" accept=".json,application/json" OnChange="ReviewAsync"
+                               aria-label="Choose your conversation archive" data-testid="private-import-file" />
+                    @if (preview is { } review) {
+                        <TextBlock TextStyle="TextStyle.Subtitle2" data-testid="private-import-review"
+                                   Value="@($"{review.Title} · {review.Count} verified messages")" />
+                    }
+                }
+            </Stack>
+        </ChildContent>
+        <Footer>
+            <Cluster>
+                <Button Text="Close" Tone="ButtonTone.Default" Click="Close" data-testid="private-transfer-close" />
+                @if (preview is { } ready) {
+                    <Button Text="Import read-only copy" Disabled="@busy" Click="@(() => ConfirmAsync(ready.ReviewId))"
+                            data-testid="private-import-confirm" />
+                }
+            </Cluster>
+        </Footer>
+    </Dialog>
+}
+
+@code {
+    [Parameter, EditorRequired] public ConversationDetail? Detail { get; set; }
+
+    private const string DownloadModule = "./_content/CanDoItAll.AppComponents/js/file-tools-host-actions.js";
+    private ConversationArchivePreview? preview;
+    private ConversationArchivePage? page;
+    private CancellationTokenSource? pending;
+    private Guid? membership;
+    private bool open;
+    private bool busy => pending is not null;
+    private int inputVersion;
+    private string? error;
+
+    protected override void OnParametersSet() {
+        var next = Detail?.Summary.MembershipId;
+        if (next != membership) {
+            Close();
+            membership = next;
+        }
+    }
+
+    private void Open() => open = true;
+
+    private void Close() {
+        open = false;
+        pending?.Cancel();
+        pending = null;
+        preview = null;
+        page = null;
+        error = null;
+        inputVersion++;
+        Archives.Clear();
+    }
+
+    private Task DownloadAsync() => RunAsync(async (summary, token) => {
+        await using var module = await BrowserInterop.InvokeAsync<IJSObjectReference>(Browser, "import", token, DownloadModule);
+        var bytes = await Archives.ExportAsync(summary.ConversationId, summary.MembershipId, token);
+        token.ThrowIfCancellationRequested();
+        using var stream = new DotNetStreamReference(new MemoryStream(bytes, writable: false));
+        await BrowserInterop.InvokeVoidAsync(module, "downloadFileFromStream", token, "conversation-v1.json", stream);
+    });
+
+    private Task ReviewAsync(InputFileChangeEventArgs selection) => RunAsync(async (summary, token) => {
+        preview = null;
+        if (selection.FileCount != 1 || selection.File.Size is <= 0 or > ConversationArchiveService.MaximumBytes) {
+            throw new ConversationRejectedException("Choose one JSON file up to 8 MiB.");
+        }
+        var file = selection.File;
+        await using var source = file.OpenReadStream(ConversationArchiveService.MaximumBytes, token);
+        var bytes = new byte[checked((int)file.Size)];
+        await source.ReadExactlyAsync(bytes, token);
+        var review = await Archives.ReviewAsync(summary.ConversationId, summary.MembershipId, bytes, token);
+        token.ThrowIfCancellationRequested();
+        preview = review;
+    });
+
+    private Task ConfirmAsync(Guid reviewId) => RunAsync(async (_, token) => {
+        var result = await Archives.ConfirmAsync(reviewId, token);
+        token.ThrowIfCancellationRequested();
+        page = result;
+        preview = null;
+    });
+
+    private Task PageAsync(int offset) => RunAsync(async (summary, token) => {
+        var result = await Archives.ReadAsync(summary.MembershipId, offset, token);
+        token.ThrowIfCancellationRequested();
+        page = result;
+    });
+
+    private async Task RunAsync(Func<ConversationSummary, CancellationToken, Task> operation) {
+        if (!open || busy || Detail is not { } detail) {
+            return;
+        }
+        using var current = new CancellationTokenSource();
+        pending = current;
+        error = null;
+        try {
+            await operation(detail.Summary, current.Token);
+        } catch (Exception failure) {
+            if (!current.IsCancellationRequested) {
+                Archives.Clear();
+                preview = null;
+                page = null;
+                inputVersion++;
+                error = failure switch {
+                    ConversationRejectedException rejected => rejected.Message,
+                    UnauthorizedAccessException => "Access changed. Reopen the conversation.",
+                    _ => "Could not complete the transfer. Check the file or your browser downloads."
+                };
+                Log.LogWarning("Conversation archive transfer failed ({FailureType}).", failure.GetType().Name);
+            }
+        } finally {
+            if (pending == current) {
+                pending = null;
+            }
+        }
+    }
+
+    public void Dispose() => Close();
+}

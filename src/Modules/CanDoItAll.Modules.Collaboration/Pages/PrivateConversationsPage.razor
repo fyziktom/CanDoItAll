@@ -1,0 +1,37 @@
+@page "/conversations"
+@using CanDoItAll.Collaboration.UI
+@implements IAsyncDisposable
+
+<PageTitle>Conversations</PageTitle>
+@if (session is null) {
+    <EmptyState Eyebrow="Conversations" Title="Private conversations are unavailable" Description="Use a shared workspace with a signed-in account." />
+}
+else {
+    <PrivateConversationsSurface View="session" Interactive="interactive" KeepsEditor="KeepsEditor" Tools="RenderTools" />
+}
+
+@code {
+    public sealed record ToolContext(ConversationDetail Detail, Guid ComposerId, EventCallback<string> AppendDraft, EventCallback Refresh);
+
+    [CascadingParameter]
+    public RenderFragment<ToolContext>? ConversationTools { get; set; }
+
+    private RenderFragment RenderTools(ConversationDetail detail) => builder => {
+        if (ConversationTools is null || session?.Composer is not { } composer || composer.MembershipId != detail.Summary.MembershipId) {
+            return;
+        }
+        void Append(string text) {
+            if (!ReferenceEquals(session.Composer, composer) || composer.Unconfirmed || session.Saving) {
+                throw new ConversationRejectedException("The reply changed. Reopen the conversation.");
+            }
+            var body = string.IsNullOrWhiteSpace(composer.Body) ? text : $"{composer.Body}\n\n{text}";
+            if (body.Length > ConversationLimits.Body) {
+                throw new ConversationRejectedException("This text would exceed the message length limit.");
+            }
+            composer.Body = body;
+        }
+        var context = new ToolContext(detail, composer.SubmissionId, EventCallback.Factory.Create<string>(this, Append),
+            EventCallback.Factory.Create(this, session.RefreshAsync));
+        builder.AddContent(0, ConversationTools(context));
+    };
+}

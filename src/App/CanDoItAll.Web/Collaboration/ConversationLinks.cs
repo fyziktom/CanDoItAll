@@ -1,0 +1,104 @@
+using CanDoItAll.Modules.Collaboration;
+using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.Workbench.Pages;
+using CanDoItAll.SharedKernel;
+
+namespace CanDoItAll.Web.Collaboration;
+
+internal static class ConversationLinkRegistration {
+    public static IServiceCollection AddConversationLinks(this IServiceCollection services) {
+        services.AddScoped<IConversationLinks, ConversationLinks>();
+        services.AddScoped<IConversationTaskActions, ConversationTaskService>();
+        services.AddScoped<IConversationAgentRuntime, ConversationAgentRuntime>();
+        services.AddScoped<ConversationAgentActions>();
+        return services;
+    }
+}
+
+internal sealed class ConversationLinks(SharedProjectPortfolio projects, SharedProjectStructure structure,
+    IConversationAccounts accounts, SharedAdviceLinks advice, TimeProvider clock) : IConversationLinks {
+    public async Task<IReadOnlyList<ConversationLink>> SearchAsync(string query, CancellationToken token = default) {
+        var actor = await accounts.RequireCurrentAsync(token);
+        var parts = query.Split(" /", 2, StringSplitOptions.TrimEntries);
+        var matches = await projects.SearchAsync(parts[0], token);
+        IReadOnlyList<ConversationLink> results;
+        if (parts.Length == 1) {
+            results = matches.Select(ProjectLink).ToArray();
+        } else {
+            var exact = matches.Where(row => row.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+            var project = exact.Length == 1 ? exact[0] : matches.Count == 1 ? matches[0] : null;
+            if (project is null) {
+                throw new ConversationRejectedException("Choose a single project by name before searching its contents.");
+            }
+            var graph = await structure.ReadForLinksAsync(project.Id, clock.GetUtcNow(), token);
+            if (graph.Project.LifetimeId != project.LifetimeId) {
+                throw new ConversationRejectedException("The project changed. Search again.");
+            }
+            results = graph.Nodes.Where(node => CanLink(node) && node.Title.Contains(parts[1], StringComparison.OrdinalIgnoreCase))
+                .OrderBy(node => node.Title, StringComparer.OrdinalIgnoreCase).ThenBy(node => node.RecordId)
+                .SelectMany(node => NodeLinks(graph, node)).Take(50).ToArray();
+        }
+        if ((await accounts.RequireCurrentAsync(token)).UserId != actor.UserId) {
+            throw new UnauthorizedAccessException();
+        }
+        return results;
+    }
+
+    public async Task<ConversationLink?> ResolveAsync(ConversationReference reference, CancellationToken token = default) {
+        var actor = await accounts.RequireCurrentAsync(token);
+        if (reference.LifetimeId is not { } lifetime || lifetime == Guid.Empty || reference.Id == Guid.Empty) {
+            return null;
+        }
+        ConversationLink? link = null;
+        try {
+            if (reference.Kind is ConversationTargetKind.ProcessRun or ConversationTargetKind.ProcessRecommendation) {
+                link = await advice.ResolveAsync(reference, token);
+            } else if (reference.Kind == ConversationTargetKind.Project && reference.ProjectId is null) {
+                var project = await projects.RequireProjectAsync(reference.Id, token);
+                link = ProjectLink(project);
+            } else if (reference.ProjectId is { } id && id != Guid.Empty) {
+                var graph = reference.Kind == ConversationTargetKind.GanttTask
+                    ? await structure.ReadForLinksAsync(id, clock.GetUtcNow(), token)
+                    : await structure.ReadAsync(id, token);
+                var node = graph.Nodes.SingleOrDefault(node => node.RecordId == reference.Id);
+                if (node is not null && CanLink(node)) {
+                    link = NodeLinks(graph, node).FirstOrDefault(candidate => candidate.Reference == reference);
+                }
+            }
+        } catch (UnauthorizedAccessException) {
+            return null;
+        }
+        if ((await accounts.RequireCurrentAsync(token)).UserId != actor.UserId) {
+            throw new UnauthorizedAccessException();
+        }
+        return link?.Reference == reference ? link : null;
+    }
+
+    internal static string MemberLink(Guid projectId, Guid lifetimeId) =>
+        $"{SharedWorkspaceNavigation.ProjectsPath}?project={projectId:D}&lifetime={lifetimeId:D}";
+
+    private static ConversationLink ProjectLink(SharedProjectSummary project) =>
+        new(new(ConversationTargetKind.Project, project.Id, LifetimeId: project.LifetimeId), project.Name,
+            MemberLink(project.Id, project.LifetimeId));
+
+    private static bool CanLink(SharedStructureItem node) => node.RecordId != Guid.Empty && !string.IsNullOrWhiteSpace(node.Title)
+        && node.Kind is not (ProjectObjectType.SecretReference or ProjectObjectType.ProjectRoot);
+
+    private static IEnumerable<ConversationLink> NodeLinks(SharedStructureGraph graph, SharedStructureItem node) {
+        var kind = node.Kind switch {
+            ProjectObjectType.File => ConversationTargetKind.File,
+            ProjectObjectType.WorkItem => ConversationTargetKind.Task,
+            ProjectObjectType.WorkflowDefinition => ConversationTargetKind.Workflow,
+            ProjectObjectType.ProcessDefinition => ConversationTargetKind.Process,
+            _ => ConversationTargetKind.Node
+        };
+        var target = new ConversationReference(kind, node.RecordId, graph.Project.ProjectId, graph.Project.LifetimeId);
+        var anchor = new ProjectStructureAnchor(node.RecordId, graph.Project.LifetimeId);
+        yield return new(target, node.Title, ProjectStructureUrlCodec.ObjectRoute(graph.Project.ProjectId, anchor));
+        if (graph.CanLinkGanttTask(node)) {
+            yield return new(target with { Kind = ConversationTargetKind.GanttTask }, node.Title,
+                ProjectStructureUrlCodec.ObjectRoute(graph.Project.ProjectId, anchor, ProjectStructureView.Gantt));
+        }
+    }
+}

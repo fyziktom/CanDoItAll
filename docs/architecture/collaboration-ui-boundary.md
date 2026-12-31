@@ -15,6 +15,10 @@ transfer participant and activity mirroring remain in the module. The original U
 extraction preserved the schema. [Conversation plan E1](collaboration-conversations-plan.cs.md#plan)
 adds ordered history to the existing organizational inbox without adding an HTTP API.
 
+Shared member accounts have a separate [private conversation surface](collaboration-private-conversations.md).
+Its membership checks, per-account unread state and project actions belong to that surface.
+The organizational inbox and its contributors confer no access to private messages.
+
 The view contract is justified by the two live forms and their shared selection. A
 presentation copy per render would duplicate mutable drafts; a generic command bus or
 the CRM / HR mutation framework would add unnecessary machinery. A narrow module-owned

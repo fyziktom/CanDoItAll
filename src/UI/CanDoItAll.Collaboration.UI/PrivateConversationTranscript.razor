@@ -1,0 +1,114 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IDisposable
+@{
+    var busy = View.Loading || View.Saving;
+    var current = Detail;
+}
+
+@if (current.Messages.Count == 0) {
+    <EmptyState Eyebrow="Messages" Title="Start the conversation" Description="Write the first message below." />
+}
+else {
+    var first = current.Messages[0].Sequence;
+    var last = current.Messages[^1].Sequence;
+    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+            @if (current.HasOlder) {
+                <Button Text="Load older" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" data-load-older="true"
+                        Click="@(() => View.PageAsync(current, CollaborationMessageWindow.Before(first)))" data-testid="private-older" />
+            }
+            @if (current.HasNewer) {
+                <Button Text="Load newer" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                        Click="@(() => View.PageAsync(current, CollaborationMessageWindow.After(last)))" data-testid="private-newer" />
+            }
+            <Button Text="Latest" Icon="arrow_downward" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                    Click="@(() => LatestAsync(current))" data-testid="private-latest" />
+            <SmallText role="status" data-history-notice="true" hidden>New messages below</SmallText>
+        </Cluster>
+        <cda-collaboration-transcript @ref="viewport" tabindex="0" role="region" aria-label="Message history"
+                                      style="display:block; max-height:clamp(16rem,42vh,38rem); overflow:auto; overflow-anchor:none; scrollbar-gutter:stable"
+                                      data-testid="private-transcript" data-anchor-id="@View.Anchor" data-jump="@jumpVersion"
+                                      data-first-sequence="@first" data-last-sequence="@last" data-tail-sequence="@last"
+                                      data-has-newer="@current.HasNewer.ToString().ToLowerInvariant()">
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                @foreach (var entry in current.Messages) {
+                    <Stack @key="entry.MessageId" GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Class="cda-panel-card--soft"
+                           data-message-id="@entry.MessageId" data-sequence="@entry.Sequence" data-testid="private-message">
+                        <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap" JustifyContent="JustifyContent.SpaceBetween">
+                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                <strong>@entry.Author.DisplayName</strong>
+                                @if (entry.Author.UserId == View.Actor?.UserId) {
+                                    <StatusBadge Tone="info" Text="You" />
+                                }
+                                <SmallText>@entry.CreatedAtUtc.LocalDateTime.ToString("g")</SmallText>
+                                @if (entry.MessageId == View.Anchor) {
+                                    <StatusBadge Tone="info" Text="Linked message" />
+                                }
+                            </Cluster>
+                            <Button Text="Tag" Icon="label" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
+                                    Click="@(() => View.ShowAsync(ConversationPanel.Tag, entry))" data-testid="private-tag" />
+                        </Split>
+                        <p style="white-space:pre-wrap;overflow-wrap:anywhere">@entry.Body</p>
+                        @if (entry.Reference is not null || entry.Tags.Count > 0) {
+                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                @if (entry.Reference is { } reference) {
+                                    <Button Text="@($"Open {PrivateConversationPicker.KindLabel(reference.Kind)}")" Icon="link" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                            Disabled="busy" Click="@(() => View.OpenLinkAsync(entry))" data-testid="private-open-link" />
+                                }
+                                @foreach (var tag in entry.Tags) {
+                                    <StatusBadge Tone="neutral" Text="@($"#{tag}")" />
+                                }
+                            </Cluster>
+                        }
+                        @if (View.Picker.Panel == ConversationPanel.Tag && View.Picker.Entry?.MessageId == entry.MessageId) {
+                            <PrivateConversationPicker @key="View.Picker" View="View" />
+                        }
+                    </Stack>
+                }
+            </Stack>
+        </cda-collaboration-transcript>
+    </Stack>
+}
+
+@code {
+    [Parameter, EditorRequired] public IPrivateConversationsView View { get; set; } = default!;
+    [Parameter, EditorRequired] public ConversationDetail Detail { get; set; } = default!;
+    private DotNetObjectReference<PrivateConversationTranscript>? receiver;
+    private ElementReference viewport;
+    private long jumpVersion;
+
+    private async Task LatestAsync(ConversationDetail current) {
+        await View.PageAsync(current, CollaborationMessageWindow.Latest);
+        if (View.Detail?.Summary.MembershipId == current.Summary.MembershipId && View.Error is null) {
+            ++jumpVersion;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (receiver is not null || Detail.Messages.Count == 0) {
+            return;
+        }
+        receiver = DotNetObjectReference.Create(this);
+        try {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.Collaboration.UI/privateTranscript.js");
+            if (receiver is not null) {
+                await module.InvokeVoidAsync("watch", viewport, receiver, View.Anchor.HasValue ? null : View.Position);
+            }
+        } catch (JSDisconnectedException) {
+            Dispose();
+        }
+    }
+
+    [JSInvokable]
+    public void RememberPosition(Guid? messageId, double offset) {
+        if (receiver is not null) {
+            View.Remember(Detail.Summary.MembershipId, messageId, offset);
+        }
+    }
+
+    public void Dispose() {
+        receiver?.Dispose();
+        receiver = null;
+    }
+}

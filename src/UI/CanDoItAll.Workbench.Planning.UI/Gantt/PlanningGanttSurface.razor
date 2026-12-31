@@ -68,6 +68,10 @@
                                Class="project-structure-gantt-panel__title" />
                     <Pill Tone="PillTone.Info" Text="@($"{projection.Tasks.Count} tasks")" />
                     <Pill Tone="PillTone.Neutral" Text="@($"{projection.Dependencies.Count} dependencies")" />
+                    @if (projection.LinkedTask is { } linked) {
+                        <Pill Tone="PillTone.Info" Text="@($"Linked task · {linked.Title}")" title="@linked.Title" role="status"
+                              Style="max-width:18rem;overflow:hidden;text-overflow:ellipsis" data-testid="project-structure-gantt-linked-task" />
+                    }
                     @if (projection.SelectedTaskIds.Count > 0) {
                         <Pill Tone="PillTone.Info" Text="@($"{projection.SelectedTaskIds.Count} changed {(projection.SelectedTaskIds.Count == 1 ? "task" : "tasks")} selected")"
                               role="status" data-testid="project-structure-gantt-change-selection" />
@@ -161,7 +165,7 @@
                                 TaskOrderChangeRequested="@(args => orderCallback.InvokeAsync(new(accepted.Origin, args)))"
                                 DependencyIdFactory="@DependencyIdFactory"
                                 ProjectionOnlySelector="@(task => accepted.ProjectionOnlyTaskIds.Contains(task.Id))"
-                                TaskAccentColorSelector="@(task => accepted.SelectedTaskIds.Contains(task.Id) ? SelectedTaskAccent : null)"
+                                TaskAccentColorSelector="@(task => accepted.LinkedTask?.Id == task.Id || accepted.SelectedTaskIds.Contains(task.Id) ? SelectedTaskAccent : null)"
                                 AllowTaskEditing="@CanMutate"
                                 AllowTimelineTaskCreation="@CanMutate"
                                 AllowDependencyEditing="@CanMutate"
