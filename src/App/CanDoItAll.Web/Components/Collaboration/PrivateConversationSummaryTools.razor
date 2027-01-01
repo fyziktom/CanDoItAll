@@ -40,10 +40,11 @@
                         <Button Text="All loaded" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="@busy" Click="@(() => Recent(Context.Detail.Messages.Count))" />
                     </Cluster>
                     <FormField Text="First message">
-                        <SelectInput @bind-Value="first" @bind-Value:after="@(() => { earlier = null; })" disabled="@busy" data-testid="private-review-first">@Options</SelectInput>
+                        <SelectInput @bind-Value="first" @bind-Value:after="@(() => { earlier = null; })" disabled="@busy"
+                                     title="@SelectedLabel(first)" data-testid="private-review-first">@Options</SelectInput>
                     </FormField>
                     <FormField Text="Last message">
-                        <SelectInput @bind-Value="last" disabled="@busy" data-testid="private-review-last">@Options</SelectInput>
+                        <SelectInput @bind-Value="last" disabled="@busy" title="@SelectedLabel(last)" data-testid="private-review-last">@Options</SelectInput>
                     </FormField>
                     <FormField Text="Prepare">
                         <SelectInput @bind-Value="kind" disabled="@busy" data-testid="private-review-kind">
@@ -215,9 +216,15 @@
 @code {
     private static string Excerpt(string text) => text.Length > 54 ? text[..54] + "…" : text;
 
+    private static string MessageLabel(ConversationEntry message) =>
+        $"#{message.Sequence} · {message.Author.DisplayName} · {Excerpt(message.Body)} · {message.CreatedAtUtc.LocalDateTime:g}";
+
+    private string? SelectedLabel(Guid id) =>
+        Context.Detail.Messages.FirstOrDefault(message => message.MessageId == id) is { } entry ? MessageLabel(entry) : null;
+
     private RenderFragment Options => @<text>
         @foreach (var message in Context.Detail.Messages) {
-            <option value="@message.MessageId">#@message.Sequence · @message.Author.DisplayName · @message.CreatedAtUtc.LocalDateTime.ToString("g") · @Excerpt(message.Body)</option>
+            <option value="@message.MessageId">@MessageLabel(message)</option>
         }
     </text>;
 }

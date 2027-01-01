@@ -75,6 +75,11 @@
     white-space: normal;
 }
 
+.private-tools ::deep .private-tool-pane select {
+    padding-inline-end: 2.25rem;
+    text-overflow: ellipsis;
+}
+
 .private-tools ::deep .private-tool-pane [role="status"] {
     display: block;
     color: var(--tone-info-soft-fg);

@@ -148,7 +148,26 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
         await CheckConversationArchiveAsync(author, message, tag);
         await CheckConversationEntryAsync(author, shared, project, privateUrl);
-        await CheckConversationTaskAsync(author, shared, project, privateUrl);
+        var (title, schedule) = await CheckConversationTaskAsync(author, shared, project, privateUrl);
+        await reader.GotoAsync(privateUrl);
+        await ReadyAsync(reader);
+        var received = reader.GetByTestId("private-message");
+        await Assertions.Expect(received.Last).ToContainTextAsync(schedule);
+        await Assertions.Expect(received.Last.GetByTestId("private-open-link")).ToHaveCountAsync(0);
+        await Assertions.Expect(received.Last).Not.ToContainTextAsync(title);
+        await Assertions.Expect(received.GetByTestId("private-task-label")).ToHaveTextAsync(title);
+        var membership = await db.Set<ProjectMembership>().SingleAsync(row =>
+            row.AccountId == readerAccount.Id && row.ProjectId == project.Id && row.LifetimeId == project.LifetimeId);
+        db.Remove(membership);
+        await db.SaveChangesAsync();
+        await reader.GetByTestId("private-refresh").ClickAsync();
+        await Assertions.Expect(received.GetByTestId("private-link-unavailable")).ToBeVisibleAsync();
+        await Assertions.Expect(received.GetByTestId("private-open-link")).ToHaveCountAsync(0);
+        await Assertions.Expect(reader.GetByTestId("private-workspace")).Not.ToContainTextAsync(title);
+        await Assertions.Expect(received.Last).ToContainTextAsync(schedule);
+        await GrantAsync(readerAccount.Id, ProjectMemberRole.Reader);
+        await reader.GetByTestId("private-refresh").ClickAsync();
+        await Assertions.Expect(received.GetByTestId("private-task-label")).ToHaveTextAsync(title);
         await CheckReviewedBlockAsync(author, shared, project, message);
         await CheckConversationParentAsync(author, shared, project, privateUrl);
         const string group = "Delivery group";
@@ -210,6 +229,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await author.SetViewportSizeAsync(1440, 900);
         await author.GetByTestId("private-review").ClickAsync();
         await VerifyConversationLayoutAsync(author, "handover-review", pane: true);
+        foreach (var field in new[] { "private-review-first", "private-review-last" }) {
+            var selector = author.GetByTestId(field);
+            await Assertions.Expect(selector).ToHaveAttributeAsync("title", await selector.Locator("option:checked").InnerTextAsync());
+            Assert.True(await selector.EvaluateAsync<bool>("element => getComputedStyle(element).textOverflow === 'ellipsis'"));
+        }
         var earlier = author.GetByTestId("private-review-earlier");
         await Assertions.Expect(earlier).ToBeInViewportAsync();
         Assert.True(await earlier.EvaluateAsync<bool>("field => field.clientHeight >= 30 && parseFloat(getComputedStyle(field).borderWidth) > 0"));
@@ -348,7 +372,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         }
     }
 
-    private static async Task CheckConversationTaskAsync(IPage author, ApiAccessProductionHost host, Project project, string privateUrl) {
+    private static async Task<(string Title, string Schedule)> CheckConversationTaskAsync(
+        IPage author, ApiAccessProductionHost host, Project project, string privateUrl) {
         const string title = "Confirm the handover schedule";
         await author.GetByTestId("private-task").ClickAsync();
         await VerifyConversationLayoutAsync(author, "task", pane: true);
@@ -366,7 +391,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var task = await tasks.SingleAsync();
         var link = author.GetByTestId("private-message").Last;
         await Assertions.Expect(link.GetByTestId("private-open-link")).ToContainTextAsync("Open Task");
-        await Assertions.Expect(link).Not.ToContainTextAsync(title);
+        await Assertions.Expect(link.GetByTestId("private-task-label")).ToHaveTextAsync(title);
         await link.GetByTestId("private-open-link").ClickAsync();
         await author.WaitForURLAsync($"{host.HttpsUrl}/projects/{project.Id:D}/structure?objectId={task.Id:D}&lifetimeId={project.LifetimeId:D}");
         await author.GetByTestId("project-structure-canvas-loaded").WaitForAsync();
@@ -382,12 +407,13 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await author.GetByTestId("private-compose").FillAsync(schedule);
         await author.GetByTestId("private-send").ClickAsync();
         await Assertions.Expect(link).ToContainTextAsync(schedule, new() { Timeout = 20000 });
-        await Assertions.Expect(link).Not.ToContainTextAsync(title);
+        await Assertions.Expect(link.GetByTestId("private-task-label")).ToHaveTextAsync(title);
         await Assertions.Expect(link.GetByTestId("private-open-link")).ToContainTextAsync("Open Gantt task");
         await link.GetByTestId("private-open-link").ClickAsync();
         await author.WaitForURLAsync($"{host.HttpsUrl}/projects/{project.Id:D}/structure?tab=gantt&objectId={task.Id:D}&lifetimeId={project.LifetimeId:D}");
         await Assertions.Expect(author.GetByTestId("project-structure-gantt-linked-task")).ToContainTextAsync(title, new() { Timeout = 30000 });
         await author.GotoAsync(privateUrl);
         await Assertions.Expect(author.GetByTestId("private-workspace")).ToHaveAttributeAsync("data-interactive", "true");
+        return (title, schedule);
     }
 }

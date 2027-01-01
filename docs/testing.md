@@ -418,6 +418,12 @@ component CI shards. They do not depend on a running production host.
 | `tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj` | `FullyQualifiedName~PrivateConversation\|FullyQualifiedName~MigrationBootstrapIntegrationTests\|FullyQualifiedName~MigrationAuthorityIntegrationTests` | Membership epochs, tags, receipts, archive, process advice and migration authority |
 | `tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj` | `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_conversations` | Isolated shared accounts, project permissions, tasks, archive, local model endpoint and synthetic Chromium audio |
 
+The Linux Chromium gate also runs the private inbox isolation and shared API
+grant scenarios. The inbox scenario checks task labels separately for a project
+editor, a reader without Gantt access, and the same reader after project access
+is revoked and restored. The API scenario exercises membership changes, retries
+and attachment metadata with isolated accounts. Both run without live model keys.
+
 Run `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_read_only_thread` for
 recipient-bound links, revocation in an open tab, forwarded URLs, new messages,
 group history and preserving a message anchor across failed and successful sign-in.

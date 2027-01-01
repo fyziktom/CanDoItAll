@@ -372,7 +372,9 @@ jobs:
             "$shared.Administrator_provisions_a_member_in_Blazor_and_the_member_cannot_open_account_management",
             "$shared.Two_members_resolve_a_stale_edit_and_a_downgrade_removes_the_open_editor",
             "$shared.Accounts_see_only_their_projects_and_revocation_reaches_an_open_editor",
-            "$shared.Reviewed_workflow_creates_a_separate_private_draft_and_preserves_the_company_template"
+            "$shared.Reviewed_workflow_creates_a_separate_private_draft_and_preserves_the_company_template",
+            "$shared.Private_conversations_isolate_inboxes_history_tags_and_project_access_across_browser_sessions",
+            "$shared.Private_conversation_api_requires_exact_user_grants_and_isolates_retries_changes_and_memberships"
           )
           $filter = ((@($refresh,$decisions,$planning,$links,$wizard) + $collaboration) | ForEach-Object { "FullyQualifiedName=$_" }) -join '|'
           $discovery = @(dotnet test $project --configuration Release --no-build --no-restore --list-tests --filter $filter -p:UseLocalCanDoItAllLibraries=true /m:1)

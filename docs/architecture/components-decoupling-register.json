@@ -6693,7 +6693,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
-      "sha256_lf": "69f75675ea3b245e4f1f84cb749ab4e3293b225c931d384bad125eeb8523e2a6",
+      "sha256_lf": "7644ad3cea42d9d2fe79ae8fe14409fe3983bc5c01226e8baa6bd6ebd9db643a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSummaryTools",
@@ -6849,7 +6849,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.css",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.css",
-      "sha256_lf": "809817a8e7773d70bebc4a8cbc03ed1eb02875b4500dd6492c7f5e208ed5c00a",
+      "sha256_lf": "7b5ecb6c3b15b2164437bc6dd86f6bdb3fd99deb323cb1b30495a8978c50142e",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
