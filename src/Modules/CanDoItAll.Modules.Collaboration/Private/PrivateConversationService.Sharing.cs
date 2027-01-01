@@ -13,6 +13,20 @@ public sealed record SharedConversation(string Title, string Sender, bool Follow
 public sealed partial class PrivateConversationService {
     private const string OmittedReference = "Linked item omitted";
 
+    private sealed class ReplacedShare {
+        public Guid Id { get; init; }
+        public DateTimeOffset? AcceptedAtUtc { get; init; }
+    }
+
+    // Older invitations did not revoke incoming links when the reader joined the group.
+    private static IQueryable<ReplacedShare> ReplacedShares(PrivateConversationDbContext db) =>
+        from share in db.Set<PrivateThreadShare>()
+        join sender in db.Set<PrivateMembership>() on share.MembershipId equals sender.Id
+        join reader in db.Set<PrivateMembership>() on sender.ConversationId equals reader.ConversationId
+        where reader.UserId == share.RecipientId && reader.AcceptedAtUtc >= share.CreatedAtUtc &&
+            reader.AcceptedAtUtc < share.ExpiresAtUtc && (reader.EndedAtUtc == null || reader.EndedAtUtc > share.CreatedAtUtc)
+        select new ReplacedShare { Id = share.Id, AcceptedAtUtc = reader.AcceptedAtUtc };
+
     public async Task<Guid> ShareThreadAsync(ConversationMembershipKey key, Guid recipientId, Guid requestId, long through,
         bool follow, int days, CancellationToken token = default) {
         var actor = await ActorAsync(token);
@@ -32,7 +46,8 @@ public sealed partial class PrivateConversationService {
             if (prior is not null) {
                 if (prior.MembershipId != key.MembershipId || prior.RecipientId != recipientId || prior.Through != through ||
                     prior.Follow != follow || prior.ExpiresAtUtc - prior.CreatedAtUtc != duration ||
-                    prior.RevokedAtUtc is not null || prior.ExpiresAtUtc <= now) {
+                    prior.RevokedAtUtc is not null || prior.ExpiresAtUtc <= now ||
+                    await ReplacedShares(db).AnyAsync(row => row.Id == prior.Id, token)) {
                     throw new ConversationRejectedException(ReplayConflict, ConversationFailure.SubmissionConflict);
                 }
                 return prior.Id;
@@ -55,14 +70,17 @@ public sealed partial class PrivateConversationService {
 
     public Task<ConversationShare[]> ThreadSharesAsync(ConversationMembershipKey key, int offset = 0, CancellationToken token = default) {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
-        return ReadAsync((db, user) =>
-            (from share in db.Set<PrivateThreadShare>()
+        return ReadAsync((db, user) => {
+            var replacements = ReplacedShares(db);
+            return (from share in db.Set<PrivateThreadShare>()
              join owner in Active(db, user) on share.MembershipId equals owner.Id
              where owner.Id == key.MembershipId && owner.ConversationId == key.ConversationId
              orderby share.CreatedAtUtc descending, share.Id
              select new ConversationShare(share.Id, share.RecipientId, share.RecipientName, share.Through, share.Follow, share.CreatedAtUtc,
-                 share.ExpiresAtUtc, share.RevokedAtUtc, share.FirstOpenedAtUtc))
-                .Skip(offset).Take(CollaborationListWindow.Size).ToArrayAsync(token), token,
+                 share.ExpiresAtUtc, share.RevokedAtUtc ?? replacements.Where(row => row.Id == share.Id).Min(row => row.AcceptedAtUtc),
+                 share.FirstOpenedAtUtc))
+                .Skip(offset).Take(CollaborationListWindow.Size).ToArrayAsync(token);
+        }, token,
             async (db, user, shares) => await Active(db, user).AnyAsync(member => member.Id == key.MembershipId, token) ? shares : []);
     }
 
@@ -76,8 +94,9 @@ public sealed partial class PrivateConversationService {
     public Task<SharedConversation?> OpenThreadShareAsync(Guid id, long? before = null, CancellationToken token = default) {
         IQueryable<PrivateThreadShare> Allowed(PrivateConversationDbContext db, Guid user) {
             var now = clock.GetUtcNow();
+            var replacements = ReplacedShares(db);
             return db.Set<PrivateThreadShare>().Where(share => share.Id == id && share.RecipientId == user &&
-                share.RevokedAtUtc == null && share.ExpiresAtUtc > now &&
+                share.RevokedAtUtc == null && share.ExpiresAtUtc > now && !replacements.Any(row => row.Id == share.Id) &&
                 db.Set<PrivateMembership>().Any(member => member.Id == share.MembershipId &&
                     member.EndedAtUtc == null && member.State == ConversationMembership.Active));
         }

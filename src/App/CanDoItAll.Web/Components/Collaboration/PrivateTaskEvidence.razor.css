@@ -7,6 +7,12 @@
     cursor: pointer;
 }
 
+.task-file-choice ::deep .task-file-source {
+    margin-inline-start: auto;
+    text-align: end;
+    color: var(--tone-text-muted);
+}
+
 .task-file-preview {
     align-self: flex-start;
     width: auto;

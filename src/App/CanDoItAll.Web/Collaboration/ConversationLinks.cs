@@ -18,6 +18,7 @@ internal static class ConversationLinkRegistration {
         services.AddScoped<IConversationWorkLinks>(provider => provider.GetRequiredService<SharedWorkLinks>());
         services.AddScoped<ConversationProjectFiles>();
         services.AddScoped<IConversationTaskActions, ConversationTaskService>();
+        services.AddScoped<Func<SharedAgentConversations>>(provider => provider.GetRequiredService<SharedAgentConversations>);
         services.AddScoped<IConversationAgentRuntime, ConversationAgentRuntime>();
         services.AddScoped<ConversationAgentActions>();
         services.AddScoped<ReadConversationVoiceAccess>(provider => provider.GetRequiredService<SharedProjectAssistant>().VoiceAccessAsync);

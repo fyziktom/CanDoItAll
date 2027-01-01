@@ -10,7 +10,7 @@ public partial class PrivateConversationSharing {
     [Parameter, EditorRequired] public PrivateConversationsPage.ToolContext Context { get; set; } = default!;
     [Parameter] public bool Disabled { get; set; }
 
-    private enum Mode { Link, Person, Agent, Manage }
+    private enum Mode { Link, Person, Agent, Manage, Files }
 
     private readonly CancellationTokenSource lifetime = new();
     private Mode mode;
@@ -31,6 +31,12 @@ public partial class PrivateConversationSharing {
     private int offset;
     private Guid? createdLink;
     private Guid? newGroup;
+    private bool includeHistory;
+    private GroupFileRecovery? recovery;
+    private GroupHistoryFile[]? files;
+    private readonly HashSet<Guid> selectedFiles = [];
+    private int fileOffset;
+    private const int FilesPerPage = 5;
     private IReadOnlyList<ConversationAgent> agents = [];
     private Guid agent;
     private Guid actor;
@@ -44,7 +50,18 @@ public partial class PrivateConversationSharing {
     private ConversationSummary Summary => Context.Detail.Summary;
     private bool Direct => Summary.Kind == ConversationKind.Direct;
     private bool CanInvite => Direct || Summary.IsOwner;
-    private bool CanStartGroup => !Direct || !Context.Detail.HasNewer && !string.IsNullOrWhiteSpace(title);
+    private bool CanStartGroup => !Direct || files is not null && !Context.Detail.HasNewer &&
+        !string.IsNullOrWhiteSpace(title) && !OverFileLimit;
+    private long FileBytes => files?.Where(file => selectedFiles.Contains(file.MessageId)).Sum(file => (long)file.Bytes) ?? 0;
+    private bool OverFileLimit => FileBytes > PrivateConversationService.MaximumGroupFileBytes;
+    private static string FileCount(int count) => count == 1 ? "1 file" : $"{count} files";
+    private bool AudienceCurrent => recovery is not null &&
+        recovery.Audience.ToHashSet().SetEquals(Context.Detail.Members.Select(member => member.MembershipId.GetValueOrDefault()));
+    private static string SizeLabel(long bytes) => bytes switch {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024d:0.#} KiB",
+        _ => $"{bytes / (1024d * 1024):0.#} MiB"
+    };
     private bool AlreadyAdded => Context.Detail.Agents.Any(item => item.SponsorId == actor && item.Id == agent);
     private string Scope => follow ? "All history visible to you, including new messages until expiry" :
         cutoff is { } date ? $"History visible to you through message #{through} · {date:u}" : "No messages to share yet";
@@ -55,6 +72,7 @@ public partial class PrivateConversationSharing {
 
     private Task OpenAsync() {
         open = true;
+        recovery = null;
         return SelectAsync(Context.IsPersonal ? Mode.Agent : Mode.Link);
     }
 
@@ -79,6 +97,10 @@ public partial class PrivateConversationSharing {
         links = [];
         query = string.Empty;
         title = string.Empty;
+        files = null;
+        selectedFiles.Clear();
+        fileOffset = 0;
+        includeHistory = true;
         follow = false;
         days = 7;
         agentView = null;
@@ -95,7 +117,19 @@ public partial class PrivateConversationSharing {
         through = last?.Sequence ?? 0;
         cutoff = last?.CreatedAtUtc;
         return mode switch {
-            Mode.Link or Mode.Person => SearchAsync(),
+            Mode.Link or Mode.Person => RunAsync(async token => {
+                await SearchPeopleAsync(token);
+                if (mode == Mode.Link && Summary.IsOwner) {
+                    recovery = await Conversations.MissingGroupFilesAsync(Summary.MembershipKey, token);
+                } else if (mode == Mode.Person) {
+                    await LoadDirectFilesAsync(token);
+                }
+            }),
+            Mode.Files => RunAsync(async token => {
+                recovery = await Conversations.MissingGroupFilesAsync(Summary.MembershipKey, token);
+                files = recovery?.Files ?? [];
+                SelectAllFiles(true);
+            }),
             Mode.Agent => RunAsync(async token => {
                 actor = (await Accounts.RequireCurrentAsync(token)).UserId;
                 agents = await Agents.AvailableAsync(token);
@@ -103,6 +137,7 @@ public partial class PrivateConversationSharing {
                 agentView = Context.Detail;
                 firstMessage = agentView.Messages.LastOrDefault()?.MessageId ?? Guid.Empty;
                 lastMessage = firstMessage;
+                await LoadDirectFilesAsync(token);
             }),
             Mode.Manage => PageAsync(0),
             _ => throw new ArgumentOutOfRangeException(nameof(choice))
@@ -121,11 +156,46 @@ public partial class PrivateConversationSharing {
         operation = Guid.NewGuid();
     }
 
-    private Task SearchAsync() => RunAsync(async token => {
+    private Task SearchAsync() => RunAsync(SearchPeopleAsync);
+
+    private async Task SearchPeopleAsync(CancellationToken token) {
         recipient = null;
         people = [];
         var members = Context.Detail.Members.Select(item => item.Person.UserId).ToHashSet();
         people = (await Accounts.SearchAsync(query, token)).Where(item => !members.Contains(item.UserId)).ToArray();
+    }
+
+    private async Task LoadDirectFilesAsync(CancellationToken token) {
+        if (Direct && !Context.Detail.HasNewer) {
+            files = await Conversations.ReviewDirectFilesAsync(Summary.MembershipKey, through, token);
+            SelectAllFiles(true);
+        }
+    }
+
+    private void SelectAllFiles(bool include) {
+        selectedFiles.Clear();
+        if (include && files is not null) {
+            selectedFiles.UnionWith(files.Select(item => item.MessageId));
+        }
+        operation = Guid.NewGuid();
+    }
+
+    private void SelectFile(Guid id, bool include) {
+        if (include) {
+            selectedFiles.Add(id);
+        } else {
+            selectedFiles.Remove(id);
+        }
+        operation = Guid.NewGuid();
+    }
+
+    private Task RestoreFilesAsync() => RunAsync(async token => {
+        if (recovery is not null && AudienceCurrent && selectedFiles.Count > 0 && !OverFileLimit) {
+            await Conversations.RestoreGroupFilesAsync(recovery, selectedFiles.ToArray(), token);
+            completed = $"Added {FileCount(selectedFiles.Count)} to the original group messages.";
+            recovery = null;
+            await Context.Refresh.InvokeAsync();
+        }
     });
 
     private Task PageAsync(int start) => RunAsync(async token => {
@@ -175,14 +245,17 @@ public partial class PrivateConversationSharing {
     private Task AddAsync() => RunAsync(async token => {
         if (Direct) {
             newGroup = await Conversations.ContinueInGroupAsync(new(Summary.MembershipKey, operation, through, title,
-                mode == Mode.Person ? recipient?.UserId : null, mode == Mode.Agent ? agent : null), token);
-            completed = "Group created. The original direct conversation remains private.";
+                mode == Mode.Person ? recipient?.UserId : null, mode == Mode.Agent ? agent : null, selectedFiles.ToArray()), token);
+            completed = selectedFiles.Count == 0 ? "Group created. The original direct conversation remains private." :
+                $"Group created with {FileCount(selectedFiles.Count)}. The original direct conversation remains private.";
         } else if (mode == Mode.Agent) {
             await Conversations.AddAgentAsync(Summary.MembershipKey, agent, token);
             completed = "Agent added. Use Ask AI to review the text before sending it to the agent.";
         } else if (mode == Mode.Person && recipient is { } person) {
-            await Conversations.InviteWithHistoryAsync(Summary.MembershipKey, person.UserId, token);
-            completed = $"Invited {person.DisplayName} with access to the group history after acceptance.";
+            var change = includeHistory ? ConversationMembershipChange.InviteWithHistory : ConversationMembershipChange.Invite;
+            await Conversations.ChangeMembershipAsync(Summary.MembershipKey, change, person.UserId, token: token);
+            completed = includeHistory ? $"Invited {person.DisplayName} with access to the group history after acceptance." :
+                $"Invited {person.DisplayName} to see only messages sent after acceptance.";
         }
         if (completed is not null && !token.IsCancellationRequested) {
             await Context.Refresh.InvokeAsync();

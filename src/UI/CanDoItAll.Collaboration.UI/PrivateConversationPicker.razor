@@ -28,9 +28,10 @@
                             <Avatar FallbackText="@Initials(member.Person.DisplayName)" UseDefaultImageWhenMissing="false" aria-hidden="true" />
                             <Stack GapScale="LayoutGap.Tiny" Style="overflow-wrap:anywhere">
                                 <strong>@member.Person.DisplayName</strong>
-                                <SmallText>@(member.IsOwner ? "Owner" : member.Membership.ToString())</SmallText>
+                                <SmallText>@MemberStatus(member)</SmallText>
                                 @if (summary.Kind == ConversationKind.Group && summary.IsOwner && !member.IsOwner) {
-                                    <Button Text="Remove" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                                    <Button Text="@(member.Membership == ConversationMembership.Invited ? "Cancel invitation" : "Remove")"
+                                            Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
                                             Click="@(() => removal = member)" data-testid="private-remove" />
                                 }
                             </Stack>
@@ -64,7 +65,9 @@
                 </Cluster>
                 @if (leaving || removal is not null) {
                     <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                        <SmallText>@(leaving ? "Leave this conversation and discard your draft?" : $"Remove {removal?.Person.DisplayName} from this group?")</SmallText>
+                        <SmallText>@(leaving ? "Leave this conversation and discard your draft?" :
+                            removal?.Membership == ConversationMembership.Invited ? $"Cancel the invitation for {removal.Person.DisplayName}?" :
+                            $"Remove {removal?.Person.DisplayName} from this group?")</SmallText>
                         <Button Text="Confirm" Tone="ButtonTone.Danger" Disabled="busy" Size="ButtonSize.Small"
                                 Click="@(() => View.ChangeAsync(summary, leaving ? ConversationMembershipChange.Leave : ConversationMembershipChange.Remove,
                                     removal?.Person.UserId, removal?.MembershipId))" data-testid="private-confirm" />
@@ -188,13 +191,16 @@
                 <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" Style="max-height:12rem;overflow:auto">
                     @foreach (var person in picker.People) {
                         var selected = picker.Recipients.Any(candidate => candidate.UserId == person.UserId);
-                        <Button @key="person.UserId" Text="@person.DisplayName" Icon="@(selected ? "check" : "person")" Tone="@(selected ? ButtonTone.Info : ButtonTone.Default)"
+                        <Button @key="person.UserId" Text="@AccountLabel(picker, person)" Icon="@(selected ? "check" : "person")" Tone="@(selected ? ButtonTone.Info : ButtonTone.Default)"
                                 Size="ButtonSize.Small" Disabled="@(locked || !selected && picker.Recipients.Count >= ConversationLimits.Members - 1)"
                                 aria-pressed="@selected.ToString().ToLowerInvariant()" Click="@(() => Choose(picker, person, group))" data-testid="private-directory-user" />
                     }
                 </Cluster>
                 @if (picker.Recipients.Count > 0) {
-                    <SmallText>@string.Join(", ", picker.Recipients.Select(person => person.DisplayName))</SmallText>
+                    <SmallText>@string.Join(", ", picker.Recipients.Select(person => AccountLabel(picker, person)))</SmallText>
+                    @if (group) {
+                        <SmallText>Invitees will see messages and files sent after they accept.</SmallText>
+                    }
                 }
             }
             @if (creating) {
@@ -203,8 +209,19 @@
                         Click="@(() => View.StartAsync(picker))" data-testid="private-create" />
             }
             else if (View.Detail is { } inviting) {
-                <Button Text="Send invitation" Disabled="@(busy || picker.Recipients.Count != 1)"
-                        Click="@(() => View.ChangeAsync(inviting.Summary, ConversationMembershipChange.Invite, picker.Recipients.Single().UserId))" data-testid="private-invite-confirm" />
+                var recipient = picker.Recipients.SingleOrDefault();
+                var change = includeHistory ? ConversationMembershipChange.InviteWithHistory : ConversationMembershipChange.Invite;
+                <label>
+                    <CheckBox TValue="bool" @bind-Value="includeHistory" Disabled="@(busy || recipient is null)"
+                              aria-label="Include group history and files" data-testid="private-invite-history" />
+                    Include group history and files
+                </label>
+                <SmallText role="status" data-testid="private-invite-scope">@(includeHistory
+                    ? "After accepting, this person can read earlier messages and download all chat attachments, including those sent while the invitation is pending."
+                    : "This person will only see messages and files sent after they accept.")</SmallText>
+                <Button Text="Send invitation" Disabled="@(busy || recipient is null)"
+                        Click="@(() => recipient is not null && View.Picker == picker ? View.ChangeAsync(inviting.Summary, change, recipient.UserId) : Task.CompletedTask)"
+                        data-testid="private-invite-confirm" />
             }
         }
         else if (picker.Panel == ConversationPanel.Link && View.Composer is { } composer) {
@@ -362,6 +379,7 @@
 
     private ConversationMember? removal;
     private bool leaving;
+    private bool includeHistory;
     private string? agentFilter;
 
     private bool Matches(ConversationAgentCard card) => string.IsNullOrWhiteSpace(agentFilter) ||
@@ -414,7 +432,17 @@
         _ => throw new ArgumentOutOfRangeException(nameof(panel))
     };
 
-    private static void Choose(ConversationPicker picker, ConversationPerson person, bool multiple) {
+    private static string MemberStatus(ConversationMember member) => member.Membership == ConversationMembership.Invited
+        ? member.InvitationIncludesHistory ? "Invited · History and files included" : "Invited · New messages only"
+        : member.IsOwner ? "Owner" : "Active";
+
+    private static string AccountLabel(ConversationPicker picker, ConversationPerson person) =>
+        picker.People.Concat(picker.Recipients).Any(other => other.UserId != person.UserId &&
+            string.Equals(other.DisplayName, person.DisplayName, StringComparison.OrdinalIgnoreCase))
+            ? $"{person.DisplayName} · {person.UserId.ToString("N")[..8]}" : person.DisplayName;
+
+    private void Choose(ConversationPicker picker, ConversationPerson person, bool multiple) {
+        includeHistory = false;
         if (picker.Recipients.RemoveAll(candidate => candidate.UserId == person.UserId) > 0) {
             return;
         }

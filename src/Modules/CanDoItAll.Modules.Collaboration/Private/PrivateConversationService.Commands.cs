@@ -74,15 +74,11 @@ public sealed partial class PrivateConversationService {
         State = active ? ConversationMembership.Active : ConversationMembership.Invited, AcceptedAtUtc = active ? now : null
     };
 
+    public Task InviteWithHistoryAsync(ConversationMembershipKey expected, Guid recipientId, CancellationToken token = default) =>
+        ChangeMembershipAsync(expected, ConversationMembershipChange.InviteWithHistory, recipientId, token: token);
+
     public Task ChangeMembershipAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId = null,
         Guid? targetMembershipId = null, CancellationToken token = default) =>
-        ChangeMembershipCoreAsync(expected, change, userId, targetMembershipId, false, token);
-
-    public Task InviteWithHistoryAsync(ConversationMembershipKey expected, Guid recipientId, CancellationToken token = default) =>
-        ChangeMembershipCoreAsync(expected, ConversationMembershipChange.Invite, recipientId, null, true, token);
-
-    private Task ChangeMembershipCoreAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId,
-        Guid? targetMembershipId, bool includeHistory, CancellationToken token) =>
         ChangeAsync(expected.ConversationId, token, async (db, chat, member, actor) => {
             if (chat.Kind != ConversationKind.Group) {
                 throw new ConversationRejectedException("Membership changes are available only in a group.");
@@ -92,13 +88,14 @@ public sealed partial class PrivateConversationService {
             var self = !userId.HasValue || userId == actor.UserId;
             var current = CurrentMembers(db).Where(item => item.ConversationId == expected.ConversationId);
             switch (change) {
-                case ConversationMembershipChange.Invite when owner && !self && userId is { } invitee && invitee != Guid.Empty:
+                case ConversationMembershipChange.Invite or ConversationMembershipChange.InviteWithHistory
+                    when owner && !self && userId is { } invitee && invitee != Guid.Empty:
                     if (await current.CountAsync(token) >= ConversationLimits.Members ||
                         await current.AnyAsync(item => item.UserId == invitee, token)) {
                         throw new ConversationRejectedException("The group is full or this account already has a membership.");
                     }
                     var invitation = NewMember(await RecipientAsync(invitee, token), expected.ConversationId, now, active: false);
-                    if (includeHistory) {
+                    if (change == ConversationMembershipChange.InviteWithHistory) {
                         invitation.IncludeHistory = true;
                         invitation.JoinedAfter = member.JoinedAfter;
                         invitation.LastRead = member.JoinedAfter;
@@ -106,6 +103,10 @@ public sealed partial class PrivateConversationService {
                     db.Add(invitation);
                     break;
                 case ConversationMembershipChange.Accept when self && member.State == ConversationMembership.Invited:
+                    await db.Set<PrivateThreadShare>().Where(share =>
+                            share.RecipientId == actor.UserId && share.RevokedAtUtc == null && share.ExpiresAtUtc > now &&
+                            current.Any(sponsor => sponsor.Id == share.MembershipId))
+                        .ExecuteUpdateAsync(update => update.SetProperty(share => share.RevokedAtUtc, now), token);
                     member.State = ConversationMembership.Active;
                     member.DisplayName = actor.DisplayName;
                     member.AcceptedAtUtc = now;

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2027-01-01T05:42:16.400790+00:00",
+  "generated_utc": "2027-01-01T06:42:00.277005+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16837,
+  "allowance_count": 16838,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -82427,6 +82427,12 @@
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
       "category": "case-policy",
       "source_fingerprint": "237b00518aa08bea357e63a4ffcaa630eb0cdc351a43d936f9036e776bc63e2b",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
+      "category": "case-policy",
+      "source_fingerprint": "5af65fa27ba6948b275dd8b808099669f6f5a5d99e7a4ccbf45069b4ee824029",
       "count": 1
     },
     {

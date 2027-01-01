@@ -18,7 +18,7 @@ public interface IConversationAccounts {
 
 public enum ConversationKind { Direct, Group }
 public enum ConversationMembership { Invited, Active }
-public enum ConversationMembershipChange { Invite, Accept, Leave, Remove }
+public enum ConversationMembershipChange { Invite, Accept, Leave, Remove, InviteWithHistory }
 public enum ConversationTargetKind {
     Project, Node, Task, File, Workflow, Process, ProcessRun, Contact, ProcessRecommendation, GanttTask, AgentTranscript,
     WorkflowDefinition, ProcessDefinition, WorkflowExecution, ProcessExecution, CrmAccount, CrmOpportunity, CrmInteraction
@@ -56,8 +56,11 @@ public readonly record struct ConversationMembershipKey(Guid ConversationId, Gui
 public sealed record ConversationSummary(Guid ConversationId, ConversationKind Kind, string Title,
     ConversationMembership Membership, bool IsOwner, bool Archived, int UnreadCount, DateTimeOffset UpdatedAtUtc, Guid MembershipId) {
     public ConversationMembershipKey MembershipKey => new(ConversationId, MembershipId, Membership);
+    public bool InvitationIncludesHistory { get; init; }
 }
-public sealed record ConversationMember(ConversationPerson Person, ConversationMembership Membership, bool IsOwner, Guid? MembershipId = null);
+public sealed record ConversationMember(ConversationPerson Person, ConversationMembership Membership, bool IsOwner, Guid? MembershipId = null) {
+    public bool InvitationIncludesHistory { get; init; }
+}
 public sealed record ConversationEntry(Guid MessageId, long Sequence, ConversationPerson Author, string Body,
     DateTimeOffset CreatedAtUtc, IReadOnlyList<string> Tags, ConversationReference? Reference = null, Guid? AgentId = null) {
     [System.Text.Json.Serialization.JsonIgnore]

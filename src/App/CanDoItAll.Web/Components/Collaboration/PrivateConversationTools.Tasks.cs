@@ -16,9 +16,13 @@ public partial class PrivateConversationTools {
     private readonly List<ConversationEvidence> taskEvidence = [];
     private IReadOnlyList<ConversationEvidence> proposedEvidence = [];
     private bool publishTaskFiles;
-    private ConversationEntry[] TaskFiles => Context.Detail.Messages.Where(entry =>
-        taskSource?.MessageIds.Contains(entry.MessageId) == true &&
-        (entry.Attachment is not null || entry.Reference?.Kind == ConversationTargetKind.File)).ToArray();
+    private ConversationDetail? taskPage;
+    private bool TaskPageChanged => taskPage is { } page &&
+        (page.Summary.MembershipKey != Context.Detail.Summary.MembershipKey ||
+         !page.Messages.Select(SourceIdentity).SequenceEqual(Context.Detail.Messages.Select(SourceIdentity)));
+
+    private static (Guid Message, string? File, ConversationReference? Link) SourceIdentity(ConversationEntry entry) =>
+        (entry.MessageId, entry.Attachment?.Name, entry.Reference);
     private string title = string.Empty;
     private string taskNotes = string.Empty;
     private Guid projectId;
@@ -29,6 +33,7 @@ public partial class PrivateConversationTools {
     private Guid taskAgent;
     private bool taskDefaultUnavailable;
     private int taskCount;
+    private Guid taskThrough;
     private bool showTaskSource;
     private bool includeTaskDraft;
     private string taskDraft = string.Empty;
@@ -40,7 +45,8 @@ public partial class PrivateConversationTools {
     private ProjectStructureTaskResourceOption? taskResource;
 
     private static DateTime NextStart() => DateTime.UtcNow.Date.AddDays(1).AddHours(9);
-    private int TaskMessageLimit => Context.Detail.HasNewer ? 0 : Math.Min(5, Context.Detail.Messages.Count);
+    private int TaskMessageLimit => taskPage is { Messages.Count: > 0 } page
+        ? Math.Min(5, 1 + page.Messages.TakeWhile(entry => entry.MessageId != taskThrough).Count()) : 0;
     private string TaskSourceText => string.Join("\n\n", new[] { includeTaskDraft ? taskDraft : null, taskSource?.Text }
         .Where(item => !string.IsNullOrWhiteSpace(item)));
     private string TaskEstimateLabel => string.Join(" · ", new[] {
@@ -86,6 +92,9 @@ public partial class PrivateConversationTools {
     }
 
     private void BeginTaskSource() {
+        taskPage = Context.Detail;
+        taskThrough = taskPage.Messages.LastOrDefault()?.MessageId ?? Guid.Empty;
+        taskEvidence.Clear();
         includeTaskDraft = false;
         taskDraft = Context.ReadUnsentDraft?.Invoke() ?? string.Empty;
         showTaskSource = true;
@@ -93,12 +102,20 @@ public partial class PrivateConversationTools {
         CaptureTaskSource();
     }
 
+    private static string TaskMessageLabel(ConversationEntry message) {
+        var text = message.Attachment?.Name ?? message.Body;
+        return $"#{message.Sequence} · {message.Author.DisplayName} · {(text.Length > 54 ? text[..54] + "…" : text)}";
+    }
+
     private void CaptureTaskSource() {
-        taskEvidence.Clear();
         taskSource = null;
         status = null;
+        if (taskPage is null) {
+            return;
+        }
         try {
-            taskSource = ConversationReview.From(Context.Detail, taskCount);
+            taskCount = Math.Min(taskCount, TaskMessageLimit);
+            taskSource = ConversationReview.ForTask(taskPage, taskCount, taskCount > 0 ? taskThrough : null);
         } catch (ConversationRejectedException error) {
             status = error.Message;
         }
@@ -108,7 +125,8 @@ public partial class PrivateConversationTools {
         if (taskEvidence.RemoveAll(item => item.Asset.MessageId == messageId) > 0) {
             return;
         }
-        if (taskSource?.MembershipId != Context.Detail.Summary.MembershipId || !TaskFiles.Any(file => file.MessageId == messageId)) {
+        if (TaskPageChanged || taskSource?.MembershipId != Context.Detail.Summary.MembershipId ||
+            !taskSource.TaskFiles.Any(file => file.MessageId == messageId) || taskEvidence.Count >= ConversationProjectFiles.MaximumTaskFiles) {
             throw new ConversationRejectedException("The file selection changed. Review the messages again.");
         }
         var file = await Actions.ReviewFileAsync(Context.Detail.Summary.MembershipKey, messageId, lifetime.Token);
@@ -119,13 +137,16 @@ public partial class PrivateConversationTools {
         if (taskSource is not { } source || HasTaskInput || request is not null || source.MembershipId != Context.Detail.Summary.MembershipId) {
             return;
         }
+        if (TaskPageChanged) {
+            throw new ConversationRejectedException("The conversation changed. Review the messages and files again.");
+        }
         var draft = includeTaskDraft ? taskDraft : string.Empty;
         if (includeTaskDraft && Context.ReadUnsentDraft?.Invoke() != draft) {
             BeginTaskSource();
             throw new ConversationRejectedException("Your unsent draft changed. Review it before including it again.");
         }
         if (string.IsNullOrWhiteSpace(source.Text) && string.IsNullOrWhiteSpace(draft) && taskEvidence.Count == 0) {
-            throw new ConversationRejectedException("Select recent messages or explicitly include your draft.");
+            throw new ConversationRejectedException("Choose messages, attach a file or include your draft.");
         }
         var instruction = ConversationTaskProposal.Instruction(draft);
         if (instruction.Length > 2000) {
@@ -155,6 +176,7 @@ public partial class PrivateConversationTools {
     }
 
     private void EndTaskSource() {
+        taskPage = null;
         taskEvidence.Clear();
         showTaskSource = false;
         includeTaskDraft = false;

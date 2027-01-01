@@ -14,25 +14,35 @@ public sealed record ConversationTaskAsset(Guid MessageId, string Name, string R
 public sealed record ConversationEvidence(ConversationTaskAsset Asset, string? Text, byte[]? Thumbnail);
 
 public sealed partial class ConversationProjectFiles {
+    internal const int MaximumTaskFiles = 5;
     private const int MaximumEvidenceCharacters = 24000;
 
     private static void CheckSelection(IReadOnlyList<ConversationTaskAsset> selected) {
-        if (selected.Count is < 1 or > 5 || selected.DistinctBy(file => file.MessageId).Count() != selected.Count) {
+        if (selected.Count is < 1 or > MaximumTaskFiles || selected.DistinctBy(file => file.MessageId).Count() != selected.Count) {
             throw new ConversationRejectedException("Select up to five files from distinct messages.");
         }
     }
 
     private async Task<(ConversationTaskAsset Asset, byte[] Content)> ReadAsync(ConversationMembershipKey source,
         Guid messageId, CancellationToken token, ConversationTaskAsset? expected = null) {
-        var detail = await conversations.OpenAsync(source.ConversationId, CollaborationMessageWindow.Around(messageId), token);
-        if (source.State != ConversationMembership.Active || detail?.Summary.MembershipKey != source ||
-            detail.Messages.SingleOrDefault(entry => entry.MessageId == messageId) is not { } entry) {
+        if (source.State != ConversationMembership.Active) {
             throw new UnauthorizedAccessException();
         }
+        ConversationReference? reference = null;
+        if (expected is not { Reference: null }) {
+            var detail = await conversations.OpenAsync(source.ConversationId, CollaborationMessageWindow.Around(messageId), token);
+            if (detail?.Summary.MembershipKey != source ||
+                detail.Messages.SingleOrDefault(entry => entry.MessageId == messageId) is not { } entry) {
+                throw new UnauthorizedAccessException();
+            }
+            if (entry.Attachment is null) {
+                reference = entry.Reference ?? throw new ConversationRejectedException("This message has no available file.");
+            }
+        }
         ConversationFile file;
-        if (entry.Attachment is not null) {
+        if (reference is null) {
             file = await attachments.ReadFileAsync(source, messageId, token) ?? throw new UnauthorizedAccessException();
-        } else if (entry.Reference is { Kind: ConversationTargetKind.File, ProjectId: { } project, LifetimeId: { } lifetime } link) {
+        } else if (reference is { Kind: ConversationTargetKind.File, ProjectId: { } project, LifetimeId: { } lifetime } link) {
             try {
                 var content = await projectFiles.ReadForModelAsync(project, lifetime, link.Id, token);
                 file = new(content.File.Name, content.Content);
@@ -43,7 +53,7 @@ public sealed partial class ConversationProjectFiles {
         } else {
             throw new ConversationRejectedException("This message has no available file.");
         }
-        var asset = new ConversationTaskAsset(messageId, file.Name, Convert.ToHexString(SHA256.HashData(file.Content)), entry.Reference);
+        var asset = new ConversationTaskAsset(messageId, file.Name, Convert.ToHexString(SHA256.HashData(file.Content)), reference);
         if (expected is not null && asset != expected) {
             throw new ConversationRejectedException("A file changed. Review the files and generate a new task draft.", ConversationFailure.Unavailable);
         }

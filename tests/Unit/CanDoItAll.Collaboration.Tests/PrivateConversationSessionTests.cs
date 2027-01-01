@@ -55,6 +55,72 @@ public sealed class PrivateConversationSessionTests {
     }
 
     [Fact]
+    public async Task A_visible_earlier_attachment_and_a_new_arrival_refresh_together_when_pages_are_merged() {
+        var store = new Owner();
+        var first = Assert.Single(store.First.Messages);
+        var history = Enumerable.Range(1, CollaborationMessageWindow.Size * 2)
+            .Select(sequence => first with { Sequence = sequence, MessageId = Guid.NewGuid() }).ToArray();
+        store.First = store.First with { Messages = history };
+        using var session = store.Session();
+        await session.SelectAsync(store.First.Summary.ConversationId);
+        session.Remember(store.First.Summary.MembershipId, history[10].MessageId, 0);
+        var updated = history[10] with { Attachment = new("report.txt", null) };
+        var arrival = first with { Sequence = history.Length + 1, MessageId = Guid.NewGuid() };
+        var changed = store.First.Summary with { UpdatedAtUtc = DateTimeOffset.UnixEpoch.AddMinutes(1) };
+        store.Next = Task.FromResult<ConversationDetail?>(store.First with {
+            Summary = changed, Messages = [updated, .. history.Skip(11).Take(CollaborationMessageWindow.Size - 1)],
+            HasOlder = true, HasNewer = true
+        });
+        store.First = store.First with {
+            Summary = changed, Messages = [.. history.TakeLast(CollaborationMessageWindow.Size - 1), arrival], HasOlder = true
+        };
+
+        await session.PollAsync();
+
+        Assert.Same(updated, session.Detail!.Messages.Single(item => item.MessageId == updated.MessageId));
+        Assert.Same(arrival, session.Detail.Messages[^1]);
+        Assert.False(session.Detail.HasNewer);
+        Assert.Equal(updated.MessageId, session.Position!.MessageId);
+    }
+
+    [Fact]
+    public async Task Refresh_of_a_historical_page_updates_recovered_files_without_losing_the_draft_or_anchor() {
+        var store = new Owner();
+        var first = Assert.Single(store.First.Messages);
+        var history = Enumerable.Range(1, CollaborationMessageWindow.Size * 2)
+            .Select(sequence => first with { Sequence = sequence, MessageId = Guid.NewGuid() }).ToArray();
+        var visible = history[40];
+        store.First = store.First with { Messages = history, HasNewer = true };
+        using var session = store.Session();
+        await session.SelectAsync(store.First.Summary.ConversationId, history[0].MessageId);
+        session.Remember(store.First.Summary.MembershipId, visible.MessageId, -12);
+        var draft = session.Composer!;
+        draft.Body = "Private notes";
+        var updated = visible with { Attachment = new("report.txt", null), Tags = ["Reviewed"] };
+        store.First = store.First with {
+            Messages = [updated, .. history.Skip(41).Take(CollaborationMessageWindow.Size - 1)],
+            HasOlder = true
+        };
+        await session.PollAsync();
+        Assert.Equal(CollaborationMessageWindow.Before(visible.Sequence + CollaborationMessageWindow.Size), store.Window);
+        Assert.Same(updated, session.Detail!.Messages[40]);
+        Assert.True(session.Detail.HasNewer);
+        Assert.Equal(history.Length, session.Detail.Messages.Count);
+        Assert.Equal(history[0].MessageId, session.Anchor);
+        Assert.Equal(visible.MessageId, session.Position!.MessageId);
+        Assert.Same(draft, session.Composer);
+        Assert.Equal("Private notes", session.Composer!.Body);
+
+        store.First = store.First with { Summary = store.First.Summary with { MembershipId = Guid.NewGuid() }, Messages = [], HasNewer = false };
+        await session.PollAsync();
+        Assert.Equal(CollaborationMessageWindow.Latest, store.Window);
+        Assert.Empty(session.Detail!.Messages);
+        Assert.Null(session.Anchor);
+        Assert.Null(session.Position);
+        Assert.False(session.Dirty);
+    }
+
+    [Fact]
     public async Task New_membership_and_lost_access_invalidate_prior_history_draft_picker_and_commands() {
         var store = new Owner();
         using var session = store.Session();

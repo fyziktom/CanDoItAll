@@ -1,0 +1,19 @@
+.share-file-option {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) minmax(0, auto) 5.5rem;
+    align-items: center;
+    gap: .5rem;
+    min-height: 2rem;
+    padding-inline: .5rem;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.share-file-option ::deep .share-file-author {
+    max-width: 14rem;
+    color: var(--tone-text-muted);
+}
+
+.share-file-option ::deep :last-child {
+    text-align: end;
+}

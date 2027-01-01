@@ -164,6 +164,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await ReadyAsync(guest);
         await SelectConversationAsync(guest, group);
         await Assertions.Expect(guest.GetByTestId("private-compose")).ToHaveCountAsync(0);
+        await Assertions.Expect(guest.GetByTestId("private-invitation-scope")).ToContainTextAsync("after you accept");
         await Assertions.Expect(guest.GetByTestId("private-workspace")).Not.ToContainTextAsync(beforeJoining);
         await guest.GetByTestId("private-accept").ClickAsync();
         await Assertions.Expect(guest.GetByTestId("private-compose")).ToBeVisibleAsync();
@@ -184,6 +185,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("private-confirm")).ToHaveCountAsync(0);
         await guest.GetByTestId("private-refresh").ClickAsync();
         await ExpectNoPrivateAccessAsync(guest, afterJoining);
+        await RejoinGroupAsync();
         await CheckConversationWorkLinksAsync(author, reader, shared, privateUrl);
         await CheckConversationUploadAsync(author, guest, project, scanner);
 
@@ -248,6 +250,69 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
         static Task ReadyAsync(IPage page) => Assertions.Expect(page.GetByTestId("private-workspace"))
             .ToHaveAttributeAsync("data-interactive", "true", new() { Timeout = 20000 });
+
+        async Task RejoinGroupAsync() {
+            var file = new FilePayload {
+                Name = "shift.txt", MimeType = "text/plain", Buffer = "Inspect loading bay 18 at noon."u8.ToArray()
+            };
+            await SendDiscussionFileAsync(author, file, scanner);
+            var groupUrl = author.Url;
+            await author.GetByTestId("private-share-thread").ClickAsync();
+            await author.GetByTestId("share-person").Filter(new() { HasText = guestAccount.DisplayName }).ClickAsync();
+            await author.GetByTestId("share-follow").CheckAsync();
+            await author.GetByTestId("share-create").ClickAsync();
+            var link = await author.GetByTestId("share-url").InputValueAsync();
+            await author.Keyboard.PressAsync("Escape");
+            await Assertions.Expect(author.GetByTestId("private-share-dialog")).ToBeHiddenAsync();
+            var readOnly = await guestContext.NewPageAsync();
+            await readOnly.GotoAsync(link);
+            await Assertions.Expect(readOnly.GetByTestId("shared-thread-readonly")).ToContainTextAsync(beforeJoining);
+            foreach (var includeHistory in new[] { false, true }) {
+                await author.GetByTestId("private-members").ClickAsync();
+                await author.GetByTestId("private-invite").ClickAsync();
+                await ChooseRecipientAsync(author, guestAccount.DisplayName);
+                var scope = author.GetByTestId("private-invite-history");
+                await Assertions.Expect(scope).Not.ToBeCheckedAsync();
+                if (includeHistory) {
+                    await scope.CheckAsync();
+                    await Assertions.Expect(author.GetByTestId("private-invite-scope")).ToContainTextAsync("download all chat attachments");
+                    await CaptureConversationAsync(author, "group-history-invite");
+                }
+                await author.GetByTestId("private-invite-confirm").ClickAsync();
+                await Assertions.Expect(author.GetByTestId("private-members")).ToContainTextAsync("1 invited");
+                await guest.GotoAsync(groupUrl);
+                await ReadyAsync(guest);
+                await Assertions.Expect(guest.GetByTestId("private-invitation-scope")).ToContainTextAsync(
+                    includeHistory ? "earlier messages and chat attachments" : "after you accept");
+                await Assertions.Expect(guest.GetByTestId("private-message")).ToHaveCountAsync(0);
+                await guest.GetByTestId("private-accept").ClickAsync();
+                await Assertions.Expect(guest.GetByTestId("private-compose")).ToBeVisibleAsync();
+                await Assertions.Expect(guest.GetByTestId("private-message")).ToHaveCountAsync(includeHistory ? 3 : 0);
+                if (includeHistory) {
+                    await VerifyDiscussionFileAsync(guest, 2, file, "group-history-preview");
+                    await guest.GetByTestId("private-attachment").ClickAsync();
+                    await Assertions.Expect(guest.GetByTestId("private-file-dialog")).ToBeVisibleAsync();
+                } else {
+                    await Assertions.Expect(readOnly.GetByTestId("shared-thread-unavailable")).ToBeVisibleAsync(new() { Timeout = 25000 });
+                    await readOnly.CloseAsync();
+                    await author.GetByTestId("private-share-thread").ClickAsync();
+                    await author.GetByTestId("share-mode-manage").ClickAsync();
+                    await Assertions.Expect(author.GetByTestId("share-grant")).ToContainTextAsync("Revoked");
+                    await author.Keyboard.PressAsync("Escape");
+                    await Assertions.Expect(author.GetByTestId("private-share-dialog")).ToBeHiddenAsync();
+                }
+                await Assertions.Expect(author.GetByTestId("private-members")).ToHaveAccessibleNameAsync("2 participants", new() { Timeout = 25000 });
+                await author.GetByTestId("private-members").ClickAsync();
+                await Assertions.Expect(participants).ToBeVisibleAsync();
+                await Assertions.Expect(member).ToContainTextAsync("Active");
+                await member.GetByTestId("private-remove").ClickAsync();
+                await author.GetByTestId("private-confirm").ClickAsync();
+                await Assertions.Expect(author.GetByTestId("private-confirm")).ToHaveCountAsync(0);
+                await Assertions.Expect(guest.GetByTestId("private-error")).ToContainTextAsync("unavailable", new() { Timeout = 25000 });
+                await Assertions.Expect(guest.GetByTestId("private-file-dialog")).ToHaveCountAsync(0);
+                await ExpectNoPrivateAccessAsync(guest, afterJoining);
+            }
+        }
 
         static async Task SelectConversationAsync(IPage page, string title) {
             await page.GetByTestId("private-conversation").Filter(new() { HasText = title }).GetByRole(AriaRole.Button).ClickAsync();

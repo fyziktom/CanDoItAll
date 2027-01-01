@@ -55,7 +55,7 @@ internal static class SharedWebEndpoints {
         var authentication = await context.AuthenticateAsync(SharedWebAuthentication.Cookie);
         if (!authentication.Succeeded) {
             if (page || legacy) {
-                context.Response.Redirect(SharedThreadRoute.SignIn(SharedWebAuthentication.LoginPath, SharedThreadRoute.FromPath(path.Value)));
+                context.Response.Redirect(SharedThreadRoute.SignIn(SharedWebAuthentication.LoginPath, SharedThreadRoute.FromRequest(context.Request)));
             } else {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             }
@@ -152,7 +152,7 @@ internal static class SharedWebEndpoints {
                 .RequireAuthorization(ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects);
         }
         app.MapGet(SharedWebAuthentication.LoginPath, (HttpRequest request) =>
-            new RazorComponentResult<SharedSignIn>(new { ThreadShare = SharedThreadRoute.FromRequest(request) }));
+            new RazorComponentResult<SharedSignIn>(new { Destination = SharedThreadRoute.FromRequest(request) }));
         app.MapPost(SharedWebAuthentication.LoginPath, SignInAsync);
         app.MapGet(SharedWebAuthentication.RecoveryPath, () => new RazorComponentResult<SharedSignIn>(new { Recovery = true }));
         app.MapPost(SharedWebAuthentication.RecoveryPath, RequestRecoveryAsync);
@@ -225,7 +225,7 @@ internal static class SharedWebEndpoints {
     }
 
     private static IResult Denied(HttpRequest request) =>
-        new RazorComponentResult<SharedSignIn>(new { Failed = true, ThreadShare = SharedThreadRoute.FromRequest(request) }) {
+        new RazorComponentResult<SharedSignIn>(new { Failed = true, Destination = SharedThreadRoute.FromRequest(request) }) {
             StatusCode = StatusCodes.Status401Unauthorized
         };
 

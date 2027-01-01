@@ -107,10 +107,25 @@ public sealed class PrivateConversationSession(
     public Task PageAsync(ConversationDetail detail, CollaborationMessageWindow window) =>
         Detail == detail && !Loading && !Saving ? ReadAsync(window) : Task.CompletedTask;
 
+    private CollaborationMessageWindow RefreshWindow(ConversationDetail? previous) {
+        if (previous is null) {
+            return Anchor is { } anchor ? CollaborationMessageWindow.Around(anchor) : CollaborationMessageWindow.Latest;
+        }
+        if (previous.Messages.Count == 0) {
+            return CollaborationMessageWindow.Latest;
+        }
+        var visible = Position?.MessageId ?? Anchor;
+        var index = visible is null ? previous.Messages.Count : previous.Messages.TakeWhile(entry => entry.MessageId != visible).Count();
+        var pageEnd = Math.Min(index + CollaborationMessageWindow.Size, previous.Messages.Count);
+        if (!previous.HasNewer && pageEnd == previous.Messages.Count) {
+            return CollaborationMessageWindow.Latest;
+        }
+        return CollaborationMessageWindow.Before(previous.Messages[pageEnd - 1].Sequence + 1);
+    }
+
     private Task ReadAsync(CollaborationMessageWindow? window = null, bool quiet = false) {
         var previous = Detail;
-        var requested = window ?? (previous is null && Anchor is { } anchor
-            ? CollaborationMessageWindow.Around(anchor) : CollaborationMessageWindow.Latest);
+        var requested = window ?? RefreshWindow(previous);
         return QueryAsync(async token => {
             var actor = await accounts.RequireCurrentAsync(token);
             var items = await owner.ListAsync(Archived, Offset, token);
@@ -125,12 +140,23 @@ public sealed class PrivateConversationSession(
             var resume = previous is null && Anchor is null && window is null && Actor?.UserId == actor.UserId &&
                 location.ConversationId is { } selectedId && positions.TryGetValue(selectedId, out var savedPosition) &&
                 (listed is null || listed.MembershipId == savedPosition.MembershipId) ? savedPosition : null;
-            if (resume is not null) {
+            if (previous is not null && listed is not null && previous.Summary.MembershipId != listed.MembershipId) {
+                requested = CollaborationMessageWindow.Latest;
+            } else if (resume is not null) {
                 requested = CollaborationMessageWindow.Around(resume.MessageId);
             }
             var current = location.ConversationId is { } id && invite is null
                 ? await owner.OpenAsync(id, requested, token) : null;
             token.ThrowIfCancellationRequested();
+            if (window is null && requested.Direction == CollaborationMessageDirection.Before && previous is { HasNewer: false } &&
+                current is not null && current.Summary.UpdatedAtUtc != previous.Summary.UpdatedAtUtc &&
+                current.Summary.MembershipId == previous.Summary.MembershipId) {
+                var latest = await owner.OpenAsync(current.Summary.ConversationId, CollaborationMessageWindow.Latest, token);
+                token.ThrowIfCancellationRequested();
+                previous = Merge(previous, current, requested.Direction);
+                current = latest;
+                requested = CollaborationMessageWindow.Latest;
+            }
             if (resume is not null && invite is null && current?.Summary.MembershipId != resume.MembershipId && location.ConversationId is { } reopened) {
                 positions.Remove(reopened);
                 current = await owner.OpenAsync(reopened, CollaborationMessageWindow.Latest, token);

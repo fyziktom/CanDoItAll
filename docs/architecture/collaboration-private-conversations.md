@@ -37,12 +37,35 @@ V nabídce **Share** zvolte podle toho, co příjemce potřebuje udělat.
 | Předat text ke čtení | **Read-only link**, vybrat účet, zkontrolovat kód účtu a dobu 1, 7 či 30 dnů. Odkaz předejte sami. | Odkaz vyžaduje přihlášení vybraného uživatele. V původním vlákně nevznikne zpráva, pozvánka ani záznam nového účastníka. |
 | Zpřístupnit pokračování | Před vytvořením odkazu zapnout **Include new messages**. | Standardně je poslední zpráva pevně určena při vytvoření. Volba přidá i další příspěvky do expirace či odvolání. |
 | Zkontrolovat čtenáře | **My links** ukazuje platnost a první otevření. Přístup lze odvolat. | Znovu se kontroluje identita, platnost a členství autora. Odvolání nezabrání použití textu dříve zkopírovaného mimo aplikaci. |
-| Přizvat kolegu k odpovědi | **Invite person**, následně přijetí pozvánky. | U dvojice vzniká nová skupina s převzatým textem. Soukromá dvojice zůstává samostatná. Z původního chatu se dál automaticky nic nekopíruje. |
+| Přizvat kolegu k odpovědi | **Invite person**, kontrola historie a přijetí pozvánky. | U dvojice vzniká nová skupina s převzatým textem a vybranými přílohami. Soukromá dvojice zůstává samostatná. Z původního chatu se dál automaticky nic nekopíruje. |
 | Soukromě požádat agenta | Vyberte agenta, poslední zprávu rozsahu, počet zpráv a otázku. Zkontrolujte náhled. | Agent dostane vybraný text v mezích 10 zpráv a 4 000 znaků. Pro běžné společné odpovědi jej přidejte jako účastníka skupiny. |
 
 Čtecí odkaz zahrnuje text dostupný sdílejícímu. Neuděluje přístup k původním souborům ani k cílům pracovních odkazů.
+Odkaz na skupinu nebo konkrétní zprávu otevřený před přihlášením zachová cíl i při opravě hesla.
+Po přihlášení se znovu ověří členství. Cílem může být pouze známá cesta s platnými identifikátory.
 **Excerpts** spravuje dřívější výřezy. Přidělení práva číst celé vlákno a odeslání kontextu modelu jsou dvě nezávislé operace.
 V osobní instanci není dostupné sdílení dalším účtům.
+
+### Přechod ze soukromého chatu do skupiny
+
+Při přizvání člověka nebo agenta zkontrolujte číslo poslední zprávy a výběr v **Include all chat files**.
+Výchozí výběr zahrnuje všechny přílohy v kopírovaném rozsahu, i na starších stránkách.
+Stejnojmenné verze rozlišíte podle čísla zprávy, autora a velikosti.
+Jedním potvrzením lze zkopírovat až 128 MiB. Další dávku lze přidat po založení skupiny.
+Do skupiny se přenesou samostatné kopie včetně náhledů. U vynechaných souborů se skryje i jméno.
+Přidání agenta samo neodesílá soubory modelu. Tagy a odkazy na pracovní objekty zůstávají v původní diskusi.
+
+V dříve vytvořené skupině může její vlastník otevřít **Share → Group files**. Nabídka se objeví,
+pokud se přes uložený záznam o založení podaří dohledat chybějící přílohy původních zpráv.
+Zkontrolujte seznam účastníků a pozvánek, označte potřebné verze a potvrďte **Share selected files**.
+Kopie se doplní do odpovídajících zpráv a mohou je číst všichni s přístupem k těmto zprávám.
+Změna okruhu příjemců vyžaduje opětovnou kontrolu. Samotná shoda názvu souboru k obnově nestačí.
+
+V existující skupině lze v **Participants** i **Share** zvolit rozsah pozvánky.
+Přístup k historii zahrnuje přílohy i zprávy odeslané během čekání na přijetí.
+Bez historie jsou dostupné pouze zprávy a soubory odeslané po přijetí.
+Přijetím zaniknou dosavadní čtecí odkazy tohoto příjemce do stejné skupiny.
+Odchod ani nové přijetí jejich platnost neobnoví. Odmítnutí pozvánky je ponechá v platnosti.
 
 ## Odpovědnost modulů
 
@@ -104,7 +127,10 @@ Jde o omezený pohled na dostupné cíle zápisu. Přesuny a změny struktury pa
 
 ## Návrh úkolu z konverzace
 
-Vyberte nejvýše pět souborů z různých zpráv. U každého souboru zkontrolujte jeho zařazení v náhledu. AI dostane obrazová data nebo obsah textu.
+V **Text ending at** vyberte konec úseku a až pět zpráv. Nezávisle na textu lze z načtené historie
+vybrat nejvýše pět souborů z různých zpráv, včetně příloh převzatých z původního chatu.
+Změna délky textu zachová vybrané soubory. Po změně načtené historie zvolte **Refresh sources** a podklady znovu zkontrolujte.
+U každého souboru zkontrolujte jeho zařazení v náhledu. AI dostane obrazová data nebo obsah textu.
 U sešitu XLSX se připraví text s listy, údaji o pozici a hodnotami buněk.
 Pokud sešit přesáhne 20 listů, 500 řádků, 64 sloupců nebo celkový textový limit 24 000 znaků, připravte menší výřez.
 Návrh nepoužívá zkrácené čtení bez upozornění. Přístup k souboru projektu pro model se kontroluje zvlášť.

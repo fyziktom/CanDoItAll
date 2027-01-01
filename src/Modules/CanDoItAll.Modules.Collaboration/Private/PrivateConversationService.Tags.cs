@@ -38,7 +38,7 @@ public sealed partial class PrivateConversationService {
         ReadAsync<IReadOnlyList<ConversationHit>>(async (db, user) => {
             var (_, key) = NormalizeTag(tag);
             var hits = from row in Accessible(db, user)
-                       join message in db.Set<PrivateMessage>() on row.Chat.Id equals message.ConversationId
+                       join message in db.MemberText() on row.Chat.Id equals message.ConversationId
                        join assignment in db.Set<PrivateMessageTag>() on message.Id equals assignment.MessageId
                        where row.Member.State == ConversationMembership.Active &&
                            message.Sequence > row.Member.JoinedAfter && assignment.Key == key

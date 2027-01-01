@@ -77,7 +77,7 @@ internal static partial class ConversationApi {
                 "The membership invitation was created.", "Owner membership and the account to invite.");
         group.MapPost(OwnMembership + "/accept", AcceptAsync).Produces(204)
             .Describe(WriteConversations, "AcceptPrivateConversationInvitation", "Accept a group invitation",
-                "Only the named invitee can join. Visible history begins after acceptance.", "Membership is now active.");
+                "Only the named invitee can join. Earlier messages are visible only if the invitation includes history.", "Membership is now active.");
         group.MapDelete(OwnMembership, RemoveAsync).Produces(204)
             .Describe(ManageConversationMembers, "RemovePrivateConversationMember", "End a member's group access",
                 "Only group owners can remove another member or revoke a pending invitation. Removal targets this exact membership.",

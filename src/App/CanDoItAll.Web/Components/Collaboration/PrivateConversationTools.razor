@@ -109,16 +109,28 @@
                                             }
                                         </SelectInput>
                                     </FormField>
-                                    <FormField Text="Latest messages">
-                                        <SelectInput @bind-Value="taskCount" @bind-Value:after="CaptureTaskSource" disabled="@busy" data-testid="private-task-count">
+                                    <FormField Text="Text messages">
+                                        <SelectInput @bind-Value="taskCount" @bind-Value:after="CaptureTaskSource" disabled="@(busy || TaskPageChanged)" data-testid="private-task-count">
                                             @foreach (var amount in Enumerable.Range(0, TaskMessageLimit + 1)) {
                                                 <option value="@amount">@amount</option>
                                             }
                                         </SelectInput>
                                     </FormField>
                                 </div>
-                                @if (Context.Detail.HasNewer) {
-                                    <SmallText>Return to the latest messages to use them as sources.</SmallText>
+                                @if (taskCount > 0 && taskPage is { Messages.Count: > 1 } sourcePage) {
+                                    <FormField Text="Text ending at">
+                                        <SelectInput @bind-Value="taskThrough" @bind-Value:after="CaptureTaskSource" disabled="@(busy || TaskPageChanged)" data-testid="private-task-through">
+                                            @foreach (var entry in sourcePage.Messages.Reverse()) {
+                                                <option value="@entry.MessageId">@TaskMessageLabel(entry)</option>
+                                            }
+                                        </SelectInput>
+                                    </FormField>
+                                }
+                                @if (TaskPageChanged) {
+                                    <SmallText role="status">Messages changed. Refresh to review the current page and choose files again.</SmallText>
+                                    <Button Text="Refresh sources" Icon="refresh" Size="ButtonSize.Small" Disabled="busy" Click="BeginTaskSource" data-testid="private-task-refresh" />
+                                } else if (taskPage?.HasNewer == true) {
+                                    <SmallText>Reviewing this page of history. Newer messages are excluded.</SmallText>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(taskDraft)) {
                                     <Cluster Gap="LayoutGap.Small">
@@ -130,11 +142,13 @@
                                 <FormField Text="Text sent to the agent">
                                     <TextAreaInput Value="@TaskSourceText" rows="5" readonly data-testid="private-task-source" />
                                 </FormField>
-                                <PrivateTaskEvidence Entries="TaskFiles" Selected="taskEvidence" Toggle="ToggleTaskFileAsync" Disabled="busy" />
-                                <SmallText>The agent receives the selected text, task instructions and any files you include. Generation can use credit. Nothing is posted yet.</SmallText>
+                                @if (taskSource is not null) {
+                                    <PrivateTaskEvidence Entries="taskSource.TaskFiles" Selected="taskEvidence" Toggle="ToggleTaskFileAsync" Disabled="@(busy || TaskPageChanged)" />
+                                }
+                                <SmallText>The agent receives the text above, task instructions and only the files you check. A name in the text does not include the file. Generation can use credit. Nothing is posted yet.</SmallText>
                                 <Cluster Gap="LayoutGap.Small">
                                     <Button Text="@(busy ? "Preparing…" : "Generate draft")" Icon="auto_awesome"
-                                            Disabled="@(busy || taskSource is null || projectId == Guid.Empty || taskAgent == Guid.Empty || (string.IsNullOrWhiteSpace(TaskSourceText) && taskEvidence.Count == 0))"
+                                            Disabled="@(busy || TaskPageChanged || taskSource is null || projectId == Guid.Empty || taskAgent == Guid.Empty || (string.IsNullOrWhiteSpace(TaskSourceText) && taskEvidence.Count == 0))"
                                             Click="@(() => RunAsync(GenerateTaskAsync))" data-testid="private-task-generate" />
                                     <Button Text="Enter manually" Tone="ButtonTone.Default" Disabled="busy" Click="EndTaskSource" data-testid="private-task-manual" />
                                 </Cluster>
@@ -188,6 +202,9 @@
                                 <SmallText>@TaskEstimateLabel</SmallText>
                             }
                             <SmallText style="white-space:pre-wrap">@taskNotes</SmallText>
+                            @if (publishTaskFiles) {
+                                <PrivateTaskEvidence Selected="proposedEvidence" Publish="true" Disabled="true" />
+                            }
                             <SmallText>Project members will see your confirmed task details. Only a link is posted here.</SmallText>
                             <Cluster Gap="LayoutGap.Small">
                                 <Button Text="@(submitted ? (publishTaskFiles ? "Retry files and link" : "Check task and retry link") : "Create task and link")" Disabled="busy"

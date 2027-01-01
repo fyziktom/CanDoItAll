@@ -3,13 +3,14 @@ using Microsoft.EntityFrameworkCore;
 namespace CanDoItAll.Modules.Collaboration;
 
 public sealed record ContinueDirectChat(ConversationMembershipKey Source, Guid RequestId, long Through, string Title,
-    Guid? Person = null, Guid? Agent = null);
+    Guid? Person = null, Guid? Agent = null, Guid[]? FileMessageIds = null);
 
 public sealed partial class PrivateConversationService {
     private const int MaximumCopiedMessages = 8000;
     private const int MaximumCopiedCharacters = 2_000_000;
 
     public async Task<Guid> ContinueInGroupAsync(ContinueDirectChat request, CancellationToken token = default) {
+        var requestedFiles = request.FileMessageIds?.ToArray();
         var actor = await ActorAsync(token);
         var source = request.Source;
         var title = request.Title.Trim();
@@ -41,7 +42,8 @@ public sealed partial class PrivateConversationService {
             if (prior is not null) {
                 if (prior.SourceMembershipId != source.MembershipId || prior.SourceThrough != request.Through ||
                     !prior.Recipients.SequenceEqual(recipients) || !(prior.AgentIds ?? []).SequenceEqual(agentIds) ||
-                    !await db.Set<PrivateConversation>().AnyAsync(row => row.Id == prior.ConversationId && row.Title == title, token)) {
+                    !await db.Set<PrivateConversation>().AnyAsync(row => row.Id == prior.ConversationId && row.Title == title, token) ||
+                    !await SameGroupFilesAsync(db, membership, prior.ConversationId, request.Through, requestedFiles, token)) {
                     throw new ConversationRejectedException(ReplayConflict, ConversationFailure.SubmissionConflict);
                 }
                 return prior.ConversationId;
@@ -52,6 +54,10 @@ public sealed partial class PrivateConversationService {
             if (chat.LastSequence - membership.JoinedAfter > MaximumCopiedMessages) {
                 throw new ConversationRejectedException("This history exceeds 8,000 messages. Use a read-only link instead.");
             }
+            var files = await DirectFilesAsync(db, membership, request.Through, token);
+            var selected = SelectGroupFiles(files, requestedFiles);
+            var omitted = files.Select(file => file.MessageId).Except(selected).ToHashSet();
+            var destinations = new Dictionary<Guid, Guid>();
             var now = clock.GetUtcNow();
             var group = new PrivateConversation { OwnerId = actor.UserId, Title = title, Kind = ConversationKind.Group, UpdatedAtUtc = now };
             db.Add(group);
@@ -69,25 +75,33 @@ public sealed partial class PrivateConversationService {
             }
             var size = 0;
             var messages = Visible(db, membership).AsNoTracking().OrderBy(row => row.Sequence)
-                .Select(row => new { row.AuthorId, row.AuthorName, row.Body, row.CreatedAtUtc });
+                .Select(row => new { row.Id, row.AuthorId, row.AuthorName, row.AgentId, row.Body, row.CreatedAtUtc });
             await foreach (var row in messages.AsAsyncEnumerable().WithCancellation(token)) {
                 size += row.Body.Length;
                 if (size > MaximumCopiedCharacters) {
                     throw new ConversationRejectedException("This conversation exceeds two million characters. Use a read-only link instead.");
                 }
                 group.LastSequence++;
-                db.Add(new PrivateMessage {
-                    AuthorId = row.AuthorId, AuthorName = row.AuthorName, CreatedAtUtc = row.CreatedAtUtc,
-                    Body = row.Body.Length == 0 ? OmittedReference : row.Body,
+                var copy = new PrivateMessage {
+                    AuthorId = row.AuthorId, AuthorName = row.AuthorName, AgentId = row.AgentId, CreatedAtUtc = row.CreatedAtUtc,
+                    Body = omitted.Contains(row.Id) ? OmittedFile : row.Body.Length == 0 ? OmittedReference : row.Body,
                     SubmissionId = Guid.NewGuid(), MembershipId = memberships[row.AuthorId], ConversationId = group.Id,
                     Sequence = group.LastSequence
-                });
+                };
+                db.Add(copy);
+                if (selected.Contains(row.Id)) {
+                    destinations.Add(row.Id, copy.Id);
+                }
             }
             owner.LastRead = group.LastSequence;
             receipts.Add(new PrivateStartReceipt {
                 UserId = actor.UserId, SubmissionId = request.RequestId, ConversationId = group.Id, Recipients = recipients,
                 AgentIds = agentIds, SourceMembershipId = source.MembershipId, SourceThrough = request.Through
             });
+            if (selected.Count > 0) {
+                await db.SaveChangesAsync(token);
+                await CopyGroupFilesAsync(db, destinations, token);
+            }
             return group.Id;
         }, token);
     }

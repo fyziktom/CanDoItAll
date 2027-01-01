@@ -63,12 +63,15 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await GrantPrivateAgentsAsync(host, password, browser, options, [scenario.CloudAgent, scenario.LocalAgent]);
         await using var authorSession = await browser.NewContextAsync(options);
         await using var peerSession = await browser.NewContextAsync(options);
-        var page = await OpenPrivatePairAsync(authorSession, host, password);
+        await using var editorSession = await browser.NewContextAsync(options);
+        var author = await SignInAsync(authorSession, host, "observer", password);
         var peer = await SignInAsync(peerSession, host, "peer", password);
-        await peer.GotoAsync(page.Url);
+        var page = await SignInAsync(editorSession, host, "writer", password);
+        await StartFileDiscussionAsync(author, "Private peer");
+        await peer.GotoAsync(author.Url);
         await WaitForDiscussionAsync(peer);
         await Assertions.Expect(peer.GetByTestId("private-compose")).ToBeVisibleAsync();
-        await SendDiscussionLineAsync(page, "Do not include the earlier budget code TOPAZ86.");
+        await SendDiscussionLineAsync(author, "Do not include the earlier budget code TOPAZ86.");
         var diagram = await authorSession.NewPageAsync();
         await diagram.SetContentAsync("<article style='width:500px;padding:24px;font:36px sans-serif;background:#dfedff'>Dispatch · SEAL84<br>Units shipped: 842</article>");
         var dashboard = await diagram.Locator("article").ScreenshotAsync();
@@ -82,10 +85,16 @@ public sealed partial class SharedWorkspaceBrowserTests {
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         var ledger = stream.ToArray();
-        await UploadAsync(peer, "dashboard.png", "image/png", dashboard);
-        await Assertions.Expect(page.GetByTestId("private-attachment")).ToContainTextAsync("dashboard.png", new() { Timeout = 30000 });
-        await UploadAsync(page, "ledger.xlsx", SharedProjectUploads.ContentType("ledger.xlsx"), ledger);
-        await SendDiscussionLineAsync(page, "Fix dispatch seal SEAL84. The screenshot and ledger disagree on units shipped. Include both counts. Start on 2030-02-12 at 09:00 UTC. Duration is 2 hours. Done when the counts match.");
+        var image = new FilePayload { Name = "dashboard.png", MimeType = "image/png", Buffer = dashboard };
+        var sheetFile = new FilePayload { Name = "ledger.xlsx", MimeType = SharedProjectUploads.ContentType("ledger.xlsx"), Buffer = ledger };
+        await SendDiscussionFileAsync(peer, image);
+        await Assertions.Expect(author.GetByTestId("private-attachment")).ToContainTextAsync(image.Name, new() { Timeout = 30000 });
+        await SendDiscussionFileAsync(author, sheetFile);
+        await SendDiscussionLineAsync(author, "Fix dispatch seal SEAL84. The screenshot and ledger disagree on units shipped. Include both counts. Start on 2030-02-12 at 09:00 UTC. Duration is 2 hours. Done when the counts match.");
+        await InviteIntoFileGroupAsync(author, page, "Private writer", "Dispatch reconciliation", fileCount: 2, includeFiles: true);
+        await VerifyDiscussionFileAsync(page, 1, image);
+        await VerifyDiscussionFileAsync(page, 2, sheetFile, "live-group-workbook", worksheetValue: "317");
+        await CaptureConversationAsync(page, "live-group-files");
         const string unsent = "Private note QUARTZ71";
         var compose = page.GetByTestId("private-compose");
         await compose.FillAsync(unsent);
@@ -93,7 +102,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByTestId("private-task-ai").ClickAsync();
         await ChooseConversationProjectAsync(page, "private-task-project", scenario.Project.Id);
         await page.GetByTestId("private-task-agent").SelectOptionAsync(scenario.CloudAgent.ToString("D"));
-        await page.GetByTestId("private-task-count").SelectOptionAsync("3");
+        var textCount = page.GetByTestId("private-task-count");
+        await textCount.SelectOptionAsync("1");
         var evidence = page.GetByTestId("private-task-file");
         await Assertions.Expect(evidence).ToHaveCountAsync(2);
         await evidence.First.ClickAsync();
@@ -101,7 +111,20 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await evidence.Last.ClickAsync();
         await Assertions.Expect(page.GetByTestId("private-task-extract")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("317"), new() { Timeout = 30000 });
         var preview = page.GetByTestId("private-task-source");
+        await textCount.SelectOptionAsync("0");
+        await Assertions.Expect(preview).ToHaveValueAsync(string.Empty);
+        await Assertions.Expect(page.GetByTestId("private-task-generate")).ToBeEnabledAsync();
+        await textCount.SelectOptionAsync("1");
         await Assertions.Expect(preview).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("SEAL84"));
+        var through = page.GetByTestId("private-task-through");
+        await through.SelectOptionAsync(new SelectOptionValue { Index = 1 });
+        await Assertions.Expect(preview).ToHaveValueAsync(sheetFile.Name);
+        await through.SelectOptionAsync(new SelectOptionValue { Index = 0 });
+        await Assertions.Expect(preview).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("SEAL84"));
+        await Assertions.Expect(page.GetByTestId("private-task-image")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("private-task-extract")).ToHaveValueAsync(new System.Text.RegularExpressions.Regex("317"));
+        Assert.DoesNotContain(image.Name, await preview.InputValueAsync());
+        Assert.DoesNotContain(sheetFile.Name, await preview.InputValueAsync());
         await Assertions.Expect(preview).Not.ToHaveValueAsync(new System.Text.RegularExpressions.Regex("TOPAZ86"));
         Assert.DoesNotContain(unsent, await preview.InputValueAsync());
         Assert.DoesNotContain("842", await preview.InputValueAsync());
@@ -161,16 +184,5 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Equal(1, await charges.CountAsync());
         await CaptureConversationAsync(page, "live-task-linked");
         return (dashboard, ledger);
-
-        async Task UploadAsync(IPage sender, string name, string type, byte[] bytes) {
-            await sender.GetByTestId("private-upload").ClickAsync();
-            await Assertions.Expect(sender.GetByTestId("private-upload-chat")).ToBeVisibleAsync();
-            var chooser = await sender.RunAndWaitForFileChooserAsync(() => sender.GetByTestId("private-upload-input").ClickAsync());
-            await chooser.SetFilesAsync(new FilePayload { Name = name, MimeType = type, Buffer = bytes });
-            await Assertions.Expect(sender.GetByTestId("private-upload-dialog")).ToContainTextAsync(name);
-            await sender.GetByTestId("private-upload-save").ClickAsync();
-            await Assertions.Expect(sender.GetByTestId("private-upload-dialog")).ToBeHiddenAsync(new() { Timeout = 30000 });
-            await Assertions.Expect(sender.GetByTestId("private-attachment").Last).ToContainTextAsync(name);
-        }
     }
 }

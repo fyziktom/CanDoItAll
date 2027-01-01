@@ -33,6 +33,10 @@
                 @if (!Context.IsPersonal) {
                     <Button Text="My links" Icon="manage_accounts" Tone="@Tone(Mode.Manage)" Disabled="busy" Size="ButtonSize.Small"
                             Click="@(() => SelectAsync(Mode.Manage))" data-testid="share-mode-manage" />
+                    @if (recovery is not null) {
+                        <Button Text="@($"Group files ({recovery.Files.Length})")" Icon="attach_file" Tone="@Tone(Mode.Files)" Disabled="busy"
+                                Size="ButtonSize.Small" Click="@(() => SelectAsync(Mode.Files))" data-testid="share-mode-files" />
+                    }
                 }
             </Cluster>
             @if (failure is not null) {
@@ -83,6 +87,21 @@
                 @if (newGroup is { } group) {
                     <Button Text="Open group" Icon="forum" Href="@($"{PrivateConversationsPage.RoutePath}?{ConversationLocationCodec.ConversationKey}={group:D}")"
                             data-testid="share-open-group" />
+                }
+            } else if (mode == Mode.Files) {
+                @if (!busy && failure is null) {
+                    @if (recovery is null) {
+                        <SmallText>All available files have already been shared.</SmallText>
+                    } else if (!AudienceCurrent) {
+                        <Alert AlertStyle="AlertStyle.Warning">Participants changed. Refresh the group and reopen Share.</Alert>
+                    } else {
+                        <strong data-testid="share-missing-files">@FileCount(recovery.Files.Length) available from the original chat</strong>
+                        <SmallText>Attach the selected files to their original messages in this group. Anyone with access to those messages can download the copies, including people invited with history.</SmallText>
+                        <SmallText>Current members and invitations · @string.Join(", ", Context.Detail.Members.Select(member => member.Person.DisplayName))</SmallText>
+                        @FileChoices
+                        <Button Text="@($"Share selected files ({selectedFiles.Count})")" Icon="attach_file"
+                                Disabled="@(busy || selectedFiles.Count == 0 || OverFileLimit)" Click="RestoreFilesAsync" data-testid="share-restore-files" />
+                    }
                 }
             } else if (mode == Mode.Agent) {
                 <SmallText>Ask an agent privately or add one to the conversation. Adding an agent does not send any messages to a model.</SmallText>
@@ -146,7 +165,10 @@
                         <SmallText>Need a reply? Choose Invite person to give them access to the conversation history.</SmallText>
                     }
                 } else if (!Direct) {
-                    <SmallText>After accepting, this person can reply and read the entire group history, including chat attachments. Members will see them in Participants.</SmallText>
+                    <label><CheckBox TValue="bool" @bind-Value="includeHistory" Disabled="busy" data-testid="share-include-history" />
+                        Include earlier messages and chat attachments</label>
+                    <SmallText>@(includeHistory ? "They can read and download the full history after accepting." :
+                        "They can see only messages and files sent after accepting.") Members will see them in Participants.</SmallText>
                 }
                 <FormField Text="Find an account">
                     <ChildContent>
@@ -183,7 +205,7 @@
                     @if (Direct) {
                         @GroupDetails
                     }
-                    <Button Text="@(Direct ? "Start group and invite" : "Invite with history")" Icon="person_add"
+                    <Button Text="@(Direct ? "Start group and invite" : includeHistory ? "Invite with history" : "Invite without history")" Icon="person_add"
                             Disabled="@(busy || recipient is null || !CanStartGroup)" Click="AddAsync" data-testid="share-invite" />
                 }
             }
@@ -193,12 +215,48 @@
 
 @code {
     private RenderFragment GroupDetails => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
-        <SmallText>A new group keeps this direct chat private. The current peer and any new person must accept an invitation. They will see a copy of the message text through #@through, without files or links.</SmallText>
+        <SmallText>After accepting, the invited people can read a copy through message #@through. The original direct chat stays private. New messages, tags and project links stay there.</SmallText>
         @if (Context.Detail.HasNewer) {
             <SmallText>Return to the latest messages before starting a group.</SmallText>
+        }
+        @if (files is { Length: > 0 }) {
+            @FileChoices
         }
         <FormField Text="New group name">
             <TextInput @bind-Value="title" Immediate="true" disabled="@busy" maxlength="@ConversationLimits.Title" data-testid="share-group-title" />
         </FormField>
+    </Stack>;
+
+    private RenderFragment FileChoices => @<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        @if (files is { Length: > 0 } items) {
+            <Split AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween" Gap="LayoutGap.Small">
+                <label><CheckBox TValue="bool" Value="@(selectedFiles.Count == items.Length)" ValueChanged="SelectAllFiles"
+                                 Disabled="busy" data-testid="share-group-files" /> Include all chat files</label>
+                <SmallText data-testid="share-group-scope">@selectedFiles.Count of @items.Length selected · @SizeLabel(FileBytes)</SmallText>
+            </Split>
+            @foreach (var file in items.Skip(fileOffset).Take(FilesPerPage)) {
+                <label @key="file.MessageId" class="share-file-option">
+                    <CheckBox TValue="bool" Value="@selectedFiles.Contains(file.MessageId)" ValueChanged="@(value => SelectFile(file.MessageId, value))"
+                              Disabled="busy" data-testid="share-include-file" />
+                    <Icon Name="@PrivateConversationAttachment.FileIcon(file.Name)" />
+                    <SmallText>@file.Name</SmallText>
+                    <SmallText Class="share-file-author">#@file.Sequence · @file.Author</SmallText>
+                    <SmallText>@SizeLabel(file.Bytes)</SmallText>
+                </label>
+            }
+            @if (Direct) {
+                <SmallText>Members can preview and download the selected files. You can share omitted files later in Share → Group files.</SmallText>
+            }
+            @if (items.Length > FilesPerPage) {
+                <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                    <Button Text="Previous" Size="ButtonSize.Small" Disabled="@(busy || fileOffset == 0)" Click="@(() => fileOffset -= FilesPerPage)" />
+                    <SmallText>@(fileOffset + 1)–@Math.Min(fileOffset + FilesPerPage, items.Length) of @items.Length</SmallText>
+                    <Button Text="Next" Size="ButtonSize.Small" Disabled="@(busy || fileOffset + FilesPerPage >= items.Length)" Click="@(() => fileOffset += FilesPerPage)" />
+                </Cluster>
+            }
+            @if (OverFileLimit) {
+                <Alert AlertStyle="AlertStyle.Warning">Select up to 128 MiB. Share the rest later in Share → Group files.</Alert>
+            }
+        }
     </Stack>;
 }

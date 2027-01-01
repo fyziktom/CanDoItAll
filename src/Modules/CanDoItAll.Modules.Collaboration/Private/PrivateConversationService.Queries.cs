@@ -28,7 +28,9 @@ public sealed partial class PrivateConversationService {
             row.Member.State == ConversationMembership.Invited ? 0 :
                 db.Set<PrivateMessage>().Count(message => message.ConversationId == row.Chat.Id &&
                     message.Sequence > row.Member.LastRead && (message.AgentId != null || message.AuthorId != row.Member.UserId)),
-            row.Member.State == ConversationMembership.Invited ? row.Member.InvitedAtUtc : row.Chat.UpdatedAtUtc, row.Member.Id));
+            row.Member.State == ConversationMembership.Invited ? row.Member.InvitedAtUtc : row.Chat.UpdatedAtUtc, row.Member.Id) {
+            InvitationIncludesHistory = row.Member.State == ConversationMembership.Invited && row.Member.IncludeHistory
+        });
 
     public Task<int> UnreadAsync(CancellationToken token = default) =>
         ReadAsync((db, user) =>
@@ -68,7 +70,9 @@ public sealed partial class PrivateConversationService {
                 .OrderBy(peer => peer.DisplayName).ThenBy(peer => peer.UserId).Take(ConversationLimits.Members)
                 .Select(peer => new ConversationMember(new(peer.UserId, peer.DisplayName), peer.State,
                     summary.Kind == ConversationKind.Group && peer.UserId == owner,
-                    summary.IsOwner ? peer.Id : null)).ToArrayAsync(token);
+                    summary.IsOwner ? peer.Id : null) {
+                    InvitationIncludesHistory = peer.State == ConversationMembership.Invited && peer.IncludeHistory
+                }).ToArrayAsync(token);
             var agents = await (from agent in db.Set<PrivateChatAgent>()
                                 join sponsor in CurrentMembers(db) on agent.MembershipId equals sponsor.Id
                                 where sponsor.ConversationId == conversationId && sponsor.State == ConversationMembership.Active
@@ -134,8 +138,9 @@ public sealed partial class PrivateConversationService {
                     reference = null;
                 }
             }
+            var attachment = attachments.GetValueOrDefault(message.Id);
             result[index] = new(message.Id, message.Sequence, new(message.AuthorId, message.AuthorName),
-                message.Body, message.CreatedAtUtc, tags[message.Id].ToArray(), reference, message.AgentId) { Attachment = attachments.GetValueOrDefault(message.Id) };
+                attachment?.Name ?? message.Body, message.CreatedAtUtc, tags[message.Id].ToArray(), reference, message.AgentId) { Attachment = attachment };
         }
         return result;
     }

@@ -213,6 +213,100 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
     }
 
     [Fact]
+    public void Task_files_preserve_message_order_without_extending_the_approved_text_or_accepting_removed_evidence() {
+        var first = runtime.Detail.Messages[0] with { Attachment = new("counts.csv", null) };
+        var last = runtime.Detail.Messages[1] with { Attachment = new("counts.csv", null) };
+        var page = runtime.Detail with { Messages = [first, last], HasNewer = true };
+        var review = ConversationReview.ForTask(page, 1);
+        Assert.Equal(CollaborationMessageWindow.Before(last.Sequence + 1), Assert.Single(review.Windows(null)));
+        Assert.Equal("counts.csv", review.Text);
+        Assert.Equal(last.MessageId, Assert.Single(review.MessageIds));
+        var a = new ConversationTaskAsset(first.MessageId, "counts.csv", "first", null);
+        var b = new ConversationTaskAsset(last.MessageId, "counts.csv", "last", null);
+        Assert.Equal(new[] { first.MessageId, last.MessageId }, review.ReviewedSources(page, [b, a]));
+        Assert.Equal(last.MessageId, Assert.Single(review.ReviewedSources(page, [b])));
+        Assert.Equal(first.MessageId, Assert.Single(ConversationReview.ForTask(page, 0).ReviewedSources(page, [a])));
+        Assert.Throws<ConversationRejectedException>(() => review.ReviewedSources(page, [a, a]));
+        Assert.Throws<ConversationRejectedException>(() => review.ReviewedSources(runtime.Detail, [a]));
+        Assert.Throws<ConversationRejectedException>(() => review.ReviewedSources(page, [a with { MessageId = Guid.NewGuid() }]));
+    }
+
+    [Fact]
+    public async Task Merged_task_history_reads_only_selected_pages_and_rechecks_each_membership() {
+        var template = runtime.Detail.Messages[0];
+        var messages = Enumerable.Range(1, CollaborationMessageWindow.Size * 4).Select(number => template with {
+            MessageId = Guid.NewGuid(), Sequence = number, Body = $"Text {number}",
+            Attachment = number is 1 or 2 or 200 ? new("counts.csv", null) : null
+        }).ToArray();
+        runtime.Detail = runtime.Detail with { Messages = messages };
+        var review = ConversationReview.ForTask(runtime.Detail, 2, messages[50].MessageId);
+        var evidence = review.TaskFiles.Reverse().Select(entry =>
+            new ConversationTaskAsset(entry.MessageId, entry.Attachment!.Name, "checked", null)).ToArray();
+        var current = await actions.ReadSourcesAsync(review, evidence, default);
+        Assert.Equal(new[] {
+            CollaborationMessageWindow.Latest,
+            CollaborationMessageWindow.Before(52),
+            CollaborationMessageWindow.Before(2)
+        }, runtime.RequestedWindows);
+        Assert.Equal("Text 50\n\nText 51", review.Recheck(current).Text);
+        Assert.Equal(new[] { messages[0].MessageId, messages[1].MessageId, messages[49].MessageId, messages[50].MessageId, messages[^1].MessageId },
+            review.ReviewedSources(current, evidence));
+        runtime.RequestedWindows.Clear();
+        runtime.ChangeMembershipBeforePage = 2;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => actions.ReadSourcesAsync(review, evidence, default));
+        Assert.Equal(2, runtime.RequestedWindows.Count);
+        Assert.Empty(runtime.Calls);
+    }
+
+    [Fact]
+    public async Task Task_text_ending_at_an_earlier_message_never_shares_later_replies_and_rechecks_the_anchor() {
+        var first = runtime.Detail.Messages[0];
+        var later = runtime.Detail.Messages[1];
+        var review = ConversationReview.ForTask(runtime.Detail, 1, first.MessageId);
+        await AskAsync(review);
+        var prompt = Assert.Single(runtime.Calls).Prompt;
+        Assert.Contains(first.Body, prompt);
+        Assert.DoesNotContain(later.Body, prompt);
+        runtime.Detail = runtime.Detail with { Messages = [later] };
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => AskAsync(review));
+        Assert.Single(runtime.Calls);
+    }
+
+    [Fact]
+    public async Task Task_sources_distinguish_same_named_files_on_older_pages_and_require_review_after_paging() {
+        Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new ConversationDefaults { TaskMessages = 1 }));
+        var first = runtime.Detail.Messages[0] with { Attachment = new("counts.csv", null) };
+        var second = first with { MessageId = Guid.NewGuid(), Sequence = 2, Author = runtime.Reader };
+        var last = runtime.Detail.Messages[1] with { Sequence = 8 };
+        runtime.Detail = runtime.Detail with { HasNewer = true, Messages = [first, second, last] };
+        var cut = Tools();
+        await ClickAsync(cut, "Task");
+        await ClickAsync(cut, "Draft with AI");
+        var pick = cut.FindComponent<Stub<ConversationProjectPicker>>().Instance.Parameters.Get(item => item.SelectedChanged);
+        var project = Assert.Single(await ((IConversationLinks)runtime).SearchAsync(string.Empty));
+        await cut.InvokeAsync(() => pick.InvokeAsync(project));
+        Assert.Equal(2, cut.FindAll("[data-testid=private-task-file]").Count);
+        Assert.Contains("Author · #1", cut.Find("[data-testid=private-tool-pane]").TextContent);
+        Assert.Contains("Reader · #2", cut.Find("[data-testid=private-tool-pane]").TextContent);
+        Assert.Equal(last.Body, cut.FindComponent<TextAreaInput>().Instance.Value);
+        Assert.False(cut.Find("[data-testid=private-task-generate]").HasAttribute("disabled"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-task-through]").Change(second.MessageId.ToString()));
+        Assert.Equal("counts.csv", cut.FindComponent<TextAreaInput>().Instance.Value);
+
+        var newer = last with { MessageId = Guid.NewGuid(), Body = "Another page", Sequence = 9 };
+        runtime.Detail = runtime.Detail with { HasNewer = false, Messages = [newer] };
+        var context = cut.Instance.Context with { Detail = runtime.Detail };
+        cut.Render(parameters => parameters.Add(item => item.Context, context));
+        Assert.True(cut.Find("[data-testid=private-task-generate]").HasAttribute("disabled"));
+        await ClickAsync(cut, "Generate draft");
+        Assert.Empty(runtime.Calls);
+        await ClickAsync(cut, "Refresh sources");
+        Assert.Empty(cut.FindAll("[data-testid=private-task-file]"));
+        Assert.Equal(newer.Body, cut.FindComponent<TextAreaInput>().Instance.Value);
+        Assert.False(cut.Find("[data-testid=private-task-generate]").HasAttribute("disabled"));
+    }
+
+    [Fact]
     public void Workbook_review_includes_sheet_names_offsets_and_values_and_rejects_truncated_ranges() {
         var text = Extract(4);
         Assert.Contains("Dispatch", text);
@@ -494,8 +588,19 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
             return pending is null ? new("Result", 10, null) : await pending.Task;
         }
 
-        public Task<ConversationDetail?> OpenAsync(Guid conversationId, CollaborationMessageWindow window = default, CancellationToken token = default) =>
-            Task.FromResult<ConversationDetail?>(conversationId == Detail.Summary.ConversationId ? Detail : null);
+        public List<CollaborationMessageWindow> RequestedWindows { get; } = [];
+        public int? ChangeMembershipBeforePage { get; set; }
+
+        public Task<ConversationDetail?> OpenAsync(Guid conversationId, CollaborationMessageWindow window = default, CancellationToken token = default) {
+            RequestedWindows.Add(window);
+            if (RequestedWindows.Count == ChangeMembershipBeforePage) {
+                ChangeMembership();
+            }
+            var entries = window.Direction == CollaborationMessageDirection.Before
+                ? Detail.Messages.Where(entry => entry.Sequence < window.Sequence) : Detail.Messages;
+            var page = Detail with { Messages = entries.TakeLast(CollaborationMessageWindow.Size).ToArray() };
+            return Task.FromResult<ConversationDetail?>(conversationId == Detail.Summary.ConversationId ? page : null);
+        }
 
         public Task<Guid> SendAsync(SendConversationMessage request, CancellationToken token = default) {
             ++Posts;

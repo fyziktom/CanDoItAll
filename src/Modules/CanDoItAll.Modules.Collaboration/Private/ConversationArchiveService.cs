@@ -104,7 +104,7 @@ public sealed partial class ConversationArchiveService(IDbContextFactory<Private
         writer.WriteStartArray("messages");
         while (position < tail) {
             await RequireMembershipsAsync(user, [item.MembershipId], token);
-            var batch = await db.Set<PrivateMessage>()
+            var batch = await db.MemberText()
                 .Where(row => row.ConversationId == item.ConversationId && row.Sequence > position && row.Sequence <= tail)
                 .OrderBy(row => row.Sequence).Take(CollaborationMessageWindow.Size)
                 .Select(row => new { row.Id, row.Sequence, row.AuthorName, row.CreatedAtUtc, row.Body }).ToArrayAsync(token);

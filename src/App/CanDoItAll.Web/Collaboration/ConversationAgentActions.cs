@@ -21,7 +21,7 @@ public interface IConversationAgentRuntime {
         IReadOnlyList<LlmAttachment>? attachments = null);
 }
 
-internal sealed class ConversationAgentRuntime(SharedProjectAssistant assistant, SharedAgentHistory history, SharedAgentConversations chats)
+internal sealed class ConversationAgentRuntime(SharedProjectAssistant assistant, SharedAgentHistory history, Func<SharedAgentConversations> getChats)
     : IConversationAgentRuntime {
     public async Task<IReadOnlyList<ConversationAgent>> AvailableAsync(CancellationToken token) {
         var catalog = await assistant.ListAsync(token);
@@ -37,6 +37,7 @@ internal sealed class ConversationAgentRuntime(SharedProjectAssistant assistant,
         history.ReadAnswersAsync(agentId, sessionId, before, token);
 
     public async Task OpenOwnAsync(Guid agentId, Guid sessionId, CancellationToken token) {
+        var chats = getChats();
         await chats.RefreshAsync(token);
         await chats.OpenOwnedThreadAsync(agentId, sessionId, token);
     }
@@ -54,16 +55,75 @@ internal sealed class ConversationAgentRuntime(SharedProjectAssistant assistant,
 }
 
 public sealed record ConversationReview(Guid ConversationId, Guid MembershipId, Guid[] MessageIds, string Text) {
-    public static ConversationReview From(ConversationDetail detail, int count) {
+    internal IReadOnlyList<ConversationEntry> TaskFiles { get; private init; } = [];
+    private long? LatestSequence { get; init; }
+    private long[] TextSequences { get; init; } = [];
+    private Guid? Through { get; init; }
+
+    internal static ConversationReview ForTask(ConversationDetail page, int count, Guid? through = null) => From(page, count, through) with {
+        LatestSequence = page.HasNewer ? null : page.Messages.LastOrDefault()?.Sequence,
+        TaskFiles = page.Messages.Where(IsFile).ToArray()
+    };
+
+    private static bool IsFile(ConversationEntry entry) =>
+        entry.Attachment is not null || entry.Reference?.Kind == ConversationTargetKind.File;
+
+    internal IReadOnlyList<CollaborationMessageWindow> Windows(IReadOnlyList<ConversationTaskAsset>? evidence) {
+        if (evidence is { Count: > ConversationProjectFiles.MaximumTaskFiles }) {
+            throw new ConversationRejectedException("Choose up to five files.");
+        }
+        var selected = evidence?.Select(item => item.MessageId).ToHashSet();
+        var files = TaskFiles.Where(entry => selected?.Contains(entry.MessageId) == true).Select(entry => entry.Sequence);
+        var windows = new List<CollaborationMessageWindow>();
+        long? oldest = null;
+        foreach (var sequence in TextSequences.Concat(files).OrderDescending()) {
+            if (oldest.HasValue && sequence >= oldest.Value) {
+                continue;
+            }
+            windows.Add(sequence == LatestSequence ? CollaborationMessageWindow.Latest : CollaborationMessageWindow.Before(checked(sequence + 1)));
+            oldest = sequence - CollaborationMessageWindow.Size + 1;
+        }
+        return windows.Count == 0 ? [CollaborationMessageWindow.Latest] : windows;
+    }
+
+    internal Guid[] ReviewedSources(ConversationDetail current, IReadOnlyList<ConversationTaskAsset>? evidence) {
+        if (evidence is not { Count: > 0 }) {
+            return MessageIds;
+        }
+        var selected = evidence.Select(file => file.MessageId).ToHashSet();
+        if (selected.Count != evidence.Count || selected.Count > ConversationProjectFiles.MaximumTaskFiles ||
+            TaskFiles.Count(file => selected.Contains(file.MessageId)) != selected.Count ||
+            current.Messages.Count(entry => selected.Contains(entry.MessageId) && IsFile(entry)) != selected.Count) {
+            throw new ConversationRejectedException("Review the selected files and messages again.");
+        }
+        selected.UnionWith(MessageIds);
+        return current.Messages.Where(entry => selected.Contains(entry.MessageId)).Select(entry => entry.MessageId).ToArray();
+    }
+
+    internal ConversationReview Recheck(ConversationDetail detail) => From(detail, MessageIds.Length, Through);
+
+    public static ConversationReview From(ConversationDetail detail, int count) => From(detail, count, null);
+
+    private static ConversationReview From(ConversationDetail detail, int count, Guid? through) {
         if (count is < 0 or > 5 || count > detail.Messages.Count) {
             throw new ConversationRejectedException("Choose up to five messages currently on screen.");
         }
-        var source = detail.Messages.TakeLast(count).ToArray();
-        var text = string.Join("\n\n", source.Select(item => item.Body));
+        var source = through is { } end
+            ? detail.Messages.Reverse().SkipWhile(item => item.MessageId != end).Take(count).Reverse().ToArray()
+            : detail.Messages.TakeLast(count).ToArray();
+        if (source.Length != count) {
+            throw new ConversationRejectedException("The selected messages changed. Review the source again.");
+        }
+        var text = string.Join("\n\n", source.Select(item => item.Attachment?.Name ?? item.Body));
         if (text.Length > ConversationLimits.Body) {
             throw new ConversationRejectedException("Choose fewer messages for this request.");
         }
-        return new(detail.Summary.ConversationId, detail.Summary.MembershipId, source.Select(item => item.MessageId).ToArray(), text);
+        return new(detail.Summary.ConversationId, detail.Summary.MembershipId, source.Select(item => item.MessageId).ToArray(), text) {
+            Through = through,
+            LatestSequence = detail.Messages.LastOrDefault()?.Sequence,
+            TextSequences = source.Select(entry => entry.Sequence).ToArray(),
+            TaskFiles = source.Where(IsFile).ToArray()
+        };
     }
 }
 
@@ -128,8 +188,8 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
         if (review.MessageIds.Length == 0 && purpose != ConversationPurpose.Question) {
             throw new ConversationRejectedException("Choose messages to use for this suggestion.");
         }
-        var detail = await RequireActiveAsync(review.ConversationId, review.MembershipId, token);
-        var current = ConversationReview.From(detail, review.MessageIds.Length);
+        var detail = await ReadSourcesAsync(review, evidence, token);
+        var current = review.Recheck(detail);
         if (!current.MessageIds.SequenceEqual(review.MessageIds) || current.Text != review.Text) {
             throw new ConversationRejectedException("The conversation changed. Review the latest messages again.");
         }
@@ -138,11 +198,23 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
         if (prompt.Length > SharedProjectAssistant.MaximumQuestionLength) {
             throw new ConversationRejectedException("The complete request exceeds 4,000 characters. Shorten the question or choose fewer messages.");
         }
-        if (evidence is { Count: > 0 } && (evidence.Count > review.MessageIds.Length ||
-            evidence.Any(file => !review.MessageIds.Contains(file.MessageId)) || evidence.DistinctBy(file => file.MessageId).Count() != evidence.Count)) {
-            throw new ConversationRejectedException("Review the selected files and messages again.");
+        var ids = review.ReviewedSources(detail, evidence);
+        return await RequestAsync(detail.Summary, ids, prompt, agentId, operationId, batchId ?? operationId, token, evidence);
+    }
+
+    internal async Task<ConversationDetail> ReadSourcesAsync(ConversationReview review,
+        IReadOnlyList<ConversationTaskAsset>? evidence, CancellationToken token) {
+        var windows = review.Windows(evidence);
+        var detail = await RequireActiveAsync(review.ConversationId, review.MembershipId, token, windows[0]);
+        if (windows.Count == 1) {
+            return detail;
         }
-        return await RequestAsync(detail.Summary, review.MessageIds, prompt, agentId, operationId, batchId ?? operationId, token, evidence);
+        var messages = detail.Messages.ToList();
+        foreach (var window in windows.Skip(1)) {
+            var page = await RequireActiveAsync(review.ConversationId, review.MembershipId, token, window);
+            messages.AddRange(page.Messages);
+        }
+        return detail with { Messages = messages.OrderBy(entry => entry.Sequence).ToArray() };
     }
 
     internal async Task<ConversationSuggestion> RequestAsync(ConversationSummary summary, Guid[] messageIds, string prompt,
@@ -180,8 +252,9 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
         return result;
     }
 
-    private async Task<ConversationDetail> RequireActiveAsync(Guid id, Guid membership, CancellationToken token) {
-        var detail = await owner.OpenAsync(id, token: token);
+    private async Task<ConversationDetail> RequireActiveAsync(Guid id, Guid membership, CancellationToken token,
+        CollaborationMessageWindow window = default) {
+        var detail = await owner.OpenAsync(id, window, token);
         return detail is not null && detail.Summary.Membership == ConversationMembership.Active &&
             detail.Summary.ConversationId == id && detail.Summary.MembershipId == membership
             ? detail : throw new UnauthorizedAccessException();

@@ -419,8 +419,9 @@ component CI shards. They do not depend on a running production host.
 | `tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj` | `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_conversations` | Isolated shared accounts, project permissions, tasks, archive, local model endpoint and synthetic Chromium audio |
 
 Run `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_read_only_thread` for
-recipient-bound links, revocation in an open tab, forwarded URLs, new messages and
-group history. Run `FullyQualifiedName~PersonalConversationBrowserTests` and
+recipient-bound links, revocation in an open tab, forwarded URLs, new messages,
+group history and preserving a message anchor across failed and successful sign-in.
+Run `FullyQualifiedName~PersonalConversationBrowserTests` and
 `FullyQualifiedName~PersonalFloatingChatBrowserTests` for local navigation, lazy
 history, saved display preferences and exact marker jumps. Verify the underlying
 query with `FullyQualifiedName~FileSandboxWorkspaceChatProjectionStoreTests` and
@@ -445,6 +446,11 @@ and `FullyQualifiedName~PersonalFloatingChatBrowserTests` for the tool rail, par
 draft preservation and resuming an existing floating session. Use
 `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_chat_files` to check a direct
 document and image, independent draft, thumbnail, FileTools preview and download across accounts.
+The journey continues into a group. A third account must accept before viewing files,
+then download exact bytes after reload. Verify selective recovery of duplicate names,
+an ordinary text message identical to a filename and exclusion of later direct messages.
+The group membership journey tests both invitation scopes, removal with an open preview
+and retirement of earlier read-only links.
 The scanner fixture checks the expected bytes. To forward them to a real local ClamAV daemon,
 set `CANDOITALL_TESTS_CLAMD_PORT` to its loopback port for this test process.
 
@@ -466,7 +472,7 @@ With the same explicit provider opt-in, run these Playwright filters separately 
 | --- | --- |
 | `SharedWorkspaceBrowserTests.Live_private_project_discussion` | Two accounts, two providers, a 57-message discussion, approved sections and the saved project block |
 | `PersonalAgentSummaryLiveBrowserTests` | Single-user selection and saved project content |
-| `SharedWorkspaceBrowserTests.Live_private_task_draft` | Two accounts, different values in a PNG and XLSX, excluded message and unsent draft, Gantt assignment, one task and two verified child assets |
+| `SharedWorkspaceBrowserTests.Live_private_task_draft` | Two senders and an invited third account, different values in a PNG and XLSX copied into the group, excluded message and unsent draft, Gantt assignment, one task and two verified child assets |
 | `SharedWorkspaceBrowserTests.Live_private_voice` | Real OpenAI read-aloud with synthetic text, replay as Chromium microphone input, declined consent, interim captions and reviewed draft without posting |
 | `SharedWorkspaceBrowserTests.Live_private_tag` | Chosen range, existing label, invalidated preview and explicit save of an edited proposal |
 

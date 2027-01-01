@@ -16,7 +16,7 @@ public sealed partial class ConversationReviewOperations {
         var actor = await accounts.RequireCurrentAsync(token);
         await using var db = await contexts.CreateDbContextAsync(token);
         var query = from member in db.Set<PrivateMembership>()
-                    join message in db.Set<PrivateMessage>() on member.ConversationId equals message.ConversationId
+                    join message in db.MemberText() on member.ConversationId equals message.ConversationId
                     where member.UserId == actor.UserId && member.Id == expected.MembershipId &&
                         member.ConversationId == expected.ConversationId && member.EndedAtUtc == null &&
                         member.State == ConversationMembership.Active && message.Sequence > member.JoinedAfter &&

@@ -149,7 +149,45 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await guest.GetByTestId("private-compose").FillAsync("Approved");
         await guest.GetByTestId("private-send").ClickAsync();
         await Assertions.Expect(guest.GetByTestId("private-message").Last).ToContainTextAsync("Approved");
+        var group = new Uri(guest.Url);
+        var anchor = Guid.Parse((await guest.GetByTestId("private-message").First.GetAttributeAsync("data-message-id"))!);
         await guest.GotoAsync(original);
         await Assertions.Expect(guest.GetByTestId("private-error")).ToContainTextAsync("unavailable");
+
+        await using var signedOut = await browser.NewContextAsync(options);
+        var returning = await signedOut.NewPageAsync();
+        var anchoredQuery = $"{group.Query}&messageId={anchor:D}";
+        foreach (var malformed in new[] {
+            "?conversationId=//invalid.example", $"?conversationId={Guid.Empty:D}", $"?messageId={anchor:D}",
+            $"{group.Query}&messageId=missing", $"{group.Query}&conversationId={anchor:D}",
+            $"{anchoredQuery}&messageId={anchor:D}", $"{group.Query}&threadShare={grantId}",
+            $"{group.Query}&returnUrl=//invalid.example"
+        }) {
+            await returning.GotoAsync($"{shared.HttpsUrl}/conversations{malformed}");
+            await Assertions.Expect(returning.Locator("form")).ToHaveAttributeAsync("action", loginPath);
+        }
+        await returning.GotoAsync($"{shared.HttpsUrl}{loginPath}{group.Query}&threadShare={grantId}");
+        await Assertions.Expect(returning.Locator("form")).ToHaveAttributeAsync("action", loginPath);
+        await returning.GotoAsync(group.AbsoluteUri);
+        await Assertions.Expect(returning.Locator("form")).ToHaveAttributeAsync("action", loginPath + group.Query);
+        var anchored = shared.HttpsUrl + group.AbsolutePath + anchoredQuery;
+        await returning.GotoAsync(anchored);
+        await Assertions.Expect(returning.Locator("form")).ToHaveAttributeAsync("action", loginPath + anchoredQuery);
+        var accountInput = returning.GetByLabel("Account", new() { Exact = true });
+        var passphrase = returning.GetByLabel("Password", new() { Exact = true });
+        await accountInput.FillAsync("alex");
+        await passphrase.FillAsync(ApiAccessProductionHost.Secret());
+        await passphrase.PressAsync("Enter");
+        await Assertions.Expect(returning.GetByRole(AriaRole.Alert)).ToContainTextAsync("not accepted");
+        await Assertions.Expect(returning.Locator("form")).ToHaveAttributeAsync("action", loginPath + anchoredQuery);
+        await accountInput.FillAsync("alex");
+        await passphrase.FillAsync(password);
+        await passphrase.PressAsync("Enter");
+        await returning.WaitForURLAsync(anchored);
+        await Assertions.Expect(returning.GetByTestId("private-workspace")).ToHaveAttributeAsync("data-interactive", "true");
+        await Assertions.Expect(returning.GetByTestId("private-title")).ToHaveTextAsync(title);
+        await Assertions.Expect(returning.Locator($"[data-message-id='{anchor:D}'][aria-current=true]")).ToContainTextAsync(first);
+        await Assertions.Expect(returning.GetByTestId("private-message").Last).ToContainTextAsync("Approved");
+        await CaptureConversationAsync(returning, "group-sign-in-anchor");
     }
 }

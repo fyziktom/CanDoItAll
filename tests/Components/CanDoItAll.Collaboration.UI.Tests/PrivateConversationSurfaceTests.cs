@@ -108,6 +108,33 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
     }
 
     [Fact]
+    public async Task An_invitation_with_files_is_opt_in_and_changing_between_namesakes_resets_consent() {
+        var view = Workspace.AgentChat();
+        await view.ShowAsync(ConversationPanel.Invite);
+        var first = new ConversationPerson(Guid.NewGuid(), "Alex Reviewer");
+        var second = first with { UserId = Guid.NewGuid() };
+        view.Picker.People = [first, second];
+        var cut = Render<PrivateConversationPicker>(parameters => parameters.Add(picker => picker.View, view));
+        const string history = "[data-testid=private-invite-history]";
+        const string people = "[data-testid=private-directory-user]";
+        const string scope = "[data-testid=private-invite-scope]";
+        Assert.True(cut.Find(history).HasAttribute("disabled"));
+        Assert.Contains(first.UserId.ToString("N")[..8], cut.FindAll(people)[0].TextContent);
+        Assert.Contains(second.UserId.ToString("N")[..8], cut.FindAll(people)[1].TextContent);
+        await cut.InvokeAsync(() => cut.FindAll(people)[0].ClickAsync(new MouseEventArgs()));
+        Assert.Contains("after they accept", cut.Find(scope).TextContent);
+        await cut.InvokeAsync(() => cut.Find(history).Change(true));
+        Assert.Contains("download all chat attachments", cut.Find(scope).TextContent);
+        await cut.InvokeAsync(() => cut.FindAll(people)[1].ClickAsync(new MouseEventArgs()));
+        Assert.Contains("after they accept", cut.Find(scope).TextContent);
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-invite-confirm]").ClickAsync(new MouseEventArgs()));
+        Assert.Equal((ConversationMembershipChange.Invite, second.UserId), view.Change);
+        await cut.InvokeAsync(() => cut.Find(history).Change(true));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-invite-confirm]").ClickAsync(new MouseEventArgs()));
+        Assert.Equal((ConversationMembershipChange.InviteWithHistory, second.UserId), view.Change);
+    }
+
+    [Fact]
     public async Task Dismiss_during_creation_keeps_the_pending_submission_and_ignores_a_stale_dialog() {
         var view = new Workspace { Saving = true };
         await view.ShowAsync(ConversationPanel.New);
@@ -272,6 +299,7 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         public ConversationPicker? Started { get; private set; }
         public ConversationPicker? Searched { get; private set; }
         public ConversationPicker? Tagged { get; private set; }
+        public (ConversationMembershipChange Action, Guid User) Change { get; private set; }
         public CollaborationMessageWindow Page { get; private set; }
 
         public Workspace() {
@@ -343,7 +371,11 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
             return Task.CompletedTask;
         }
 
-        public Task ChangeAsync(ConversationSummary summary, ConversationMembershipChange change, Guid? userId = null, Guid? targetMembershipId = null) => throw new NotSupportedException();
+        public Task ChangeAsync(ConversationSummary summary, ConversationMembershipChange change, Guid? userId = null, Guid? targetMembershipId = null) {
+            Assert.Equal(Detail.Summary, summary);
+            Change = (change, userId ?? throw new ArgumentNullException(nameof(userId)));
+            return Task.CompletedTask;
+        }
         public Task MarkReadAsync(ConversationDetail detail) => throw new NotSupportedException();
         public Task ArchiveAsync(ConversationSummary summary) => throw new NotSupportedException();
         public Task OpenLinkAsync(ConversationEntry entry) => throw new NotSupportedException();

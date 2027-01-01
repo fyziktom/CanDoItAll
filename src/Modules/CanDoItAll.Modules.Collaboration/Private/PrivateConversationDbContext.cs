@@ -4,6 +4,14 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace CanDoItAll.Modules.Collaboration;
 
 public sealed class PrivateConversationDbContext(DbContextOptions<PrivateConversationDbContext> options) : DbContext(options) {
+    internal IQueryable<MemberMessageText> MemberText() =>
+        Set<PrivateMessage>().LeftJoin(Set<PrivateAttachment>(), message => message.Id, file => file.MessageId,
+            (message, file) => new MemberMessageText {
+                Id = message.Id, ConversationId = message.ConversationId, Sequence = message.Sequence,
+                AuthorName = message.AuthorName, CreatedAtUtc = message.CreatedAtUtc,
+                Body = file == null ? message.Body : file.Name
+            });
+
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
         modelBuilder.ApplyConfiguration(new PrivateConversationConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateMembershipConfiguration());
@@ -24,6 +32,15 @@ public sealed class PrivateConversationDbContext(DbContextOptions<PrivateConvers
         modelBuilder.ApplyConfiguration(new PrivateArchiveEventConfiguration());
         base.OnModelCreating(modelBuilder);
     }
+}
+
+internal sealed class MemberMessageText {
+    public Guid Id { get; init; }
+    public Guid ConversationId { get; init; }
+    public long Sequence { get; init; }
+    public required string AuthorName { get; init; }
+    public DateTimeOffset CreatedAtUtc { get; init; }
+    public required string Body { get; init; }
 }
 
 internal sealed class PrivateConversation {

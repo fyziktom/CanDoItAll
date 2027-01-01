@@ -114,7 +114,7 @@
                                 <small>@(detail.Agents.Count > 0 ? string.Join(", ", detail.Agents.Select(agent => agent.Name)) : summary.Kind == ConversationKind.Group ? "Group" : "Direct message")@(summary.Archived ? " · Archived" : null)</small>
                             </div>
                             <Cluster Gap="LayoutGap.Small">
-                                <Button Text="@($"{detail.Members.Count + detail.Agents.Count} participants")" Icon="group" aria-haspopup="dialog" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
+                                <Button Text="@ParticipantCount(detail)" Icon="group" aria-haspopup="dialog" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
                                         Click="@(() => View.ShowAsync(panel == ConversationPanel.Members ? ConversationPanel.None : ConversationPanel.Members))" data-testid="private-members" />
                                 <Button Text="Mark read" Icon="done_all" Size="ButtonSize.Small" Tone="ButtonTone.Default"
                                         Disabled="@(busy || summary.UnreadCount == 0 || detail.HasNewer || detail.Messages.Count == 0)"
@@ -130,7 +130,10 @@
                     @if (View.Invitation is { } invitation) {
                         <Stack GapScale="LayoutGap.Medium">
                             <SectionHeading data-testid="private-title">@invitation.Title</SectionHeading>
-                            <SmallText>You’ve been invited to this group. Accept to start receiving messages.</SmallText>
+                            <SmallText data-testid="private-invitation-scope">@(invitation.InvitationIncludesHistory
+                                ? "Accept to see earlier messages and chat attachments as well as new ones."
+                                : "You’ll only see messages and files sent after you accept.")</SmallText>
+                            <SmallText>Accepting replaces any read-only links you have for this group.</SmallText>
                             <Cluster Gap="LayoutGap.Small">
                                 <Button Text="Accept invitation" Disabled="busy" Click="@(() => View.ChangeAsync(invitation, ConversationMembershipChange.Accept))" data-testid="private-accept" />
                                 <Button Text="Decline" Tone="ButtonTone.Default" Disabled="busy" Click="@(() => View.ChangeAsync(invitation, ConversationMembershipChange.Leave))" data-testid="private-decline" />
@@ -251,6 +254,13 @@
     </nav>;
 
     private void ShowChats() => floating = false;
+
+    private static string ParticipantCount(ConversationDetail detail) {
+        var invited = detail.Members.Count(member => member.Membership == ConversationMembership.Invited);
+        var active = detail.Members.Count - invited + detail.Agents.Count;
+        var label = active == 1 ? "1 participant" : $"{active} participants";
+        return invited == 0 ? label : $"{label} · {invited} invited";
+    }
 
     private Task StartChatAsync() {
         ShowChats();

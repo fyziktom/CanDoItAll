@@ -112,7 +112,7 @@ public sealed partial class PrivateConversationTests {
     }
 
     [Fact]
-    public async Task Continuing_a_direct_conversation_preserves_the_pair_and_copies_only_reviewed_text_once() {
+    public async Task Continuing_a_direct_conversation_preserves_the_pair_and_copies_selected_files_once() {
         await using var app = await TestApplication.CreateAsync();
         var scanner = new FileScanner(TransferScanVerdict.Clean);
         var a = Connect(app, anna, inspect: scanner.InspectAsync);
@@ -132,11 +132,14 @@ public sealed partial class PrivateConversationTests {
         Assert.DoesNotContain("Notes.txt", review.Prompt, StringComparison.Ordinal);
         Assert.Throws<ConversationRejectedException>(() => SharedThreadAgentReview.Capture(messages, last, first, ""));
         var request = new ContinueDirectChat(owner, Guid.NewGuid(), 3, "Decision", cara.UserId);
+        Assert.Equal(file, Assert.Single(await a.ReviewDirectFilesAsync(owner, 3)).MessageId);
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.ContinueInGroupAsync(request with { FileMessageIds = [last] }));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => a.ContinueInGroupAsync(request with { Through = 2 }));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.ContinueInGroupAsync(request));
         var next = await a.ContinueInGroupAsync(request);
         Assert.NotEqual(id, next);
         Assert.Equal(next, await a.ContinueInGroupAsync(request));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.ContinueInGroupAsync(request with { FileMessageIds = [] }));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => a.ContinueInGroupAsync(request with { Person = dana.UserId }));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => a.StartAsync(new(request.RequestId, ConversationKind.Group,
             request.Title, [ben.UserId, cara.UserId])));
@@ -147,8 +150,13 @@ public sealed partial class PrivateConversationTests {
         var view = (await c.OpenAsync(next))!;
         Assert.Equal(3, view.Messages.Count);
         Assert.Equal(ben, view.Messages[1].Author);
-        Assert.All(view.Messages, message => Assert.Null(message.Attachment));
+        var attachment = Assert.Single(view.Messages, message => message.Attachment is not null);
+        Assert.Equal("Notes.txt", attachment.Attachment!.Name);
+        Assert.NotEqual(file, attachment.MessageId);
+        Assert.Equal("Confidential"u8.ToArray(), (await c.ReadFileAsync(view.Summary.MembershipKey, attachment.MessageId, default))!.Content);
         Assert.Null(await c.ReadFileAsync(view.Summary.MembershipKey, file, default));
+        Assert.Null(await c.ReadFileAsync(owner, file, default));
+        Assert.Null(await a.MissingGroupFilesAsync((await a.OpenAsync(next))!.Summary.MembershipKey));
         await c.SendAsync(new(next, Guid.NewGuid(), "Feedback"));
         Assert.Equal(4, (await a.OpenAsync(next))!.Messages.Count);
         Assert.Equal(id, await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Direct, "", [ben.UserId])));
@@ -160,6 +168,7 @@ public sealed partial class PrivateConversationTests {
         var agentGroup = await assistant.ContinueInGroupAsync(new(owner, Guid.NewGuid(), 4, "Review with AI", Agent: analyst));
         var withAgent = (await assistant.OpenAsync(agentGroup))!;
         Assert.Equal(analyst, Assert.Single(withAgent.Agents).Id);
+        Assert.Equal("Notes.txt", Assert.Single(withAgent.Messages, message => message.Attachment is not null).Attachment!.Name);
         await assistant.AddAgentAsync(withAgent.Summary.MembershipKey, planner);
         await assistant.AddAgentAsync(withAgent.Summary.MembershipKey, planner);
         var team = (await assistant.OpenAsync(agentGroup))!;
@@ -167,6 +176,81 @@ public sealed partial class PrivateConversationTests {
         Assert.Equal(4, team.Messages.Count);
         await Assert.ThrowsAsync<ConversationRejectedException>(() => assistant.AddAgentAsync(owner, planner));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => assistant.AddAgentAsync(team.Summary.MembershipKey, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task Recovery_requires_the_original_owner_and_a_current_audience_and_uses_the_saved_cutoff() {
+        await using var app = await TestApplication.CreateAsync();
+        var scanner = new FileScanner(TransferScanVerdict.Clean);
+        var a = Connect(app, anna, inspect: scanner.InspectAsync);
+        var b = Connect(app, ben, inspect: scanner.InspectAsync);
+        var c = Connect(app, cara);
+        var direct = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Direct, "", [ben.UserId]));
+        var owner = (await a.OpenAsync(direct))!.Summary.MembershipKey;
+        var peer = (await b.OpenAsync(direct))!.Summary.MembershipKey;
+        var original = new ConversationFile("Record.txt", "before"u8.ToArray());
+        var first = await a.SendFileAsync(owner, Guid.NewGuid(), original, default);
+        var second = await b.SendFileAsync(peer, Guid.NewGuid(), original with { Content = "revision"u8.ToArray() }, default);
+        var request = new ContinueDirectChat(owner, Guid.NewGuid(), 2, "Records", cara.UserId, FileMessageIds: [second]);
+        var id = await a.ContinueInGroupAsync(request);
+        var groupKey = (await a.OpenAsync(id))!.Summary.MembershipKey;
+        await c.ChangeMembershipAsync(Assert.Single(await c.ListAsync()).MembershipKey, ConversationMembershipChange.Accept);
+        var reader = (await c.OpenAsync(id))!;
+        var key = reader.Summary.MembershipKey;
+        Assert.Null(await c.MissingGroupFilesAsync(key));
+        var omitted = reader.Messages[0];
+        Assert.Null(omitted.Attachment);
+        Assert.DoesNotContain(original.Name, omitted.Body);
+        Assert.Equal("revision"u8.ToArray(), (await c.ReadFileAsync(key, reader.Messages[1].MessageId, default))!.Content);
+        var later = await a.SendFileAsync(owner, Guid.NewGuid(), original, default);
+        var review = (await a.MissingGroupFilesAsync(groupKey))!;
+        Assert.Equal(first, Assert.Single(review.Files).MessageId);
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => c.RestoreGroupFilesAsync(review, [first]));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.RestoreGroupFilesAsync(review, [first, later]));
+        await a.InviteWithHistoryAsync(groupKey, dana.UserId);
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.RestoreGroupFilesAsync(review, [first]));
+        Assert.Null(await c.ReadFileAsync(key, omitted.MessageId, default));
+        var current = (await a.MissingGroupFilesAsync(groupKey))!;
+        await a.RestoreGroupFilesAsync(current, [first]);
+        Assert.Null(await a.MissingGroupFilesAsync(groupKey));
+        Assert.Equal(id, await a.ContinueInGroupAsync(request));
+        var restored = (await c.OpenAsync(id))!;
+        Assert.Equal(original.Name, restored.Messages[0].Body);
+        Assert.Equal(original.Content, (await c.ReadFileAsync(key, omitted.MessageId, default))!.Content);
+        var factory = app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>();
+        var reviews = new ConversationReviewOperations(factory, new Accounts(cara, [anna, ben, cara]), TimeProvider.System);
+        await reviews.RequireAsync(ConversationReviewSource.Capture(restored, omitted.MessageId, omitted.MessageId), default);
+        await c.TagAsync(id, omitted.MessageId, "evidence");
+        Assert.Equal(omitted.MessageId, Assert.Single(await c.SearchAsync("evidence")).MessageId);
+    }
+
+    [Fact]
+    public async Task Legacy_filename_only_history_recovers_the_exact_message_without_matching_text_or_newer_files() {
+        await using var app = await TestApplication.CreateAsync();
+        var scanner = new FileScanner(TransferScanVerdict.Clean);
+        var a = Connect(app, anna, inspect: scanner.InspectAsync);
+        var direct = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Direct, "", [ben.UserId]));
+        var owner = (await a.OpenAsync(direct))!.Summary.MembershipKey;
+        var file = new ConversationFile("Note.txt", "checked"u8.ToArray());
+        var original = await a.SendFileAsync(owner, Guid.NewGuid(), file, default);
+        await a.SendAsync(new(direct, Guid.NewGuid(), file.Name));
+        var groupId = await a.ContinueInGroupAsync(new(owner, Guid.NewGuid(), 2, "Earlier group", cara.UserId));
+        var groupChat = (await a.OpenAsync(groupId))!;
+        var key = groupChat.Summary.MembershipKey;
+        var copied = groupChat.Messages[0].MessageId;
+        var factory = app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        Assert.Equal(1, await db.Database.ExecuteSqlAsync(
+            $"DELETE FROM \"Collaboration_Attachments\" WHERE \"MessageId\" = {copied}"));
+        await a.SendFileAsync(owner, Guid.NewGuid(), file, default);
+        await a.SendAsync(new(groupId, Guid.NewGuid(), "Later discussion"));
+        var review = (await a.MissingGroupFilesAsync(key))!;
+        Assert.Equal(original, Assert.Single(review.Files).MessageId);
+        await a.RestoreGroupFilesAsync(review, [original]);
+        var restored = (await a.OpenAsync(groupId))!;
+        Assert.Equal(copied, Assert.Single(restored.Messages, row => row.Attachment is not null).MessageId);
+        Assert.Equal(file.Content, (await a.ReadFileAsync(key, copied, default))!.Content);
+        Assert.Equal(3, restored.Messages.Count);
     }
 
     private sealed class SharingDirectory(Guid analyst, Guid planner) : IConversationAgentDirectory {

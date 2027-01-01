@@ -3,16 +3,19 @@
 @using CanDoItAll.Web.Collaboration
 
 @if (Entries.Count > 0) {
-    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
-        <SmallText>Files to send · @Selected.Count of @Entries.Count</SmallText>
+    <SmallText>Files on this page · @Selected.Count selected · limit @ConversationProjectFiles.MaximumTaskFiles</SmallText>
+    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="max-height:19rem;overflow:auto">
         @foreach (var entry in Entries) {
             var file = Selected.SingleOrDefault(item => item.Asset.MessageId == entry.MessageId);
-            var label = file?.Asset.Name ?? entry.Attachment?.Name ?? $"Project file from {entry.Author.DisplayName}";
+            var label = file?.Asset.Name ?? entry.Attachment?.Name ?? "Project file";
+            var source = $"{entry.Author.DisplayName} · #{entry.Sequence}";
             <label @key="entry.MessageId" class="task-file-choice">
                 <CheckBox TValue="bool" Value="@(file is not null)" ValueChanged="@(_ => Toggle.InvokeAsync(entry.MessageId))"
-                          Disabled="Disabled" aria-label="@($"Include {label}")" data-testid="private-task-file" />
+                          Disabled="@(Disabled || file is null && Selected.Count >= ConversationProjectFiles.MaximumTaskFiles)"
+                          aria-label="@($"Include {label} · {source}")" data-testid="private-task-file" />
                 <Icon Name="@PrivateConversationAttachment.FileIcon(label)" />
                 <SmallText>@label</SmallText>
+                <SmallText Class="task-file-source">@source</SmallText>
             </label>
             @if (file?.Thumbnail is { } bytes) {
                 <img alt="@label" src="@($"data:image/jpeg;base64,{Convert.ToBase64String(bytes)}")"
