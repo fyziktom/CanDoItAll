@@ -5,6 +5,7 @@ Repository-specific engineering tools are grouped by purpose:
 | Area | Responsibility |
 |---|---|
 | `App` | Local development manager |
+| [Collaboration](Collaboration/README.md) | Local multi-account Conversations host with a retained test workspace |
 | `dev` | PostgreSQL preparation, Tailwind watch, plugin packaging, and bounded development resets |
 | `install` | Installed web app publishing, its isolated PostgreSQL setup, and focused MCP artifact installation |
 | `Diagnostics` | Focused runtime and provider probes |

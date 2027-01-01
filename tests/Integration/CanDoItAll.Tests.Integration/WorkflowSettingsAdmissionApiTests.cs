@@ -50,12 +50,19 @@ public sealed class WorkflowSettingsAdmissionApiTests {
         var current = (await host.Client.GetFromJsonAsync<WorkflowSettings>(Route))!;
         Assert.Equal(profile, current.VoiceSettings!.LiveSpeechToText.ProviderProfileId);
         Assert.Equal(4567, current.ArtifactPolicy.MaxInlinePayloadCharacters);
-        using var downgrade = await host.Client.PostAsJsonAsync(Route,
-            current with { VoiceSettings = new AgentVoiceSettings { SchemaVersion = 1 } });
+        var legacy = new AgentVoiceSettings {
+            SchemaVersion = 1,
+            TextToSpeech = new() { DriverKind = AgentVoiceDriverKind.OpenAi }
+        };
+        Assert.True(legacy.IsCompatible());
+        using var downgrade = await host.Client.PostAsJsonAsync(Route, current with { VoiceSettings = legacy });
         Assert.Equal(HttpStatusCode.BadRequest, downgrade.StatusCode);
+        var error = await downgrade.Content.ReadFromJsonAsync<ApiErrorResponse>();
+        Assert.Equal("workflows.request-invalid", Assert.Single(error!.Errors).Code);
         var latest = (await host.Client.GetFromJsonAsync<WorkflowSettings>(Route))!;
         Assert.Equal(current.UpdatedAtUtc, latest.UpdatedAtUtc);
         Assert.Equal(AgentVoiceMicrophoneMode.Live, latest.NormalizedVoiceSettings.MicrophoneMode);
+        Assert.Equal(profile, latest.NormalizedVoiceSettings.LiveSpeechToText.ProviderProfileId);
     }
 
     [Theory]

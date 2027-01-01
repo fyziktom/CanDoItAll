@@ -316,9 +316,10 @@ public sealed class ProjectPartyAssignmentIntegrationTests
     }
 
     [Fact]
-    public async Task Bridge_validates_and_projects_the_selected_party_affiliation()
-    {
-        await using var application = await TestApplication.CreateAsync();
+    public async Task Bridge_validates_and_projects_the_selected_party_affiliation() {
+        await using var application = await TestApplication.CreateAsync(new() {
+            ConfigureServices = services => services.AddSingleton<IClock>(new AffiliationClock())
+        });
         await using var scope = application.Services.CreateAsyncScope();
         var partyDirectoryService = scope.ServiceProvider
             .GetRequiredService<PartyDirectoryService>();
@@ -359,7 +360,7 @@ public sealed class ProjectPartyAssignmentIntegrationTests
                 ValidTo = new DateOnly(2026, 12, 31)
             },
             "integration-tests");
-        Assert.True(affiliationResult.IsSuccess);
+        Assert.True(affiliationResult.IsSuccess, string.Join(", ", affiliationResult.Errors.Select(error => error.Code)));
         var affiliationId = affiliationResult.Value!.Id;
 
         var wrongPersonResult = await bridge.SaveAssignmentAsync(
@@ -680,6 +681,10 @@ public sealed class ProjectPartyAssignmentIntegrationTests
         });
 
         Assert.True(projectLevelRole.IsSuccess);
+    }
+
+    private sealed class AffiliationClock : IClock {
+        public DateTimeOffset GetUtcNow() => new(2026, 8, 15, 12, 0, 0, TimeSpan.Zero);
     }
 
     private static async Task<Guid> CreateProjectAsync(ProjectsService projectsService, string name)

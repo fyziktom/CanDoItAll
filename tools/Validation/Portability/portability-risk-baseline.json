@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2027-01-01T16:41:40.817167+00:00",
+  "generated_utc": "2027-01-01T18:35:40.756899+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16841,
+  "allowance_count": 16848,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -86789,6 +86789,36 @@
       "path": "tools/Collaboration/Program.cs",
       "category": "windows-executable",
       "source_fingerprint": "ecd8b86a39366b832d1ccb63944aef2a19882ec6e83053657213f825a7cd6a20",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/README.md",
+      "category": "shell-elevation",
+      "source_fingerprint": "a5736306458688a836ebd17dbc48bead2b1693610c7704e39f95d4844d9fab5f",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/README.md",
+      "category": "shell-elevation",
+      "source_fingerprint": "ecb8f77a70b4503c3f3d36cbd0ab6638bc2900e82c19933059edd0f6d8c164f5",
+      "count": 2
+    },
+    {
+      "path": "tools/Collaboration/README.md",
+      "category": "windows-executable",
+      "source_fingerprint": "94689d6868a0479651172bab081e2652321118b3f37da3c32bc8502bf82928d9",
+      "count": 2
+    },
+    {
+      "path": "tools/Collaboration/README.md",
+      "category": "windows-executable",
+      "source_fingerprint": "adbb18c468ebe4bd5fa24e2c2598ad83dcbc167d9d0b24ff821d5d2936d305fe",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/README.md",
+      "category": "windows-path",
+      "source_fingerprint": "517e883fab0e5b26f368d7a85b706294f5138b92e22010e6123515125a724e71",
       "count": 1
     },
     {
