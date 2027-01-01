@@ -153,8 +153,8 @@ public sealed class CollaborationLoadTests(ITestOutputHelper output) {
                 await writer.SendAsync(new(id, Guid.NewGuid(), "Arrived after observation"));
                 await reader.SendAsync(new(id, Guid.NewGuid(), "Own reply"));
                 Assert.Equal(size + 1, await reader.UnreadAsync());
-                await reader.MarkReadAsync(id, latest.Messages[^1].MessageId);
-                await reader.MarkReadAsync(id, tied[0].MessageId);
+                await reader.MarkReadAsync(latest.Summary.MembershipKey, latest.Messages[^1].MessageId);
+                await reader.MarkReadAsync(latest.Summary.MembershipKey, tied[0].MessageId);
                 Assert.Equal(1, await reader.UnreadAsync());
             }
         }

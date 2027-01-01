@@ -284,11 +284,24 @@
             @Markers(picker, true)
             <Button Text="Search messages" Size="ButtonSize.Small" Disabled="@(busy || string.IsNullOrWhiteSpace(picker.Query))"
                     Click="@(() => View.FindAsync(picker))" data-testid="private-search-submit" />
-            @foreach (var hit in picker.Hits) {
-                <SelectionListItem Title="@hit.Title" Summary="@hit.Excerpt" OnSelect="@(() => View.SelectAsync(hit.ConversationId, hit.MessageId))" DataTestId="private-hit" />
-            }
-            @if (picker.Searched && picker.Hits.Count == 0) {
-                <SmallText>No matching messages.</SmallText>
+            @if (picker.Searched && picker.AppliedQuery == picker.SearchQuery) {
+                var offset = picker.HitOffset;
+                const int size = CollaborationMessageWindow.Size;
+                if (offset > 0 || picker.Results.HasMore) {
+                    <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.SpaceBetween">
+                        <Button Icon="chevron_left" Size="ButtonSize.Small" Tone="ButtonTone.Default" aria-label="Previous tag results"
+                                Disabled="@(View.Saving || offset == 0)" Click="@(() => ChangePageAsync(picker, offset, offset - size))" data-testid="private-search-previous" />
+                        <SmallText role="status">Page @(offset / size + 1)</SmallText>
+                        <Button Icon="chevron_right" Size="ButtonSize.Small" Tone="ButtonTone.Default" aria-label="Next tag results"
+                                Disabled="@(View.Saving || !picker.Results.HasMore)" Click="@(() => ChangePageAsync(picker, offset, offset + size))" data-testid="private-search-next" />
+                    </Cluster>
+                }
+                @foreach (var hit in picker.Results.Hits) {
+                    <SelectionListItem @key="hit.MessageId" Title="@hit.Title" Summary="@hit.Excerpt" OnSelect="@(() => View.SelectAsync(hit.ConversationId, hit.MessageId))" DataTestId="private-hit" />
+                }
+                @if (picker.Results.Hits.Count == 0) {
+                    <SmallText>@(offset > 0 ? "No more messages. Go back to the previous page." : "No matching messages.")</SmallText>
+                }
             }
         }
         else if (picker.Panel == ConversationPanel.Tag && picker.Entry is { } target) {
@@ -297,7 +310,7 @@
             @if (View.Detail is { } active) {
                 <FormField Text="End at this message">
                     <SelectInput TValue="Guid" Value="@target.MessageId" disabled="@busy" data-testid="private-tag-end"
-                                 ValueChanged="@((Guid id) => View.ShowAsync(ConversationPanel.Tag, active.Messages.First(item => item.MessageId == id)))">
+                                 ValueChanged="@((Guid id) => ChangeTagEnd(picker, active, id))">
                         @foreach (var item in active.Messages.Reverse()) {
                             <option value="@item.MessageId">@MessageLabel(item)</option>
                         }
@@ -372,7 +385,7 @@
         return $"#{item.Sequence} · {item.Author.DisplayName} · {(preview.Length > 56 ? preview[..56] + "…" : preview)}";
     }
 
-    private RenderFragment Markers(ConversationPicker picker, bool search) => @<Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+    private RenderFragment Markers(ConversationPicker picker, bool search) => @<Cluster Gap="@(search ? LayoutGap.XSmall : LayoutGap.Small)" Wrap="FlexWrap.Wrap">
         @foreach (var item in ConversationMarker.Presets) {
             var active = ConversationMarker.From(picker.Query) == item;
             <Button Icon="@item.Icon" Text="@(search ? null : item.Label)" title="@($"{item.Label} · #{item.Tag}")" aria-label="@item.Label" aria-pressed="@(active ? "true" : "false")"
@@ -381,6 +394,10 @@
                     Click="@(() => SelectMarkerAsync(picker, item, search))" />
         }
     </Cluster>;
+
+    private Task ChangePageAsync(ConversationPicker picker, int current, int next) =>
+        View.Picker == picker && !View.Saving && picker.HitOffset == current && picker.AppliedQuery == picker.SearchQuery
+            ? View.FindAsync(picker, next) : Task.CompletedTask;
 
     private Task SelectMarkerAsync(ConversationPicker picker, ConversationMarker item, bool search) {
         picker.Query = item.Tag;
@@ -396,6 +413,14 @@
     private int MaximumCount(ConversationEntry target) {
         var first = View.Detail is { HasOlder: false, Messages.Count: > 0 } detail ? detail.Messages[0].Sequence : 1;
         return (int)Math.Clamp(target.Sequence - first + 1, 1, CollaborationMessageWindow.Size);
+    }
+
+    private void ChangeTagEnd(ConversationPicker picker, ConversationDetail detail, Guid messageId) {
+        if (View.Picker == picker && View.Detail == detail && !tagging &&
+            detail.Messages.FirstOrDefault(item => item.MessageId == messageId) is { } entry) {
+            picker.Entry = entry;
+            picker.TagCount = Math.Min(picker.TagCount, MaximumCount(entry));
+        }
     }
 
     private ConversationMember? removal;

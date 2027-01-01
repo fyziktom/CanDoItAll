@@ -5,7 +5,7 @@ using CanDoItAll.Modules.Workbench;
 
 namespace CanDoItAll.Web.Collaboration;
 
-internal sealed record ConversationTaskProposal(string Title, string? Description, string? AcceptanceCriteria,
+public sealed record ConversationTaskProposal(string Title, string? Description, string? AcceptanceCriteria,
     string? Assignee, string? StartUtc, decimal? Hours) {
     public static string Instruction(string draft) {
         var instruction = """

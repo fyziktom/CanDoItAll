@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2027-01-01T06:42:00.277005+00:00",
+  "generated_utc": "2027-01-01T16:41:40.817167+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16838,
+  "allowance_count": 16841,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7847,6 +7847,24 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/ConversationTaskProposal.cs",
       "category": "windows-path",
       "source_fingerprint": "ca74f00f4345b0bf7d0f5d308d0c2276fd94a4014b8e1ad2622cbed29eb41860",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/ConversationWorkflowPlan.cs",
+      "category": "case-policy",
+      "source_fingerprint": "1c1889c02773244464faa4081d409c3dd2d6540bfa582f4719f97ff68963d7cb",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/ConversationWorkflowPlan.cs",
+      "category": "case-policy",
+      "source_fingerprint": "8d1f20e9f2847aa54c41b21b9dc544dac291cff7c0c6e66797f1d314f2d0e692",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/ConversationWorkflowRunner.cs",
+      "category": "permissions",
+      "source_fingerprint": "d923b0008b1ba32f7f80db9dc9c721ebddd2a99cfe04b14da063b61542a9b382",
       "count": 1
     },
     {

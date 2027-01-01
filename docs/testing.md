@@ -478,6 +478,7 @@ With the same explicit provider opt-in, run these Playwright filters separately 
 | Filter after `FullyQualifiedName~` | Verify |
 | --- | --- |
 | `SharedWorkspaceBrowserTests.Live_private_project_discussion` | Two accounts, two providers, a 57-message discussion, approved sections and the saved project block |
+| `SharedWorkspaceBrowserTests.Live_conversation_workflow` | Two accounts, earlier XLSX and text evidence, a withheld attachment and a late message. An OpenAI workflow stores the full proposal outside the 512-character inline history. Verify the edited block, two separately confirmed Gantt tasks, asset placement, access checks and the project task API. Inspect `private-workflow.json` for the single billed run. |
 | `SharedWorkspaceBrowserTests.Live_private_group_evidence_survives_paging_and_reaches_only_the_reviewed_agents` | Two signed-in browser contexts, selective transfer into a group, stale preview rejection, two OpenAI agents comparing PNG and XLSX, then Ollama reading the earlier workbook without recent messages |
 | `PersonalAgentSummaryLiveBrowserTests` | Single-user selection and saved project content |
 | `SharedWorkspaceBrowserTests.Live_private_task_draft` | Two senders and an invited third account, different values in a PNG and XLSX copied into the group, excluded message and unsent draft, Gantt assignment, one task and two verified child assets |

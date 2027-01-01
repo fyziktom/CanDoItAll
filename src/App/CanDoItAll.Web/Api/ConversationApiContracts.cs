@@ -34,7 +34,8 @@ internal sealed record ConversationArchiveRequest(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record ConversationInviteRequest(
     [property: Description("Current membership identifier of the group owner.")] Guid MembershipId,
-    [property: Description("Active account to invite. Invitation grants no message access.")] Guid UserId);
+    [property: Description("Active account to invite. The invitee cannot read messages before accepting.")] Guid UserId,
+    [property: Description("After acceptance include the owner's visible history, including chat uploads. Requires conversation read access. Omit or send false for new messages only.")] bool IncludeHistory = false);
 
 [Description("One entry in the authenticated account's inbox or archive.")]
 internal sealed record ConversationInboxItem(
@@ -43,6 +44,7 @@ internal sealed record ConversationInboxItem(
     [property: Description("True for a group and false for a direct conversation.")] bool Group,
     [property: Description("Group title or the other person's display name.")] string Title,
     [property: Description("An invitation must be accepted before opening history.")] bool Invited,
+    [property: Description("True for an outstanding invitation that includes earlier group messages after acceptance.")] bool InvitationIncludesHistory,
     [property: Description("True only for the owner of this group.")] bool IsOwner,
     [property: Description("Whether this account archived the conversation.")] bool Archived,
     [property: Description("Visible messages from others after the account's read boundary.")] int UnreadCount,
@@ -54,6 +56,7 @@ internal sealed record ConversationParticipant(
     [property: Description("Member's display name within this conversation.")] string DisplayName,
     [property: Description("Whether this person owns the group.")] bool IsOwner,
     [property: Description("Whether this membership is awaiting acceptance.")] bool Invited,
+    [property: Description("True for a pending invitation with access to prior messages after acceptance. Only the owner sees pending participants.")] bool InvitationIncludesHistory,
     [property: Description("Membership incarnation for removal, exposed only to the owner.")] Guid? MembershipId);
 
 [Description("Conversation header and the participants visible to this active membership.")]
@@ -61,12 +64,14 @@ internal sealed record ConversationHeader(
     [property: Description("Account-specific conversation metadata.")] ConversationInboxItem Summary,
     [property: Description("At most 50 visible members and invitations.")] ConversationParticipant[] Members);
 
-[Description("Visible plain-text message without resource targets, project metadata or private references.")]
+[Description("Visible message without resource targets, attachment bytes, project metadata or private references.")]
 internal sealed record ConversationText(
     [property: Description("Stable message identifier, also used for read acknowledgements.")] Guid MessageId,
     [property: Description("Increasing message position within this conversation.")] long Sequence,
-    [property: Description("Author's display name at send time.")] string DisplayName,
-    [property: Description("Visible message body. Link-only messages have empty text.")] string Text,
+    [property: Description("Person or agent display name at send time. Names need not be unique.")] string DisplayName,
+    [property: Description("True for an agent reply. Never infer authorship from the display name.")] bool FromAgent,
+    [property: Description("True for a chat upload. The text is its filename. File content remains in the application.")] bool HasAttachment,
+    [property: Description("Visible message body or the filename of a chat upload. Link-only messages have empty text.")] string Text,
     [property: Description("Server-assigned UTC creation time.")] DateTimeOffset CreatedAtUtc,
     [property: Description("Tag labels attached to this visible message.")] IReadOnlyList<string> Tags);
 

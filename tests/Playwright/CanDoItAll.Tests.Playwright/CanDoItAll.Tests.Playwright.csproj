@@ -49,6 +49,7 @@
     <ProjectReference Include="../../../src/Sandboxes/CanDoItAll.Configuration.UiSandbox/CanDoItAll.Configuration.UiSandbox.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../../src/Sandboxes/CanDoItAll.Workspace.StorageSelection.UiSandbox/CanDoItAll.Workspace.StorageSelection.UiSandbox.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="../PluginsBrowserFixture/ProbeProtocol.cs" Link="Plugins/ProbeProtocol.cs" />
+    <Compile Include="../../Integration/CanDoItAll.Tests.Integration/OpenApiDescriptionCoverage.cs" Link="Api/OpenApiDescriptionCoverage.cs" />
     <ProjectReference Include="../PluginsBrowserFixture/PluginsBrowserFixture.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../../src/Sandboxes/CanDoItAll.Plugins.UiSandbox/CanDoItAll.Plugins.UiSandbox.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="../TestLabBrowserFixture/ProbeProtocol.cs" Link="TestLab/ProbeProtocol.cs" />

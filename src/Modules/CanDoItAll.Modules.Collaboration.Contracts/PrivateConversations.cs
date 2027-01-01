@@ -65,6 +65,8 @@ public sealed record ConversationEntry(Guid MessageId, long Sequence, Conversati
     DateTimeOffset CreatedAtUtc, IReadOnlyList<string> Tags, ConversationReference? Reference = null, Guid? AgentId = null) {
     [System.Text.Json.Serialization.JsonIgnore]
     public ConversationFileInfo? Attachment { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? TaskLabel { get; init; }
 }
 
 public sealed record ConversationFile(string Name, byte[] Content) {
@@ -78,8 +80,11 @@ public delegate Task<byte[]?> InspectConversationFile(ConversationFile file, Can
 public sealed record ConversationDetail(ConversationSummary Summary, IReadOnlyList<ConversationMember> Members,
     IReadOnlyList<ConversationEntry> Messages, bool HasOlder, bool HasNewer) {
     public IReadOnlyList<ConversationChatAgent> Agents { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long TailSequence { get; init; }
 }
 public sealed record ConversationHit(Guid ConversationId, Guid MessageId, string Title, string Excerpt);
+public sealed record ConversationHitPage(IReadOnlyList<ConversationHit> Hits, bool HasMore);
 public sealed record StartConversation(Guid SubmissionId, ConversationKind Kind, string Title, IReadOnlyList<Guid> Recipients, IReadOnlyList<Guid>? AgentIds = null);
 public sealed record SendConversationMessage(Guid ConversationId, Guid SubmissionId, string Body,
     ConversationReference? Reference = null, Guid? MembershipId = null);
@@ -100,9 +105,10 @@ public interface IPrivateConversations {
     Task<Guid> SendAsync(SendConversationMessage request, CancellationToken token = default);
     Task ChangeMembershipAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId = null,
         Guid? targetMembershipId = null, CancellationToken token = default);
-    Task MarkReadAsync(Guid conversationId, Guid messageId, CancellationToken token = default);
+    Task MarkReadAsync(ConversationMembershipKey expected, Guid messageId, CancellationToken token = default);
     Task ArchiveAsync(ConversationMembershipKey expected, bool archived, CancellationToken token = default);
     Task TagAsync(Guid conversationId, Guid messageId, string tag, int count = 1, CancellationToken token = default);
     Task<IReadOnlyList<ConversationHit>> SearchAsync(string tag, CancellationToken token = default);
+    Task<ConversationHitPage> SearchPageAsync(string tag, int offset, CancellationToken token = default);
     Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default);
 }

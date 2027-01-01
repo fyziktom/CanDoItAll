@@ -27,8 +27,8 @@ else {
             </Cluster>
         }
         <cda-collaboration-transcript @ref="viewport" tabindex="0" role="region" aria-label="Message history"
-                                      data-testid="private-transcript" data-anchor-id="@View.Anchor" data-jump="@jumpVersion"
-                                      data-first-sequence="@first" data-last-sequence="@last" data-tail-sequence="@last"
+                                      data-testid="private-transcript" data-anchor-id="@View.Anchor" data-jump="@View.JumpVersion"
+                                      data-first-sequence="@first" data-last-sequence="@last" data-tail-sequence="@Math.Max(last, current.TailSequence)"
                                       data-has-newer="@current.HasNewer.ToString().ToLowerInvariant()">
             <div class="private-messages">
                 @foreach (var entry in current.Messages) {
@@ -68,12 +68,17 @@ else {
                             </header>
                             @if (entry.Attachment is not null && Attachment is not null) {
                                 @Attachment((current.Summary.MembershipKey, entry))
-                            } else {
+                            } else if (!string.IsNullOrWhiteSpace(entry.Body)) {
                                 <p>@entry.Body</p>
+                            } else if (entry.Reference is null) {
+                                <SmallText data-testid="private-link-unavailable">Link unavailable. Check your access with the sender.</SmallText>
                             }
                             @if (entry.Reference is not null || entry.Tags.Count > 0) {
                                 <footer>
                                     @if (entry.Reference is { } reference) {
+                                        @if (!string.IsNullOrWhiteSpace(entry.TaskLabel)) {
+                                            <SmallText style="overflow-wrap:anywhere" data-testid="private-task-label">@entry.TaskLabel</SmallText>
+                                        }
                                         <Button Text="@($"Open {PrivateConversationPicker.KindLabel(reference.Kind)}")" Icon="link" Size="ButtonSize.Small"
                                                 Tone="ButtonTone.Default" Class="private-target" Disabled="busy" Click="@(() => View.OpenLinkAsync(entry))"
                                                 data-testid="private-open-link" />
@@ -93,7 +98,7 @@ else {
         <div class="private-jump" data-latest hidden="@(!current.HasNewer)">
             <SmallText role="status" data-history-notice="true" hidden>New messages below</SmallText>
             <Button Text="Latest" Icon="arrow_downward" Tone="ButtonTone.Info" Size="ButtonSize.Small" Disabled="busy"
-                    Click="@(() => LatestAsync(current))" data-testid="private-latest" />
+                    Click="@(() => View.PageAsync(current, CollaborationMessageWindow.Latest))" data-testid="private-latest" />
         </div>
     </div>
 }
@@ -106,20 +111,12 @@ else {
     [Parameter] public ConversationVoiceControls? Speech { get; set; }
     private DotNetObjectReference<PrivateConversationTranscript>? receiver;
     private ElementReference viewport;
-    private long jumpVersion;
 
     private async Task SearchAsync(string tag) {
         await View.ShowAsync(ConversationPanel.Search);
         if (View.Picker is { Panel: ConversationPanel.Search } search) {
             search.Query = tag;
             await View.FindAsync(search);
-        }
-    }
-
-    private async Task LatestAsync(ConversationDetail current) {
-        await View.PageAsync(current, CollaborationMessageWindow.Latest);
-        if (View.Detail?.Summary.MembershipId == current.Summary.MembershipId && View.Error is null) {
-            ++jumpVersion;
         }
     }
 

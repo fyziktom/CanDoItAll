@@ -20,7 +20,7 @@
     <Button Text="Task" Icon="add_task" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
             title="Create a project task" aria-expanded="@Expanded(Tool.Project)"
             Click="@(() => ToggleAsync(Tool.Project, ShowTaskAsync))" data-testid="private-task" />
-    <PrivateConversationSummaryTools @key="Context.Detail.Summary.MembershipId" Context="Context" PrepareTask="PrepareTaskAsync"
+    <PrivateConversationSummaryTools @key="Context.Detail.Summary.MembershipId" Context="Context" PrepareTask="PrepareTaskAsync" PrepareFollowUp="PrepareFollowUpAsync"
                                      Visible="@(panel == Tool.Review)" Disabled="busy" ExpandedChanged="@(value => ChangePanel(value ? Tool.Review : Tool.None))" />
     <Button Text="Agents" Icon="smart_toy" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
             title="Ask agents and review your history" aria-expanded="@Expanded(Tool.Agents)"
@@ -91,10 +91,13 @@
                                 </Cluster>
                             }
                             <FormField Text="Project · Main backlog">
-                                <ConversationProjectPicker TestId="private-task-project" Selected="TaskProject" Disabled="busy"
+                                <ConversationProjectPicker TestId="private-task-project" Selected="TaskProject" Disabled="@(busy || followUp is not null)"
                                     Required="@(ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.EditSchedule)"
                                     SelectedChanged="SelectTaskProject" />
                             </FormField>
+                            @if (followUp is not null) {
+                                <SmallText>Summary · <a href="@followUp.Block.Route">@followUp.Block.Label</a></SmallText>
+                            }
                             @if (showTaskSource) {
                                 @if (taskDefaultUnavailable && taskAgent == Guid.Empty) {
                                     <SmallText>The default task agent is unavailable. Choose another authorized agent.</SmallText>

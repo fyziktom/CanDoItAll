@@ -6693,7 +6693,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
-      "sha256_lf": "eac458b446d0d003cc757089038607f93242d2d5e6498f09e9bfd14f0cdcd16a",
+      "sha256_lf": "69f75675ea3b245e4f1f84cb749ab4e3293b225c931d384bad125eeb8523e2a6",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSummaryTools",
@@ -6710,6 +6710,7 @@
         "FormField",
         "SelectInput",
         "NumberInput",
+        "PrivateTaskEvidence",
         "SmallText",
         "TextAreaInput",
         "Cluster",
@@ -6720,12 +6721,12 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "The user reviews an ordered message range and model instructions. A proposed summary, tag or task title stays editable until a separate destination action."
+      "rationale": "Shows the selected messages, file extracts and workflow input before execution. The user reviews the summary before publishing it, chooses each follow-up task separately and sees the final title after creation."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor.cs",
-      "sha256_lf": "ee6408da3262037483713379c9bfaa2d03b90de64b3fed9f879c28669100cd65",
+      "sha256_lf": "a1ec45dbf2a6f886433ceb2501f42f570990220dbeeac92d549061922cfb68dc",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSummaryTools",
@@ -6734,13 +6735,13 @@
       "caller": [
         "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor"
       ],
-      "native_owner": "ConversationSummaryService and ConversationReviewOperations",
+      "native_owner": "ConversationSummaryService, ConversationProjectFiles and ConversationWorkflowRunner",
       "visual_owner": "PrivateConversationSummaryTools",
       "descendants": [],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Coordinates preview, private Simple Chat execution and the reviewed publication or task handoff. The current membership owns the operation lifetime."
+      "rationale": "Coordinates Simple Chat, agent and workflow reviews for the current membership. After publication the host passes each chosen action, summary link and reviewed files to the task editor."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.Agents.cs",
@@ -6785,7 +6786,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.Tasks.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.Tasks.cs",
-      "sha256_lf": "a978bc0c13b0f7080b66335faac2a551826eb63e49bc3552cf41247917a9b69f",
+      "sha256_lf": "55b385011e0a96510fe44b39ef4b8b7229946ec5fc82c531b784e52156b51d5c",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
@@ -6802,12 +6803,12 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "Applies the approved task draft through the workbench task editor. Assignment, estimates and scheduling remain editable until explicit submission."
+      "rationale": "Rechecks membership, project and published summary before submitting a follow-up. The user can adjust assignments, estimates and file copies. After linking succeeds, the review panel receives the task ID and edited title."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
-      "sha256_lf": "7d9f9484d65a5e7f8fcbff4def55fbb68f51d03a2ae5ad3323247394e779e828",
+      "sha256_lf": "a5e51c41833771f27570c5efedee722cf3ad8f4cdf8aa08f6278f7ab31540e4d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
@@ -6843,7 +6844,7 @@
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
       "evidence": "CanDoItAll.Web",
-      "rationale": "A membership-keyed tool rail coordinates one visible conversation panel. Task, voice, history, review and transfer remain with their existing owners. Project changes and disclosures still require explicit confirmation."
+      "rationale": "Keeps review state for the active membership while the user edits a follow-up in the task panel. The project stays fixed to the published summary and file copies require explicit selection."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.css",
@@ -7210,9 +7211,10 @@
       "caller": [
         "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
         "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSharing.razor",
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
         "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor"
       ],
-      "native_owner": "PrivateConversationSession, PrivateConversationTools and PrivateConversationSharing",
+      "native_owner": "PrivateConversationSession, PrivateConversationTools, PrivateConversationSharing and PrivateConversationSummaryTools",
       "visual_owner": "CanDoItAll.Collaboration.UI",
       "descendants": [
         "Stack",
@@ -7224,7 +7226,7 @@
       "assets": "CanDoItAll.Collaboration.UI",
       "scenario": "CanDoItAll.Collaboration.UI",
       "evidence": "CanDoItAll.Collaboration.UI",
-      "rationale": "Renders reviewed file selection and previews for chat rounds, private requests and task drafts. The caller owns selection, access and submission."
+      "rationale": "Renders file selection and previews for chat rounds, private requests, task drafts and text workflows. Each caller owns file access, selection and submission."
     },
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedConversationPage.razor",
@@ -32546,7 +32548,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
-      "sha256_lf": "7128f0d6e491268e4930c7d9c380f6d0fbf5492e996128037a7cf123e9252cec",
+      "sha256_lf": "e6563588194331c1358f92138a03f40df57ac90597e2810b4e29b459415b2b92",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.PrivateConversationPicker",
@@ -32572,6 +32574,7 @@
         "SelectInput",
         "SelectionListItem",
         "NumberInput",
+        "CheckBox",
         "Dialog",
         "Alert",
         "PrivateTaskEvidence"
@@ -32579,7 +32582,7 @@
       "assets": "CanDoItAll.Collaboration.UI",
       "scenario": "CanDoItAll.Collaboration.UI",
       "evidence": "CanDoItAll.Collaboration.UI",
-      "rationale": "Hosts the agent wizard, named participant cards and explicit prompt preview alongside member, link and tag dialogs. The session owns membership, history and approved requests."
+      "rationale": "Hosts the agent wizard, participant cards, prompt previews and link and tag dialogs. The session owns the selected range, paged tag results, membership and approved requests."
     },
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor.css",
@@ -32604,7 +32607,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor",
-      "sha256_lf": "8ee42412ed2d9c51da4fce8f405bb2955e0f3890e9cf59fc575859051d0dec4d",
+      "sha256_lf": "9364afc056a930b3ecac17020bd143206b9e1c44d9366bc87b5c68379adedcf7",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.PrivateConversationTranscript",
@@ -32620,13 +32623,12 @@
         "Cluster",
         "Button",
         "StatusBadge",
-        "SmallText",
-        "PrivateConversationTranscript"
+        "SmallText"
       ],
       "assets": "CanDoItAll.Collaboration.UI",
       "scenario": "CanDoItAll.Collaboration.UI",
       "evidence": "CanDoItAll.Collaboration.UI",
-      "rationale": "Displays dated author-aligned messages, reference actions and clickable tag filters. The message id remains the scroll anchor. The conversation picker belongs to the surrounding surface."
+      "rationale": "Displays messages, tag links and task titles supplied with accessible references. Explains unavailable links without revealing their targets and flags new arrivals while the reader stays on an older message."
     },
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor.css",

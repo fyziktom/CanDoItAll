@@ -10,7 +10,8 @@ internal static partial class ConversationApi {
 
     private static ConversationInboxItem Item(ConversationSummary summary) => new(summary.ConversationId,
         summary.MembershipId, summary.Kind == ConversationKind.Group, summary.Title,
-        summary.Membership == ConversationMembership.Invited, summary.IsOwner, summary.Archived, summary.UnreadCount, summary.UpdatedAtUtc);
+        summary.Membership == ConversationMembership.Invited, summary.InvitationIncludesHistory, summary.IsOwner,
+        summary.Archived, summary.UnreadCount, summary.UpdatedAtUtc);
 
     private static async Task<IResult> ListAsync([Description("Select your archive instead of the inbox. Defaults to false.")] bool? archived,
         [Description("Number of entries to skip, from zero to 100000.")] int? offset, [Description(TakeParameter)] int? take,
@@ -29,7 +30,7 @@ internal static partial class ConversationApi {
             return Unavailable();
         }
         var members = detail.Members.Select(member => new ConversationParticipant(member.Person.UserId, member.Person.DisplayName,
-            member.IsOwner, member.Membership == ConversationMembership.Invited, member.MembershipId)).ToArray();
+            member.IsOwner, member.Membership == ConversationMembership.Invited, member.InvitationIncludesHistory, member.MembershipId)).ToArray();
         return Results.Ok(new ConversationHeader(Item(detail.Summary), members));
     }
 
@@ -61,7 +62,7 @@ internal static partial class ConversationApi {
             start = Math.Clamp(index - count / 2, 0, last);
         }
         var items = visible.Skip(start).Take(count).Select(entry => new ConversationText(entry.MessageId, entry.Sequence,
-            entry.Author.DisplayName, entry.Body, entry.CreatedAtUtc, entry.Tags)).ToArray();
+            entry.Author.DisplayName, entry.AgentId.HasValue, entry.Attachment is not null, entry.Body, entry.CreatedAtUtc, entry.Tags)).ToArray();
         return Results.Ok(new ConversationHistoryPage(detail.Summary.MembershipId, items,
             detail.HasOlder || start > 0, detail.HasNewer || start + items.Length < visible.Count));
     }
@@ -94,11 +95,7 @@ internal static partial class ConversationApi {
 
     private static async Task<IResult> ReadAsync([Description(ConversationParameter)] Guid id, ConversationReadRequest request,
         IPrivateConversations conversations, CancellationToken token) {
-        var detail = await conversations.OpenAsync(id, token: token);
-        if (detail is null || detail.Summary.MembershipId != request.MembershipId) {
-            return Unavailable();
-        }
-        await conversations.MarkReadAsync(id, request.MessageId, token);
+        await conversations.MarkReadAsync(new(id, request.MembershipId, ConversationMembership.Active), request.MessageId, token);
         return Results.NoContent();
     }
 
@@ -123,8 +120,11 @@ internal static partial class ConversationApi {
         return Results.NoContent();
     }
 
-    private static async Task<IResult> InviteAsync([Description(ConversationParameter)] Guid id, ConversationInviteRequest request,
+    private static async Task<IResult> InviteAsync([Description(ConversationParameter)] Guid id, ConversationInviteRequest request, HttpContext http,
         IPrivateConversations conversations, CancellationToken token) {
+        if (request.IncludeHistory && !Allowed(http, ApiAccessScopeNames.ReadConversations)) {
+            return ApiAccessEndpoints.Error(403, "Sharing group history requires conversation read access.", "collaboration.history-read-required");
+        }
         var detail = await conversations.OpenAsync(id, token: token);
         if (detail is null || detail.Summary.MembershipId != request.MembershipId) {
             return Unavailable();
@@ -132,8 +132,8 @@ internal static partial class ConversationApi {
         if (!detail.Summary.IsOwner) {
             return Denied();
         }
-        await conversations.ChangeMembershipAsync(detail.Summary.MembershipKey, ConversationMembershipChange.Invite,
-            request.UserId, token: token);
+        var change = request.IncludeHistory ? ConversationMembershipChange.InviteWithHistory : ConversationMembershipChange.Invite;
+        await conversations.ChangeMembershipAsync(detail.Summary.MembershipKey, change, request.UserId, token: token);
         return Results.NoContent();
     }
 

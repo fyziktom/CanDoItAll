@@ -188,11 +188,38 @@ public sealed class PrivateConversationSessionTests {
         await session.ShowAsync(ConversationPanel.Search);
         session.Picker.Query = "Release";
         await session.FindAsync(session.Picker);
-        Assert.Single(session.Picker.Hits);
+        Assert.Single(session.Picker.Results.Hits);
         store.Revoked = true;
         await session.RefreshAsync();
         Assert.Null(session.Detail);
-        Assert.Empty(session.Picker.Hits);
+        Assert.Empty(session.Picker.Results.Hits);
+    }
+
+    [Fact]
+    public async Task Going_back_in_tag_results_supersedes_a_slow_refresh_of_the_second_page() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.SelectAsync(store.First.Summary.ConversationId);
+        session.Composer!.Body = "Keep this draft";
+        await session.ShowAsync(ConversationPanel.Search);
+        var picker = session.Picker;
+        picker.Query = "Release";
+        await session.FindAsync(picker, CollaborationMessageWindow.Size);
+        var delayed = new TaskCompletionSource<ConversationHitPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.NextSearch = delayed.Task;
+        var refresh = session.RefreshAsync();
+        Assert.True(session.Loading);
+        Assert.Equal(CollaborationMessageWindow.Size, store.SearchOffset);
+        Assert.Null(store.NextSearch);
+        await session.FindAsync(picker);
+        delayed.SetResult(new([], false));
+        await refresh;
+
+        Assert.False(session.Loading);
+        Assert.Equal(0, store.SearchOffset);
+        Assert.Equal(0, session.Picker.HitOffset);
+        Assert.Single(session.Picker.Results.Hits);
+        Assert.Equal("Keep this draft", session.Composer!.Body);
     }
 
     [Fact]
@@ -210,6 +237,61 @@ public sealed class PrivateConversationSessionTests {
         await session.ShowAsync(ConversationPanel.None);
         await session.SendAsync(draft);
         Assert.Equal(draft.Reference, Assert.Single(store.Submissions).Reference);
+    }
+
+    [Fact]
+    public async Task Sending_from_old_history_returns_to_the_tail_and_retires_only_the_submitted_draft() {
+        var store = new Owner();
+        var initial = store.First;
+        var visible = Assert.Single(initial.Messages);
+        store.First = initial with { HasNewer = true };
+        using var session = store.Session();
+        await session.SelectAsync(initial.Summary.ConversationId, visible.MessageId);
+        session.Remember(initial.Summary.MembershipId, visible.MessageId, -16);
+        var draft = session.Composer!;
+        draft.Body = "Send this version";
+        draft.Reference = visible.Reference;
+        var pending = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.PendingSend = pending.Task;
+        var send = session.SendAsync(draft);
+        Assert.Equal("Send this version", Assert.Single(store.Submissions).Body);
+        draft.Body = "Typed before the UI locked";
+        var reply = visible with { Sequence = 102, MessageId = Guid.NewGuid(), Body = "Send this version" };
+        store.First = initial with { HasOlder = true, Messages = [reply] };
+        pending.SetResult(reply.MessageId);
+        await send;
+        Assert.Equal(CollaborationMessageWindow.Latest, store.Window);
+        Assert.Same(reply, Assert.Single(session.Detail!.Messages));
+        Assert.Null(session.Anchor);
+        Assert.Null(session.Position);
+        Assert.Equal(1, session.JumpVersion);
+        Assert.Equal("Typed before the UI locked", session.Composer!.Body);
+        Assert.NotEqual(draft.SubmissionId, session.Composer.SubmissionId);
+        Assert.Null(session.Composer.Reference);
+    }
+
+    [Fact]
+    public async Task An_accepted_reply_cannot_replace_the_draft_or_scroll_position_in_another_conversation() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.SelectAsync(store.First.Summary.ConversationId);
+        var draft = session.Composer!;
+        draft.Body = "First chat";
+        var pending = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.PendingSend = pending.Task;
+        var send = session.SendAsync(draft);
+        draft.Body = "Next draft in the first chat";
+        var next = Assert.Single(store.Second.Messages);
+        await session.SelectAsync(store.Second.Summary.ConversationId, next.MessageId);
+        session.Composer!.Body = "Second chat";
+        pending.SetResult(Guid.NewGuid());
+        await send;
+        Assert.Equal("Second chat", session.Composer.Body);
+        Assert.Equal(next.MessageId, session.Anchor);
+        Assert.Equal(0, session.JumpVersion);
+        await session.SelectAsync(store.First.Summary.ConversationId);
+        Assert.Equal("Next draft in the first chat", session.Composer!.Body);
+        Assert.NotEqual(draft.SubmissionId, session.Composer.SubmissionId);
     }
 
     [Fact]
@@ -259,6 +341,9 @@ public sealed class PrivateConversationSessionTests {
         public ConversationDetail Second { get; } = NewConversation("Second");
         public List<SendConversationMessage> Submissions { get; } = [];
         public Task<ConversationDetail?>? Next { get; set; }
+        public Task<ConversationHitPage>? NextSearch { get; set; }
+        public int SearchOffset { get; private set; }
+        public Task<Guid>? PendingSend { get; set; }
         public CollaborationMessageWindow Window { get; private set; }
         public bool Revoked { get; set; }
         public bool Denied { get; set; }
@@ -296,7 +381,7 @@ public sealed class PrivateConversationSessionTests {
 
         public Task<Guid> SendAsync(SendConversationMessage request, CancellationToken token = default) {
             Submissions.Add(request);
-            return FailSend ? throw new TimeoutException() : Task.FromResult(Guid.NewGuid());
+            return FailSend ? throw new TimeoutException() : PendingSend ?? Task.FromResult(Guid.NewGuid());
         }
 
         public Task<ConversationLink?> ResolveAsync(ConversationReference reference, CancellationToken token = default) => Task.FromResult(Link);
@@ -308,10 +393,18 @@ public sealed class PrivateConversationSessionTests {
         Task<IReadOnlyList<ConversationHit>> IPrivateConversations.SearchAsync(string tag, CancellationToken token) =>
             Task.FromResult<IReadOnlyList<ConversationHit>>(Revoked ? [] :
                 [new(First.Summary.ConversationId, First.Messages[0].MessageId, First.Summary.Title, First.Messages[0].Body)]);
+        public async Task<ConversationHitPage> SearchPageAsync(string tag, int offset, CancellationToken token) {
+            SearchOffset = offset;
+            if (NextSearch is { } delayed) {
+                NextSearch = null;
+                return await delayed;
+            }
+            return new(await ((IPrivateConversations)this).SearchAsync(tag, token), false);
+        }
         public Task<Guid> StartAsync(StartConversation request, CancellationToken token = default) => throw new NotSupportedException();
         public Task ChangeMembershipAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId = null,
             Guid? targetMembershipId = null, CancellationToken token = default) => throw new NotSupportedException();
-        public Task MarkReadAsync(Guid conversationId, Guid messageId, CancellationToken token = default) => throw new NotSupportedException();
+        public Task MarkReadAsync(ConversationMembershipKey expected, Guid messageId, CancellationToken token = default) => throw new NotSupportedException();
         public Task ArchiveAsync(ConversationMembershipKey expected, bool archived, CancellationToken token = default) => throw new NotSupportedException();
         public Task TagAsync(Guid conversationId, Guid messageId, string tag, int count = 1, CancellationToken token = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default) => throw new NotSupportedException();

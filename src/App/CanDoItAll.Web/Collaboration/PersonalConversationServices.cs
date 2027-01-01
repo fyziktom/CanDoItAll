@@ -22,6 +22,7 @@ internal static class PersonalConversationServices {
         });
         services.AddScoped<IPrivateConversationVoicePolicy, PrivateConversationVoicePolicy>();
         services.AddScoped<ConversationAgentActions>();
+        services.AddScoped<ConversationWorkflowRunner>();
         services.AddScoped<IConversationWorkLinks, PersonalWorkLinks>();
 
         // A global shared session would change the authority used by unrelated dashboard and API services.

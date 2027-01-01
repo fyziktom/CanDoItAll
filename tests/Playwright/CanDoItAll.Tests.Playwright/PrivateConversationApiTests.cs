@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace.ApiAccess;
+using CanDoItAll.Tests.Integration.Api;
 using Microsoft.Playwright;
 using static CanDoItAll.Modules.Workspace.ApiAccess.ApiAccessScopeNames;
 
@@ -15,8 +17,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
     [Fact]
     public async Task Private_conversation_api_requires_exact_user_grants_and_isolates_retries_changes_and_memberships() {
         await using var host = new ApiAccessProductionHost();
+        using var scanner = new TransferScannerFixture();
         var password = ApiAccessProductionHost.Secret();
         var settings = SharedSettings(host);
+        settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scanner.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
         settings["Api:OpenApiEnabled"] = "true";
         await host.StartAsync(password, overrides: settings, readinessPath: "/health");
         var admin = await LoginAsync("admin");
@@ -24,6 +28,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var peer = await CreateAsync("robin", [ReadConversations, WriteConversations]);
         var outsider = await CreateAsync("outsider", [ReadConversations]);
         var guest = await CreateAsync("guest", []);
+        var manager = await CreateAsync("manager", [ManageConversationMembers]);
         var operatorAccount = await CreateAsync("operator", [OperateSharedWorkspace, OperateAcrossProjects]);
         var machineResult = await CommandAsync(HttpMethod.Post, "/api/access/tokens", admin.Token,
             new ApiTokenIssueRequest { Subject = "general-client", Scopes = [ApiAccessScopeNames.Api] });
@@ -36,17 +41,22 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await GetAsync(InboxUrl, unauthorized, HttpStatusCode.Forbidden);
             await GetAsync(ContractUrl, unauthorized, HttpStatusCode.Forbidden);
         }
-        using (var playwright = await Microsoft.Playwright.Playwright.CreateAsync()) {
-            await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true });
-            await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } });
-            await SignInAsync(context, host, "alex", password);
-            Assert.Equal(401, (await context.APIRequest.GetAsync(host.HttpsUrl + InboxUrl)).Status);
-        }
-
         var specification = await GetAsync(ContractUrl, author.Token);
         var paths = specification["paths"]!.AsObject();
-        Assert.NotEmpty(paths);
+        Assert.Empty(OpenApiDescriptionCoverage.FindGaps(specification.AsObject(), ConversationRoot));
+        var operations = paths.SelectMany(path => path.Value!.AsObject())
+            .Where(pair => pair.Key is "get" or "put" or "post" or "delete").Select(pair => pair.Value!).ToArray();
+        Assert.Equal(14, operations.Select(operation => operation["operationId"]!.GetValue<string>()).Distinct().Count());
+        Assert.All(operations, operation => Assert.NotEmpty(operation["security"]!.AsArray()));
         Assert.All(paths, path => Assert.StartsWith(ConversationRoot + "/", path.Key, StringComparison.Ordinal));
+        var inviteDescription = paths[InboxUrl + "/{id}/members"]!["post"]!["description"]!.GetValue<string>();
+        Assert.Contains(ReadConversations, inviteDescription, StringComparison.Ordinal);
+        Assert.Contains(ManageConversationMembers, inviteDescription, StringComparison.Ordinal);
+        Assert.Contains("includeHistory", inviteDescription, StringComparison.Ordinal);
+        var schemas = specification["components"]!["schemas"]!;
+        Assert.NotNull(schemas["ConversationInviteRequest"]!["properties"]!["includeHistory"]!["description"]);
+        Assert.NotNull(schemas["ConversationText"]!["properties"]!["fromAgent"]!["description"]);
+        Assert.NotNull(schemas["ConversationText"]!["properties"]!["hasAttachment"]!["description"]);
         var messageContract = paths[InboxUrl + "/{id}/messages"]!["post"]!;
         Assert.Contains(WriteConversations, messageContract["description"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.NotNull(messageContract["responses"]!["409"]!["description"]);
@@ -87,6 +97,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await GetAsync(receipt, peer.Token, HttpStatusCode.NotFound);
         var visible = (await GetAsync(messages, peer.Token))["items"]!.AsArray();
         Assert.Equal(text, Assert.Single(visible)!["text"]!.GetValue<string>());
+        Assert.False(visible[0]!["fromAgent"]!.GetValue<bool>());
+        Assert.False(visible[0]!["hasAttachment"]!.GetValue<bool>());
         var archive = new { membershipId = peerMember, archived = true };
         for (var attempt = 0; attempt < 2; attempt++) {
             await CommandAsync(HttpMethod.Put, path + "/read-state", peer.Token, new { membershipId = peerMember, messageId }, HttpStatusCode.NoContent);
@@ -139,6 +151,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var groupPath = $"{InboxUrl}/{groupId:D}";
         var owner = await MembershipAsync(author, groupId);
         var invitation = await MembershipAsync(peer, groupId);
+        Assert.False((await EntryAsync(peer, groupId))["invitationIncludesHistory"]!.GetValue<bool>());
         var memberPath = $"{groupPath}/members/{invitation:D}";
         var groupEvents = FeedUrl("events", groupId, invitation);
         await CommandAsync(HttpMethod.Post, groupPath + "/messages", author.Token, message with { membershipId = owner, submissionId = Guid.NewGuid() });
@@ -163,6 +176,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await CommandAsync(HttpMethod.Post, $"{groupPath}/members/{reinvited:D}/accept", peer.Token, null, HttpStatusCode.NoContent);
         await GetAsync(groupEvents, peer.Token, HttpStatusCode.NotFound);
         Assert.Empty((await GetAsync(groupPath + "/messages", peer.Token))["items"]!.AsArray());
+        await VerifyHistoryGrantAsync();
         using (var revoked = await OpenStreamAsync(stream, peer.Token, "2")) {
             using var events = new StreamReader(await revoked.Content.ReadAsStreamAsync());
             Assert.Contains("event: conversation.ready", await ReadEventAsync(events), StringComparison.Ordinal);
@@ -184,9 +198,58 @@ public sealed partial class SharedWorkspaceBrowserTests {
             return await LoginAsync(name);
         }
 
-        async Task<Guid> MembershipAsync(ApiLoginResult account, Guid conversation) {
+        async Task<Guid> MembershipAsync(ApiLoginResult account, Guid conversation) =>
+            (await EntryAsync(account, conversation))["membershipId"]!.GetValue<Guid>();
+
+        async Task<JsonNode> EntryAsync(ApiLoginResult account, Guid conversation) {
             var inbox = (await GetAsync(InboxUrl, account.Token)).AsArray();
-            return Assert.Single(inbox, item => item!["conversationId"]!.GetValue<Guid>() == conversation)!["membershipId"]!.GetValue<Guid>();
+            return Assert.Single(inbox, item => item!["conversationId"]!.GetValue<Guid>() == conversation)!;
+        }
+
+        async Task VerifyHistoryGrantAsync() {
+            var groupMessages = groupPath + "/messages";
+            var members = groupPath + "/members";
+            await CommandAsync(HttpMethod.Post, $"{members}/{reinvited:D}/leave", peer.Token, null, HttpStatusCode.NoContent);
+            var file = new FilePayload { Name = "review.txt", MimeType = "text/plain", Buffer = "Confidential roster"u8.ToArray() };
+            using (var playwright = await Microsoft.Playwright.Playwright.CreateAsync()) {
+                await using var browser = await playwright.Chromium.LaunchAsync();
+                await using var context = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true, ViewportSize = new() { Width = 1920, Height = 1080 } });
+                var page = await SignInAsync(context, host, "alex", password);
+                Assert.Equal(401, (await context.APIRequest.GetAsync(host.HttpsUrl + InboxUrl)).Status);
+                await page.GotoAsync($"{host.HttpsUrl}/conversations?conversationId={groupId:D}");
+                await WaitForDiscussionAsync(page);
+                await Assertions.Expect(page.GetByTestId("private-title")).ToHaveTextAsync(group.title);
+                await SendDiscussionFileAsync(page, file, scanner);
+            }
+            var sameName = message with { membershipId = owner, submissionId = Guid.NewGuid(), text = file.Name };
+            var confirmation = await CommandAsync(HttpMethod.Post, groupMessages, author.Token, sameName);
+            var invitationRequest = new { membershipId = owner, userId = peer.UserId, includeHistory = true };
+            await CommandAsync(HttpMethod.Post, members, manager.Token, invitationRequest, HttpStatusCode.Forbidden);
+            await CommandAsync(HttpMethod.Post, members, author.Token, invitationRequest, HttpStatusCode.NoContent);
+            var invited = await EntryAsync(peer, groupId);
+            Assert.True(invited["invitationIncludesHistory"]!.GetValue<bool>());
+            var current = invited["membershipId"]!.GetValue<Guid>();
+            var pending = Assert.Single((await GetAsync(groupPath, author.Token))["members"]!.AsArray(),
+                row => row!["invited"]!.GetValue<bool>());
+            Assert.True(pending!["invitationIncludesHistory"]!.GetValue<bool>());
+            await GetAsync(groupMessages, peer.Token, HttpStatusCode.NotFound);
+            await GetAsync(FeedUrl("changes", groupId, current), peer.Token, HttpStatusCode.NotFound);
+            await CommandAsync(HttpMethod.Post, $"{members}/{current:D}/accept", peer.Token, null, HttpStatusCode.NoContent);
+            var history = await GetAsync(groupMessages, peer.Token);
+            var rows = history["items"]!.AsArray();
+            Assert.Equal(4, rows.Count);
+            Assert.Equal(text, rows[0]!["text"]!.GetValue<string>());
+            Assert.Equal(file.Name, rows[2]!["text"]!.GetValue<string>());
+            Assert.True(rows[2]!["hasAttachment"]!.GetValue<bool>());
+            Assert.Equal(file.Name, rows[3]!["text"]!.GetValue<string>());
+            Assert.False(rows[3]!["hasAttachment"]!.GetValue<bool>());
+            Assert.DoesNotContain(Convert.ToBase64String(file.Buffer), history.ToJsonString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("Confidential roster", history.ToJsonString(), StringComparison.Ordinal);
+            var stale = new { membershipId = reinvited, messageId = confirmation["messageId"]!.GetValue<Guid>() };
+            await CommandAsync(HttpMethod.Put, groupPath + "/read-state", peer.Token, stale, HttpStatusCode.NotFound);
+            Assert.Equal(4, (await EntryAsync(peer, groupId))["unreadCount"]!.GetValue<int>());
+            await CommandAsync(HttpMethod.Put, groupPath + "/read-state", peer.Token, stale with { membershipId = current }, HttpStatusCode.NoContent);
+            Assert.Equal(0, (await EntryAsync(peer, groupId))["unreadCount"]!.GetValue<int>());
         }
 
         static string FeedUrl(string action, Guid conversation, Guid member) =>

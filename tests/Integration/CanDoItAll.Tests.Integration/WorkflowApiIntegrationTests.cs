@@ -559,6 +559,9 @@ public sealed class WorkflowApiIntegrationTests(ITestOutputHelper output)
         });
         var target = await DecisionTestProvider.CreateAsync(host, model, protocol);
         var client = host.Client;
+        if (probe is null) {
+            client.Timeout = TimeSpan.FromMinutes(2);
+        }
         var providers = await client.GetFromJsonAsync<WorkflowProviderOption[]>("/api/workflows/provider-options");
         var provider = Assert.Single(providers!, item => item.ProviderProfileId == target.ProviderProfileId);
         Assert.DoesNotContain(model, provider.ModelOptions);

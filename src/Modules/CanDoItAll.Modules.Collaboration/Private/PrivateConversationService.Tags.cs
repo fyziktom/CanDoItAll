@@ -34,8 +34,12 @@ public sealed partial class PrivateConversationService {
             }
         });
 
-    public Task<IReadOnlyList<ConversationHit>> SearchAsync(string tag, CancellationToken token = default) =>
-        ReadAsync<IReadOnlyList<ConversationHit>>(async (db, user) => {
+    public async Task<IReadOnlyList<ConversationHit>> SearchAsync(string tag, CancellationToken token = default) =>
+        (await SearchPageAsync(tag, 0, token)).Hits;
+
+    public Task<ConversationHitPage> SearchPageAsync(string tag, int offset, CancellationToken token = default) {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        return ReadAsync<ConversationHitPage>(async (db, user) => {
             var (_, key) = NormalizeTag(tag);
             var hits = from row in Accessible(db, user)
                        join message in db.MemberText() on row.Chat.Id equals message.ConversationId
@@ -45,8 +49,10 @@ public sealed partial class PrivateConversationService {
                        orderby message.CreatedAtUtc descending, message.Sequence descending, message.Id
                        select new ConversationHit(row.Chat.Id, message.Id, row.Title,
                            message.Body.Length > 160 ? message.Body.Substring(0, 160) : message.Body);
-            return await hits.Take(PageSize).ToArrayAsync(token);
+            var page = await hits.Skip(offset).Take(PageSize + 1).ToArrayAsync(token);
+            return page.Length > PageSize ? new(page[..PageSize], true) : new(page, false);
         }, token);
+    }
 
     public Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default) =>
         ReadAsync<IReadOnlyList<string>>(async (db, user) => {

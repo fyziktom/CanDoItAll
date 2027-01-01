@@ -18,7 +18,7 @@ public sealed class ConversationComposer(Guid membershipId) {
 
 public sealed class ConversationPicker(ConversationPanel panel, ConversationEntry? entry = null) {
     public ConversationPanel Panel { get; } = panel;
-    public ConversationEntry? Entry { get; } = entry;
+    public ConversationEntry? Entry { get; set; } = entry;
     public Guid SubmissionId { get; } = Guid.NewGuid();
     public AgentWizardStep Step { get; set; }
     public IReadOnlyList<ConversationAgentCard> Agents { get; set; } = [];
@@ -37,7 +37,8 @@ public sealed class ConversationPicker(ConversationPanel panel, ConversationEntr
     public List<ConversationPerson> Recipients { get; } = [];
     public IReadOnlyList<ConversationPerson> People { get; set; } = [];
     public IReadOnlyList<ConversationLink> Links { get; set; } = [];
-    public IReadOnlyList<ConversationHit> Hits { get; set; } = [];
+    public ConversationHitPage Results { get; set; } = new([], false);
+    public int HitOffset { get; set; }
     public IReadOnlyList<string> Suggestions { get; set; } = [];
     public bool Searched { get; set; }
     public string AppliedQuery { get; set; } = string.Empty;
@@ -54,6 +55,7 @@ public interface IPrivateConversationsView {
     ConversationSummary? Invitation { get; }
     ConversationDetail? Detail { get; }
     Guid? Anchor { get; }
+    long JumpVersion { get; }
     ConversationPosition? Position { get; }
     void Remember(Guid membershipId, Guid? messageId, double offset);
     ConversationComposer? Composer { get; }
@@ -69,7 +71,7 @@ public interface IPrivateConversationsView {
     Task ListAsync(bool archived, int offset);
     Task PageAsync(ConversationDetail detail, CollaborationMessageWindow window);
     Task ShowAsync(ConversationPanel panel, ConversationEntry? entry = null);
-    Task FindAsync(ConversationPicker picker);
+    Task FindAsync(ConversationPicker picker, int hitOffset = 0);
     Task StartAsync(ConversationPicker picker);
     Task ChangeAsync(ConversationSummary summary, ConversationMembershipChange change, Guid? userId = null, Guid? targetMembershipId = null);
     Task SendAsync(ConversationComposer composer);

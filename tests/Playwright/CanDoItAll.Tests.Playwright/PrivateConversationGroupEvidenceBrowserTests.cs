@@ -1,12 +1,15 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CanDoItAll.AgentFramework.Core;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.Workbench;
+using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
 using CanDoItAll.Tests.Support;
 using ClosedXML.Excel;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -50,7 +53,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var host = new ApiAccessProductionHost();
         host.ProtectSecrets(key!);
         var password = ApiAccessProductionHost.Secret();
-        var (settings, writer) = await CreatePrivatePairAsync(host, password, projectDiscussion: true, scannerPort: scannerPort);
+        var (settings, writer) = await CreatePrivatePairAsync(host, password, projectDiscussion: true, scannerPort: scannerPort, apiHistory: true);
         await using var owner = await TestApplicationBootstrap.BuildServiceProviderAsync(host.OwnedDatabaseProfile,
             "CanDoItAll.Tests.LiveGroupEvidence", TestSchemaBootstrapModules.Full, settings);
         await using var scope = owner.CreateAsyncScope();
@@ -215,6 +218,20 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await Assertions.Expect(page.GetByTestId("private-message").Filter(new() { HasText = question })).ToHaveCountAsync(1);
             await Assertions.Expect(page.GetByTestId("private-message").Filter(new() { HasText = followUp })).ToHaveCountAsync(1);
         }
+        var conversationId = Guid.Parse(QueryHelpers.ParseQuery(new Uri(group).Query)["conversationId"].ToString());
+        using var login = await host.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("writer", password));
+        login.EnsureSuccessStatusCode();
+        var bearer = (await login.Content.ReadFromJsonAsync<ApiLoginResult>())!.Token;
+        host.ProtectSecrets(bearer);
+        using var history = new HttpRequestMessage(HttpMethod.Get, $"{InboxUrl}/{conversationId:D}/messages");
+        history.Headers.Authorization = new("Bearer", bearer);
+        using var response = await host.Client.SendAsync(history);
+        response.EnsureSuccessStatusCode();
+        var messages = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items");
+        var agentMessages = messages.EnumerateArray().Where(row => row.GetProperty("fromAgent").GetBoolean()).ToArray();
+        Assert.Equal(3, agentMessages.Length);
+        Assert.All(agentMessages, row => Assert.False(row.GetProperty("hasAttachment").GetBoolean()));
+        Assert.Contains(agentMessages, row => row.GetProperty("text").GetString()!.Contains("KITE57", StringComparison.Ordinal));
         var receipts = await charges.ToArrayAsync();
         Assert.Equal(3, receipts.Length);
         foreach (var id in new[] { scenario.CloudAgent, auditorId, scenario.LocalAgent }) {

@@ -9,6 +9,19 @@ namespace CanDoItAll.Web.Components.Collaboration;
 public partial class PrivateConversationSummaryTools {
     [Parameter, EditorRequired] public PrivateConversationsPage.ToolContext Context { get; set; } = default!;
     [Parameter, EditorRequired] public EventCallback<string> PrepareTask { get; set; }
+    [Parameter] public EventCallback<ConversationFollowUp> PrepareFollowUp { get; set; }
+    [Inject] private ConversationWorkflowRunner Workflows { get; set; } = default!;
+    [Inject] private ConversationProjectFiles Files { get; set; } = default!;
+
+    private ConversationReviewRange? workflowRange;
+    private ConversationWorkflowChoice[] workflows = [];
+    private Guid workflowVersion;
+    private readonly List<ConversationEvidence> evidence = [];
+    private string workflowInput = string.Empty;
+    private ConversationWorkflowPlan? plan;
+    private ConversationFollowUp[] followUps = [];
+    private bool HasWorkflowInput => workflowRange is { } range &&
+        (range.Transcript.Length > 0 || evidence.Count > 0) && workflowInput.Length <= ConversationWorkflowPlan.InputLimit;
 
     private readonly CancellationTokenSource lifetime = new();
     private bool busy;
@@ -100,6 +113,13 @@ public partial class PrivateConversationSummaryTools {
     }
 
     private void Reset() {
+        workflowRange = null;
+        workflowInput = string.Empty;
+        workflowVersion = Guid.Empty;
+        workflows = [];
+        evidence.Clear();
+        plan = null;
+        followUps = [];
         status = null;
         Recent(RecentCount);
         agents = [];
@@ -143,13 +163,15 @@ public partial class PrivateConversationSummaryTools {
             status = error.Message;
         } catch (Exception error) {
             Logger.LogWarning("Conversation review {ReviewKind} failed ({ErrorType}).", kind, error.GetType().Name);
-            status = "Outcome unconfirmed. Check Simple Chats or the project before starting a new request.";
+            status = "Outcome unconfirmed. Check workflow history, Simple Chats or the project before starting a new request.";
         } finally {
             busy = false;
         }
     }
 
-    private async Task CaptureAsync() {
+    private Task CaptureAsync() => CaptureAsync(false);
+
+    private async Task CaptureAsync(bool workflow) {
         var detail = Context.Detail;
         var start = earlier ?? detail.Messages.SingleOrDefault(row => row.MessageId == first)?.Sequence;
         var end = detail.Messages.SingleOrDefault(row => row.MessageId == last)?.Sequence;
@@ -159,6 +181,17 @@ public partial class PrivateConversationSummaryTools {
         rangeLabel = $"#{start}–#{end} · {end - start + 1} messages";
         if (kind == ConversationReviewKind.Summary) {
             var range = await Reviews.SelectAsync(detail.Summary.MembershipKey, start.Value, end.Value, lifetime.Token);
+            if (workflow) {
+                workflows = await Workflows.ChoicesAsync(range.Whole, lifetime.Token);
+                if (workflows.Length == 0) {
+                    throw new ConversationRejectedException("No runnable text workflow. Check active versions and your workflow read and execute permissions.");
+                }
+                workflowVersion = workflows.Length == 1 ? workflows[0].VersionId : Guid.Empty;
+                workflowRange = range;
+                workflowInput = ConversationWorkflowPlan.Preview(range, evidence);
+                source = range.Whole;
+                return;
+            }
             sections = range.Parts;
             whole = range.Whole;
             source = sections[0];
@@ -166,6 +199,43 @@ public partial class PrivateConversationSummaryTools {
             source = ConversationReviewSource.Capture(detail, first, last);
         }
         await LoadChoicesAsync();
+    }
+
+    private Task ToggleFileAsync(Guid id) => RunAsync(async () => {
+        if (submitted || workflowRange is not { } range || !range.Files.Any(file => file.MessageId == id)) {
+            return;
+        }
+        var next = evidence.Where(file => file.Asset.MessageId != id).ToList();
+        if (next.Count == evidence.Count) {
+            if (evidence.Count >= ConversationRound.MaximumFiles) {
+                throw new ConversationRejectedException("Select up to five files.");
+            }
+            var file = await Files.ReviewAsync(Context.Detail.Summary.MembershipKey, id, lifetime.Token);
+            if (string.IsNullOrWhiteSpace(file.Text)) {
+                throw new ConversationRejectedException("Text workflows need a text or workbook extract. For images, use Ask AI and review its answer first.");
+            }
+            next.Add(file);
+        }
+        workflowInput = ConversationWorkflowPlan.Preview(range, next);
+        evidence.Clear();
+        evidence.AddRange(next);
+    });
+
+    private async Task RunWorkflowAsync() {
+        if (submitted || !HasWorkflowInput || workflowRange is not { } range ||
+            workflows.SingleOrDefault(item => item.VersionId == workflowVersion) is not { } workflow) {
+            return;
+        }
+        var token = lifetime.Token;
+        await Reviews.RequireSourceAsync(range.Whole, token);
+        if (evidence.Count > 0) {
+            await Files.RevalidateAsync(Context.Detail.Summary.MembershipKey, evidence.Select(file => file.Asset).ToArray(), token);
+        }
+        submitted = true;
+        var response = await Workflows.RunAsync(workflow, range.Whole, workflowInput, request, token);
+        token.ThrowIfCancellationRequested();
+        plan = ConversationWorkflowPlan.Parse(response);
+        text = plan.Summary;
     }
 
     private async Task AdvanceAsync() {
@@ -299,6 +369,9 @@ public partial class PrivateConversationSummaryTools {
             throw new UnauthorizedAccessException();
         }
         saved = await Reviews.PublishAsync(publication, source!, selected.Reference, container, title.Trim(), text, lifetime.Token);
+        if (plan is not null) {
+            followUps = plan.Tasks.Select(task => new ConversationFollowUp(task, selected, saved, source!, evidence.ToArray())).ToArray();
+        }
     }
 
     public void Dispose() {

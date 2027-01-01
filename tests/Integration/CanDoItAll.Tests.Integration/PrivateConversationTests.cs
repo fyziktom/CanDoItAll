@@ -145,12 +145,12 @@ public sealed partial class PrivateConversationTests {
         var first = Assert.Single((await Task.WhenAll(a.SendAsync(post), a.SendAsync(post))).Distinct());
         await Assert.ThrowsAsync<ConversationRejectedException>(() => a.SendAsync(post with { Body = "Different" }));
         var second = await a.SendAsync(new(id, Guid.NewGuid(), "Two"));
-        await b.MarkReadAsync(id, first);
+        await b.MarkReadAsync(benSummary.MembershipKey, first);
         await b.SendAsync(new(id, Guid.NewGuid(), "My answer"));
         Assert.Equal(1, await b.UnreadAsync());
         Assert.Equal(1, await a.UnreadAsync());
-        await b.MarkReadAsync(id, second);
-        await b.MarkReadAsync(id, first);
+        await b.MarkReadAsync(benSummary.MembershipKey, second);
+        await b.MarkReadAsync(benSummary.MembershipKey, first);
         Assert.Equal(0, await Connect(app, ben).UnreadAsync());
         Assert.Equal(1, await a.UnreadAsync());
         Assert.Equal(0, await c.UnreadAsync());
@@ -194,7 +194,7 @@ public sealed partial class PrivateConversationTests {
         Assert.Empty(await d.ListAsync());
         Assert.Null(await d.OpenAsync(id));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.SendAsync(new(id, Guid.NewGuid(), "Not admitted")));
-        await Assert.ThrowsAsync<ConversationRejectedException>(() => b.MarkReadAsync(id, before));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => b.MarkReadAsync(invitation, before));
         await b.ChangeMembershipAsync(invitation, ConversationMembershipChange.Accept);
         var otherInvitation = Assert.Single(await c.ListAsync()).MembershipKey;
         await c.ChangeMembershipAsync(otherInvitation, ConversationMembershipChange.Accept);
@@ -229,7 +229,9 @@ public sealed partial class PrivateConversationTests {
         Assert.Empty(await b.SuggestTagsAsync(""));
         Assert.Empty(await b.SearchAsync("Absent"));
         Assert.Empty(await b.SearchAsync("Earlier"));
-        await Assert.ThrowsAsync<ConversationRejectedException>(() => b.MarkReadAsync(id, gap));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => b.MarkReadAsync(rejoined.Summary.MembershipKey, gap));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => b.MarkReadAsync(first.Summary.MembershipKey, current));
+        Assert.Equal(1, await b.UnreadAsync());
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.TagAsync(id, current, "Cross boundary", 2));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.SendAsync(post with { SubmissionId = Guid.NewGuid() }));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.SendAsync(post with { MembershipId = null }));
@@ -265,7 +267,7 @@ public sealed partial class PrivateConversationTests {
         Assert.True(previous.HasOlder);
         Assert.True(previous.HasNewer);
         Assert.Equal(103, await b.UnreadAsync());
-        await b.MarkReadAsync(id, latest.Messages[^1].MessageId);
+        await b.MarkReadAsync(latest.Summary.MembershipKey, latest.Messages[^1].MessageId);
         Assert.Equal(1, await b.UnreadAsync());
         var tag = "  Silový   pohon ";
         await a.TagAsync(id, ids[29], tag, 3);

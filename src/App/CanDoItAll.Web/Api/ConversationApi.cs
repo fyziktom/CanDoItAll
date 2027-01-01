@@ -53,7 +53,7 @@ internal static partial class ConversationApi {
                 "The conversation header and visible participants.");
         group.MapGet(Messages, MessagesAsync).Produces<ConversationHistoryPage>()
             .Describe(ReadConversations, "ListPrivateMessages", "Read a page of visible messages",
-                "Choose at most one of before, after and around. The latest page is the default. Old memberships, resource links and private targets are excluded.",
+                "Choose at most one of before, after and around. The latest page is the default. Chat uploads have a filename and hasAttachment flag. No file bytes, resource links or private targets are returned.",
                 "A chronological message page bounded by the current membership.");
         group.MapPost(Inbox, StartAsync).Produces<ConversationConfirmation>()
             .Describe(WriteConversations, "StartPrivateConversation", "Start a direct conversation or invite a group",
@@ -65,7 +65,7 @@ internal static partial class ConversationApi {
                 "The original or newly confirmed message and conversation IDs.", "Current membership, submission ID and plain text.");
         group.MapPut(Conversation + "/read-state", ReadAsync).Produces(204)
             .Describe(WriteConversations, "MarkPrivateConversationRead", "Acknowledge a visible message",
-                "The personal read boundary only advances. A repeated or older acknowledgement cannot move it backwards.",
+                "The personal read boundary only advances. A repeated or older acknowledgement cannot move it backwards. An acknowledgement from a replaced membership returns 404.",
                 "The observed boundary was applied or already covered.", "The membership and last observed message.");
         group.MapPut(Conversation + "/archive-state", ArchiveAsync).Produces(204)
             .Describe(WriteConversations, "SetPrivateConversationArchive", "Set your personal archive state",
@@ -73,8 +73,8 @@ internal static partial class ConversationApi {
                 "The requested personal archive state is set.", "Current membership and desired archive state.");
         group.MapPost(Members, InviteAsync).Produces(204)
             .Describe(ManageConversationMembers, "InvitePrivateConversationMember", "Invite a group member",
-                "Only the group owner can invite another account. An invitation does not grant access to prior messages.",
-                "The membership invitation was created.", "Owner membership and the account to invite.");
+                $"Only the group owner can invite another account. By default, prior messages are hidden. Setting includeHistory to true also requires {ReadConversations} and shares earlier messages and chat uploads after acceptance.",
+                "The membership invitation was created.", "Owner membership, account to invite and optional history choice.");
         group.MapPost(OwnMembership + "/accept", AcceptAsync).Produces(204)
             .Describe(WriteConversations, "AcceptPrivateConversationInvitation", "Accept a group invitation",
                 "Only the named invitee can join. Earlier messages are visible only if the invitation includes history.", "Membership is now active.");

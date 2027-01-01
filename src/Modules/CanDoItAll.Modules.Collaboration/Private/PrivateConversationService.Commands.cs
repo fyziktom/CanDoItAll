@@ -129,13 +129,13 @@ public sealed partial class PrivateConversationService {
             chat.UpdatedAtUtc = now;
         }, allowInvitation: change is ConversationMembershipChange.Accept or ConversationMembershipChange.Leave, expected: expected);
 
-    public Task MarkReadAsync(Guid conversationId, Guid messageId, CancellationToken token = default) =>
-        ChangeAsync(conversationId, token, async (db, _, member, _) => {
+    public Task MarkReadAsync(ConversationMembershipKey expected, Guid messageId, CancellationToken token = default) =>
+        ChangeAsync(expected.ConversationId, token, async (db, _, member, _) => {
             var sequence = await Visible(db, member).Where(message => message.Id == messageId)
                 .Select(message => (long?)message.Sequence).SingleOrDefaultAsync(token)
                 ?? throw new ConversationRejectedException(Unavailable, ConversationFailure.Unavailable);
             member.LastRead = Math.Max(member.LastRead, sequence);
-        });
+        }, expected: expected);
 
     public Task ArchiveAsync(ConversationMembershipKey expected, bool archived, CancellationToken token = default) =>
         ChangeAsync(expected.ConversationId, token, (_, _, member, _) => {
@@ -182,7 +182,7 @@ public sealed partial class PrivateConversationService {
                     (agentLedger is null || !await agentLedger.CanNotifyAsync(request.ConversationId, request.MembershipId, reference.Id, token))) {
                     throw new ConversationRejectedException("That transcript cannot be shared here.");
                 }
-                if (reference is not null && !await CanReferenceAsync(reference, token)) {
+                if (reference is not null && await ResolveReferenceAsync(reference, token) is null) {
                     throw new ConversationRejectedException("That reference is unavailable.");
                 }
                 var author = actor.DisplayName;
@@ -233,10 +233,10 @@ public sealed partial class PrivateConversationService {
     private static ConversationReference? ReferenceOf(PrivateMessage message) => message.TargetKind is { } kind &&
         message.TargetId is { } id ? new(kind, id, message.TargetProjectId, message.TargetLifetimeId) : null;
 
-    private async Task<bool> CanReferenceAsync(ConversationReference target, CancellationToken token) {
+    private async Task<ConversationLink?> ResolveReferenceAsync(ConversationReference target, CancellationToken token) {
         if (target.Id == Guid.Empty || target.ProjectId == Guid.Empty || target.LifetimeId == Guid.Empty ||
             !Enum.IsDefined(target.Kind)) {
-            return false;
+            return null;
         }
         var valid = target.Kind switch {
             ConversationTargetKind.AgentTranscript or ConversationTargetKind.Contact or ConversationTargetKind.ProcessDefinition or
@@ -251,6 +251,7 @@ public sealed partial class PrivateConversationService {
                 target.ProjectId.HasValue && target.LifetimeId.HasValue,
             _ => false
         };
-        return valid && (await links.ResolveAsync(target, token))?.Reference == target;
+        var link = valid ? await links.ResolveAsync(target, token) : null;
+        return link?.Reference == target ? link : null;
     }
 }

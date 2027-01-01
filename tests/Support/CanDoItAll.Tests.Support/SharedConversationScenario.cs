@@ -78,7 +78,9 @@ public sealed record SharedConversationScenario(Project Project, Guid SummaryDef
         var cloud = await ProviderAsync(new ProviderProfileEditorModel {
             Name = CloudProviderName, Kind = ProviderKind.OpenAi, Transport = ProviderTransportKind.ChatCompletions,
             BaseUrl = "https://api.openai.com/v1", ApiKeyEnvironmentVariable = $"secret:{secret:D}", DefaultModel = CloudModel,
-            SuggestedModels = [CloudModel], IsEnabled = true
+            SuggestedModels = [CloudModel], IsEnabled = true,
+            ModelPrices = ProviderPricingDefaults.CreateDefaultEditorModels(ProviderKind.OpenAi, CloudModel)
+                .Where(price => price.Model == CloudModel).ToList()
         });
         var local = await ProviderAsync(new ProviderProfileEditorModel {
             Name = "Ollama on this computer", Kind = ProviderKind.Ollama, Transport = ProviderTransportKind.ChatCompletions,

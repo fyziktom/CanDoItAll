@@ -15,6 +15,58 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
     }
 
     [Fact]
+    public async Task Changing_the_end_of_a_tag_range_retains_the_typed_tag_and_count() {
+        var view = Workspace.AgentChat();
+        var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
+        await cut.InvokeAsync(() => cut.FindAll("[data-testid=private-tag]")[1].ClickAsync(new MouseEventArgs()));
+        Assert.Same(view.Detail.Messages[1], view.Picker.Entry);
+        cut.Render();
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-name]").Input("Inspection shift"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-last-2]").ClickAsync(new MouseEventArgs()));
+        var first = view.Detail.Messages[0];
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-end]").Change(first.MessageId.ToString()));
+        Assert.Same(first, view.Picker.Entry);
+        Assert.Equal("Inspection shift", view.Picker.Query);
+        Assert.Equal(2, view.Picker.TagCount);
+    }
+
+    [Fact]
+    public async Task Editing_a_tag_search_hides_the_previous_hits_and_pager() {
+        var view = new Workspace();
+        await view.ShowAsync(ConversationPanel.Search);
+        view.Picker.Query = view.Picker.AppliedQuery = "Inspection";
+        view.Picker.Searched = true;
+        view.Picker.Results = new([new(view.Detail.Summary.ConversationId, view.Detail.Messages[0].MessageId,
+            "First chat", "Safety inspection")], true);
+        var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
+        Assert.Single(cut.FindAll("[data-testid=private-hit]"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-search-next]").ClickAsync(new MouseEventArgs()));
+        Assert.Equal(CollaborationMessageWindow.Size, view.Picker.HitOffset);
+        view.Loading = true;
+        cut.Render();
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-search-previous]").ClickAsync(new MouseEventArgs()));
+        Assert.Equal(0, view.Picker.HitOffset);
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-search-query]").Input("Different tag"));
+        Assert.Empty(cut.FindAll("[data-testid=private-hit]"));
+        Assert.Empty(cut.FindAll("[data-testid=private-search-next]"));
+    }
+
+    [Fact]
+    public void A_link_only_task_message_explains_lost_access_and_removes_the_open_action() {
+        var view = new Workspace();
+        var entry = new ConversationEntry(Guid.NewGuid(), 20, new(Guid.NewGuid(), "Sender"), string.Empty, DateTimeOffset.UnixEpoch,
+            [], new(ConversationTargetKind.Task, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()));
+        var cut = Render<PrivateConversationTranscript>(parameters => parameters.Add(item => item.View, view)
+            .Add(item => item.Detail, view.Detail with { Messages = [entry] }));
+        Assert.Single(cut.FindAll("[data-testid=private-open-link]"));
+        Assert.Empty(cut.FindAll("[data-testid=private-link-unavailable]"));
+
+        cut.Render(parameters => parameters.Add(item => item.Detail, view.Detail with { Messages = [entry with { Reference = null }] }));
+        Assert.Empty(cut.FindAll("[data-testid=private-open-link]"));
+        Assert.Contains("Check your access with the sender", cut.Find("[data-testid=private-link-unavailable]").TextContent);
+    }
+
+    [Fact]
     public async Task Message_body_stays_text_and_actions_use_the_original_rendered_entry_and_editor() {
         var view = new Workspace();
         var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
@@ -301,6 +353,7 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         public ConversationSummary? Invitation => null;
         public ConversationDetail Detail { get; private set; }
         public Guid? Anchor => null;
+        public long JumpVersion => 0;
         public ConversationPosition? Position => null;
         public void Remember(Guid membershipId, Guid? messageId, double offset) => throw new NotSupportedException();
         public ConversationComposer Composer { get; }
@@ -315,7 +368,7 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         public ConversationPicker Picker { get; private set; } = new(ConversationPanel.None);
         public bool Archived => false;
         public int Offset => 0;
-        public bool Loading => false;
+        public bool Loading { get; set; }
         public bool Saving { get; set; }
         public bool Dirty => Composer.IsDirty;
         public string? Error => null;
@@ -407,8 +460,9 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         public Task RefreshAsync() => throw new NotSupportedException();
         public Task SelectAsync(Guid? conversationId, Guid? messageId = null) => throw new NotSupportedException();
         public Task ListAsync(bool archived, int offset) => throw new NotSupportedException();
-        public Task FindAsync(ConversationPicker picker) {
+        public Task FindAsync(ConversationPicker picker, int hitOffset = 0) {
             Searched = picker;
+            picker.HitOffset = hitOffset;
             return Task.CompletedTask;
         }
 

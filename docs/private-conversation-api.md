@@ -12,7 +12,7 @@ Use the [account administration API](api-user-access.md) to assign each required
 | --- | --- |
 | `api.collaboration.read` | Inbox, header, messages, submission lookup, change feed and the private OpenAPI document |
 | `api.collaboration.write` | Start a direct conversation, send text, acknowledge messages, archive, restore, accept or decline invitations and leave a group |
-| `api.collaboration.members.manage` | Invite or remove members of a group the caller owns. Starting a group requires both this scope and write access. |
+| `api.collaboration.members.manage` | Invite or remove members of a group the caller owns. Starting a group also requires write access. Including group history in an invitation also requires read access. |
 
 Grant read as well as write when a client needs to discover its membership ID. An operation on one conversation never establishes membership of another. After a removal and reinvitation the client must obtain the new membership ID, accept again and start from the newly visible history.
 
@@ -20,7 +20,9 @@ With `Api:OpenApiEnabled=true`, read the family contract at `GET /api/collaborat
 
 ## Routes
 
-All paths below are relative to `/api/collaboration`. Send JSON bodies with `Content-Type: application/json`. The HTTP body limit is 128 KiB. Unknown JSON properties are rejected. The server supplies the author identity. This API returns visible text and tags while omitting resource references, agent attachments and private link targets.
+All paths below are relative to `/api/collaboration`. Send JSON bodies with `Content-Type: application/json`. The HTTP body limit is 128 KiB. Unknown JSON properties are rejected. The server supplies the author identity.
+
+Each message includes visible text, tags and two flags. Use `fromAgent` to distinguish an agent response from a human message and `hasAttachment` to distinguish a chat upload from plain text such as `review.xlsx`. An upload's text is its filename. The API omits file bytes, download URLs, resource references and private link targets. Use the [conversation review workflow in the application](architecture/conversations-api-readiness.md) to analyze file contents.
 
 | Method and path | Behavior |
 | --- | --- |
@@ -29,10 +31,10 @@ All paths below are relative to `/api/collaboration`. Send JSON bodies with `Con
 | `GET /conversations/{id}` | Read the header and visible participants. Only the owner receives membership IDs for other participants. |
 | `GET /conversations/{id}/messages` | Get the latest page, or choose one of `before`, `after` (exclusive sequence) or `around` (message ID). Set `take` from 1 to 50. Results are chronological. |
 | `POST /conversations/{id}/messages` | Supply `membershipId`, a fresh `submissionId` and plain `text` of up to 16000 UTF-16 code units. |
-| `PUT /conversations/{id}/read-state` | Supply `membershipId` and the last visible `messageId` observed. The read boundary only advances. |
+| `PUT /conversations/{id}/read-state` | Supply `membershipId` and the last visible `messageId` observed. The read boundary only advances. A replaced membership returns 404 even when the new membership can see that message. |
 | `PUT /conversations/{id}/archive-state` | Supply `membershipId` and `archived`. New messages restore inbox visibility. |
-| `POST /conversations/{id}/members` | The owner supplies their own `membershipId` and the invitee's `userId`. |
-| `POST /conversations/{id}/members/{membershipId}/accept` | The invited user joins. Messages from before acceptance remain hidden. |
+| `POST /conversations/{id}/members` | The owner supplies their own `membershipId` and the invitee's `userId`. Optional `includeHistory` defaults to false. |
+| `POST /conversations/{id}/members/{membershipId}/accept` | The invited user joins. Earlier messages become visible only if the invitation included history. |
 | `POST /conversations/{id}/members/{membershipId}/leave` | Leave as a non-owner. Use `?invited=true` to decline an invitation. |
 | `DELETE /conversations/{id}/members/{membershipId}?ownerMembershipId={owner}` | The group owner ends this exact member's access or revokes the invitation. |
 | `GET /operations/{submissionId}` | Find the caller's confirmed start and post identifiers while that membership remains visible. |
@@ -40,6 +42,12 @@ All paths below are relative to `/api/collaboration`. Send JSON bodies with `Con
 | `GET /events` | Receive server-sent changes for one membership. |
 
 Start and post requests are independently idempotent per author and submission ID. An identical retry returns the same ID. Reusing a key with different normalized content or destination returns 409. After a lost response, query the receipt and retry with the same request and key. A missing receipt cannot prove rollback. Setting the same read or archive state twice is safe.
+
+## Inviting a member with history
+
+Ask the group owner to confirm the recipient and the scope of sharing before sending `includeHistory: true`. After acceptance the recipient can read the owner's visible group history, including messages sent while the invitation was pending, and open the associated chat uploads in the application. This choice applies to one invitation. Omit the flag to share only messages sent after acceptance.
+
+The recipient can check `invitationIncludesHistory` on their inbox entry. The owner sees the same flag on the pending participant in the conversation header. A pending invitation grants no message or event access. Once accepted, the flag returns to false. Determine the new member's visible history from their messages page.
 
 ## Resuming a subscription
 

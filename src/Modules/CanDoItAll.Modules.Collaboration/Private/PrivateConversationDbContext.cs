@@ -9,7 +9,8 @@ public sealed class PrivateConversationDbContext(DbContextOptions<PrivateConvers
             (message, file) => new MemberMessageText {
                 Id = message.Id, ConversationId = message.ConversationId, Sequence = message.Sequence,
                 AuthorName = message.AuthorName, CreatedAtUtc = message.CreatedAtUtc,
-                Body = file == null ? message.Body : file.Name
+                Body = file == null ? message.Body : file.Name,
+                UploadName = file == null ? null : file.Name
             });
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
@@ -35,6 +36,7 @@ public sealed class PrivateConversationDbContext(DbContextOptions<PrivateConvers
 }
 
 internal sealed class MemberMessageText {
+    public string? UploadName { get; init; }
     public Guid Id { get; init; }
     public Guid ConversationId { get; init; }
     public long Sequence { get; init; }

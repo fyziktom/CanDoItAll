@@ -80,7 +80,10 @@ public sealed partial class PrivateConversationService {
                                 select new ConversationChatAgent(agent.AgentId, agent.Name, sponsor.UserId)).ToArrayAsync(token);
             return new(summary, members, messages,
                 messages.Length > 0 && messages[0].Sequence > row.Member.JoinedAfter + 1,
-                messages.Length > 0 && messages[^1].Sequence < row.Chat.LastSequence) { Agents = agents };
+                messages.Length > 0 && messages[^1].Sequence < row.Chat.LastSequence) {
+                Agents = agents,
+                TailSequence = row.Chat.LastSequence
+            };
         }, token, async (db, user, detail) => {
             if (detail is null) {
                 return null;
@@ -142,22 +145,24 @@ public sealed partial class PrivateConversationService {
             .Select(file => new { file.MessageId, file.Name, file.Thumbnail })
             .ToDictionaryAsync(file => file.MessageId, file => new ConversationFileInfo(file.Name, file.Thumbnail), token);
         var result = new ConversationEntry[messages.Length];
-        var authorization = new Dictionary<ConversationReference, bool>();
+        var resolved = new Dictionary<ConversationReference, ConversationLink?>();
         for (var index = 0; index < messages.Length; index++) {
             var message = messages[index];
             var reference = ReferenceOf(message);
+            ConversationLink? link = null;
             if (reference is not null) {
-                if (!authorization.TryGetValue(reference, out var allowed)) {
-                    allowed = await CanReferenceAsync(reference, token);
-                    authorization.Add(reference, allowed);
+                if (!resolved.TryGetValue(reference, out link)) {
+                    link = await ResolveReferenceAsync(reference, token);
+                    resolved.Add(reference, link);
                 }
-                if (!allowed) {
-                    reference = null;
-                }
+                reference = link?.Reference;
             }
             var attachment = attachments.GetValueOrDefault(message.Id);
             result[index] = new(message.Id, message.Sequence, new(message.AuthorId, message.AuthorName),
-                attachment?.Name ?? message.Body, message.CreatedAtUtc, tags[message.Id].ToArray(), reference, message.AgentId) { Attachment = attachment };
+                attachment?.Name ?? message.Body, message.CreatedAtUtc, tags[message.Id].ToArray(), reference, message.AgentId) {
+                Attachment = attachment,
+                TaskLabel = reference?.Kind is ConversationTargetKind.Task or ConversationTargetKind.GanttTask ? link?.Label : null
+            };
         }
         return result;
     }

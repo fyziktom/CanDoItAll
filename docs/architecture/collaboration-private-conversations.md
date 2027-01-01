@@ -146,6 +146,34 @@ a ověřte stav v cílovém projektu nebo v Simple Chats. Nový požadavek můž
 vytvořit další blok nebo způsobit další účtování. Uživatelské rozhraní při
 neznámém výsledku automaticky neodesílá podklady znovu.
 
+### Souhrn a navazující úkoly přes workflow
+
+V **Review** nastavte první a poslední zprávu. Pro starší historii zadejte číslo
+první zprávy. **Summary and tasks with workflow** uzamkne tento rozsah včetně
+zpráv mimo aktuální stránku. Nová zpráva ani rozepsaná odpověď do výběru nevstoupí.
+V seznamu vyberte až pět přímých textových příloh nebo sešitů XLSX. Stejnojmenné
+soubory rozliší odesílatel a číslo zprávy. Nezaškrtnuté soubory se v náhledu pro
+model neobjeví. Zpráva, do které člověk sám napsal název souboru, zůstane textem.
+Pro snímky a další netextové podklady použijte nejprve agenta s příslušnou podporou.
+
+Sdílený účet potřebuje čtení a spouštění workflow i přímé oprávnění číst a spustit
+danou definici. Nabídka obsahuje podporované aktivní textové definice s posledním
+voláním modelu před koncem. Povinný vstup může být pouze text v `$.text`.
+**Run workflow** spustí vybranou verzi po další kontrole přístupu a souborů.
+Náhled včetně pokynů a výtahů musí mít nejvýše 8 000 znaků. Delší výběr zkraťte
+nebo využijte postupné shrnutí přes Simple Chat. Obsah náhledu dostane poskytovatel
+a může se uchovat v historii běhu. Nejasný výsledek nejprve prověřte v historii.
+
+Workflow vrací JSON s textem `summary` a polem `tasks` pro nejvýše osm návrhů.
+Přesný tvar je v náhledu. Zkontrolujte text a zvolte **Save to Project Structure**.
+Schválení bloku samo nevytvoří žádný úkol. Každý návrh otevřete samostatně,
+zkontrolujte termín a přiřazení v **Assign details** a potvrďte. Úkol vznikne
+v hlavním backlogu stejného projektu s odkazem na blok. V konverzaci uvidí čtenáři
+s přístupem k úkolu jeho aktuální název a odkaz. Ostatní dostanou u samotného odkazu
+vysvětlení bez názvu. Kopírování originálů pod konkrétní úkol se zapíná zvlášť pro každý návrh.
+Neschválené návrhy jsou součástí otevřené kontroly a po jejím zahození je nelze
+obnovit z uloženého bloku.
+
 ## Projekty a výběr cíle
 
 Úkoly, publikace souhrnů a uložení souboru používají stejný seznam projektů. Filtr podle stavu a hledání názvu se uplatní před stránkováním.
@@ -176,6 +204,10 @@ Při ručním zadání se model nevolá. V editoru **Assign details** použijte 
 Tím se změny přenesou do návrhu. **Create task and link** vytvoří úkol v hlavním backlogu a vloží odkaz do konverzace.
 
 ## Návrh tagu nad vybranými zprávami
+
+Výsledky hledání mají samostatné stránky. Kliknutím na výsledek přejdete
+na přesnou zprávu. Příchod nové zprávy během čtení historie zachová rozepsanou
+odpověď a místo v historii. Po odeslání se konverzace vrátí k nejnovějším zprávám.
 
 Nástroj **Tags** umožňuje změnit poslední zprávu, počet předcházejících zpráv ve výběru a použít rychlé značky.
 Například vlajku uloženou jako `marker:flag` najdete opět kliknutím na stejnou ikonu v hledání. Výsledek otevře a zvýrazní přesnou zprávu.

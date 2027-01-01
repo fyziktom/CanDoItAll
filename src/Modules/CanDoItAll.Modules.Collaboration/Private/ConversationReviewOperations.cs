@@ -9,6 +9,8 @@ namespace CanDoItAll.Modules.Collaboration;
 public enum ConversationReviewKind { Summary, Tags, TaskTitle, PublishBlock }
 
 public sealed record ConversationReviewSource(Guid ConversationId, Guid MembershipId, Guid[] Messages, string Text) {
+    internal const string UploadPlaceholder = "[Chat upload]";
+
     public static ConversationReviewSource Capture(ConversationDetail detail, Guid first, Guid last) {
         var rows = detail.Messages.SkipWhile(message => message.MessageId != first)
             .TakeWhile(message => message.MessageId != last).ToList();
@@ -21,7 +23,7 @@ public sealed record ConversationReviewSource(Guid ConversationId, Guid Membersh
         if (rows[0].MessageId != first || rows.Count != end.Sequence - rows[0].Sequence + 1) {
             throw new ConversationRejectedException("A selected message is missing. Review the source again.");
         }
-        var text = string.Join("\n\n", rows.Select(row => row.Body));
+        var text = string.Join("\n\n", rows.Select(row => row.Attachment is null ? row.Body : UploadPlaceholder));
         if (string.IsNullOrWhiteSpace(text) || text.Length > ConversationLimits.Body) {
             throw new ConversationRejectedException("Choose a shorter selection with message text.");
         }
@@ -70,7 +72,7 @@ public sealed partial class ConversationReviewOperations(IDbContextFactory<Priva
                               member.State == ConversationMembership.Active && entry.Sequence > member.JoinedAfter &&
                               source.Messages.Contains(entry.Id)
                           orderby entry.Sequence
-                          select new { entry.Id, entry.Sequence, entry.Body }).ToArrayAsync(token);
+                          select new { entry.Id, entry.Sequence, Body = entry.UploadName == null ? entry.Body : ConversationReviewSource.UploadPlaceholder }).ToArrayAsync(token);
         if (!rows.Select(row => row.Id).SequenceEqual(source.Messages) ||
             rows[^1].Sequence - rows[0].Sequence + 1 != rows.Length ||
             string.Join("\n\n", rows.Select(row => row.Body)) != source.Text ||

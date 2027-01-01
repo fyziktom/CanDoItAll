@@ -40,6 +40,7 @@ public partial class PrivateConversationTools {
     private string taskDraft = string.Empty;
     private ConversationReview? taskSource;
     private string? taskSuggestion;
+    private ConversationFollowUp? followUp;
     private bool submitted;
     private ConversationTaskRequest? request;
     private ProjectTaskEstimate? taskEstimate;
@@ -72,6 +73,46 @@ public partial class PrivateConversationTools {
         }
         title = suggestion;
         await ShowTaskAsync();
+    });
+
+    private Task PrepareFollowUpAsync(ConversationFollowUp item) => RunAsync(async () => {
+        if (request is not null || HasTaskInput || followUp is not null) {
+            ChangePanel(Tool.Project);
+            throw new ConversationRejectedException("Finish or clear this draft, then return to Review to choose another action.");
+        }
+        if (item.CreatedTaskId.HasValue || item.Source.MembershipId != Context.Detail.Summary.MembershipId ||
+            item.Source.ConversationId != Context.Detail.Summary.ConversationId ||
+            item.Project.Reference.LifetimeId is not { } projectLifetime) {
+            throw new ConversationRejectedException("Check the conversation and project before creating this task.");
+        }
+        var token = lifetime.Token;
+        var options = await Tasks.OptionsAsync(item.Project.Reference.Id, projectLifetime, token);
+        if (await Links.ResolveAsync(item.Block.Reference, token) is null) {
+            throw new ConversationRejectedException("The published summary is no longer available.");
+        }
+        var notes = $"{item.Task.Notes()}\n\nSummary · {item.Block.Route}".Trim();
+        if (notes.Length > 2000) {
+            throw new ConversationRejectedException("The proposal is too long to include a summary link. Edit the task manually.");
+        }
+        token.ThrowIfCancellationRequested();
+        ChangePanel(Tool.Project);
+        ClearTask();
+        SelectTaskProject(item.Project);
+        followUp = item;
+        proposedEvidence = item.Files.ToArray();
+        publishTaskFiles = false;
+        title = item.Task.Title.Trim();
+        taskNotes = notes;
+        start = item.Task.Start() ?? NextStart();
+        hours = item.Task.Hours ?? 1;
+        taskResource = item.Task.Match(item.Source.Text, options.Resources);
+        taskSuggestion = "Workflow proposal · Review the schedule and assignment before posting.";
+        if (item.Task.Start() is null || !item.Task.Hours.HasValue) {
+            taskSuggestion += " Missing values use tomorrow at 09:00 UTC or one hour.";
+        }
+        if (!string.IsNullOrWhiteSpace(item.Task.Assignee) && taskResource is null) {
+            taskSuggestion += $" Unconfirmed assignee: {item.Task.Assignee}.";
+        }
     });
 
     private async Task ShowTaskAsync() {
@@ -196,6 +237,7 @@ public partial class PrivateConversationTools {
     }
 
     private void ClearTask() {
+        followUp = null;
         proposedEvidence = [];
         title = string.Empty;
         taskNotes = string.Empty;
@@ -250,7 +292,7 @@ public partial class PrivateConversationTools {
             return;
         }
         var summary = Context.Detail.Summary;
-        request = new(Guid.NewGuid(), summary.ConversationId, summary.MembershipId, projectId, TaskLifetime,
+        request = new(followUp?.OperationId ?? Guid.NewGuid(), summary.ConversationId, summary.MembershipId, projectId, TaskLifetime,
             title.Trim(), DateTime.SpecifyKind(start, DateTimeKind.Utc), TimeSpan.FromHours((double)hours));
     }
 
@@ -270,6 +312,11 @@ public partial class PrivateConversationTools {
         submitted = true;
         ConversationTaskResult result;
         try {
+            if (followUp is not null && (request.MembershipId != followUp.Source.MembershipId ||
+                request.ProjectId != followUp.Project.Reference.Id || request.LifetimeId != followUp.Project.Reference.LifetimeId ||
+                await Links.ResolveAsync(followUp.Block.Reference, lifetime.Token) is null)) {
+                throw new ConversationRejectedException("The source summary or destination changed. Check the project.", ConversationFailure.Unavailable);
+            }
             result = await Tasks.CreateAsync(request, lifetime.Token, new(taskNotes.Trim(), TaskSelection, taskEstimate) {
                 Assets = publishTaskFiles ? proposedEvidence.Select(file => file.Asset).ToArray() : null
             });
@@ -284,9 +331,14 @@ public partial class PrivateConversationTools {
         }
         request = null;
         submitted = false;
+        var completed = followUp;
+        if (completed is not null) {
+            completed.CreatedTaskId = result.TaskId;
+            completed.CreatedTitle = title.Trim();
+        }
         ClearTask();
-        panel = Tool.None;
-        status = "Task created and linked.";
+        panel = completed is null ? Tool.None : Tool.Review;
+        status = completed is null ? "Task created and linked." : null;
         await Context.Refresh.InvokeAsync();
     }
 }

@@ -32,6 +32,7 @@ public sealed class PrivateConversationSession(
     public ConversationComposer? Composer { get; private set; }
     public ConversationPicker Picker { get; private set; } = new(ConversationPanel.None);
     public Guid? Anchor => location.MessageId;
+    public long JumpVersion { get; private set; }
     public ConversationSummaryDestination? SummaryDestination => location.SummaryDestination;
     public ConversationPosition? Position => Detail is { } detail && positions.TryGetValue(detail.Summary.ConversationId, out var position)
         && position.MembershipId == detail.Summary.MembershipId ? position : null;
@@ -210,6 +211,9 @@ public sealed class PrivateConversationSession(
                 }
                 Detail = previous is not null && window?.Direction != CollaborationMessageDirection.Latest
                     ? Merge(previous, current, requested.Direction) : current;
+                if (window?.Direction == CollaborationMessageDirection.Latest) {
+                    JumpVersion++;
+                }
                 if (Anchor is { } selected && (window?.Direction == CollaborationMessageDirection.Latest || !Detail.Messages.Any(entry => entry.MessageId == selected))) {
                     location = location with { ConversationId = summary.ConversationId, MessageId = null };
                     publish(location, UrlHistoryMode.Replace);
@@ -217,7 +221,7 @@ public sealed class PrivateConversationSession(
             }
             if (Picker is { Searched: true } picker && picker.Panel is not (ConversationPanel.Ask or ConversationPanel.Members or ConversationPanel.Agents) &&
                 picker.Step != AgentWizardStep.Choose) {
-                await PopulateAsync(picker, picker.AppliedQuery, token);
+                await PopulateAsync(picker, picker.AppliedQuery, token, picker.HitOffset);
             }
             if (countsChanged) {
                 await RefreshBadgeAsync();
@@ -311,15 +315,15 @@ public sealed class PrivateConversationSession(
             ? FindAsync(Picker) : Task.CompletedTask;
     }
 
-    public Task FindAsync(ConversationPicker picker) {
+    public Task FindAsync(ConversationPicker picker, int hitOffset = 0) {
         if (picker != Picker) {
             return Task.CompletedTask;
         }
         commandError = null;
-        return QueryAsync(token => PopulateAsync(picker, picker.SearchQuery, token));
+        return QueryAsync(token => PopulateAsync(picker, picker.SearchQuery, token, hitOffset));
     }
 
-    private async Task PopulateAsync(ConversationPicker picker, string query, CancellationToken token) {
+    private async Task PopulateAsync(ConversationPicker picker, string query, CancellationToken token, int hitOffset) {
         var actor = Actor?.UserId;
         switch (picker.Panel) {
             case ConversationPanel.Ask when Detail is { } detail && Composer is { } composer:
@@ -347,9 +351,10 @@ public sealed class PrivateConversationSession(
                 picker.Links = targets;
                 break;
             case ConversationPanel.Search:
-                var hits = await owner.SearchAsync(query, token);
+                var results = await owner.SearchPageAsync(query, hitOffset, token);
                 await RequireActorAsync(actor, token);
-                picker.Hits = hits;
+                picker.Results = results;
+                picker.HitOffset = hitOffset;
                 break;
             case ConversationPanel.Tag:
                 var suggestions = await owner.SuggestTagsAsync(query, token);
@@ -433,17 +438,16 @@ public sealed class PrivateConversationSession(
                 await rounds.SetAgentsAsync(detail.Summary.MembershipKey, agents, token);
             } else if (picker.Panel == ConversationPanel.Ask && picker.Round is { } request &&
                 request.SubmissionId == composer.SubmissionId && request.Question == composer.Body?.Trim() && composer.Reference is null) {
+                var submitted = composer.Body;
                 commandError = await rounds.ExecuteAsync(request, agents, token);
-                if (Composer == composer) {
-                    Composer = new(composer.MembershipId);
-                }
+                RetireDraft(detail.Summary.ConversationId, composer, submitted, null);
             } else {
                 throw new ConversationRejectedException("The draft changed. Review the question again.");
             }
             if (Picker == picker) {
                 Picker = new(ConversationPanel.None);
             }
-        }, () => picker.Unconfirmed = true);
+        }, () => picker.Unconfirmed = true, picker.Panel == ConversationPanel.Ask ? detail.Summary.MembershipKey : null);
     }
 
     public Task StartAsync(ConversationPicker picker) {
@@ -487,7 +491,7 @@ public sealed class PrivateConversationSession(
 
     public Task MarkReadAsync(ConversationDetail detail) =>
         Detail == detail && !detail.HasNewer && detail.Messages.Count > 0
-            ? SaveAsync(token => owner.MarkReadAsync(detail.Summary.ConversationId, detail.Messages[^1].MessageId, token))
+            ? SaveAsync(token => owner.MarkReadAsync(detail.Summary.MembershipKey, detail.Messages[^1].MessageId, token))
             : Task.CompletedTask;
 
     public Task ArchiveAsync(ConversationSummary summary) => Selected(summary)
@@ -503,12 +507,24 @@ public sealed class PrivateConversationSession(
         var request = new SendConversationMessage(detail.Summary.ConversationId, composer.SubmissionId, composer.Body, composer.Reference, composer.MembershipId);
         return SaveAsync(async token => {
             await owner.SendAsync(request, token);
-            if (Composer == composer) {
-                Composer = new(composer.MembershipId);
-            } else if (drafts.GetValueOrDefault(request.ConversationId) == composer) {
-                drafts.Remove(request.ConversationId);
+            RetireDraft(request.ConversationId, composer, request.Body, request.Reference);
+        }, () => composer.Unconfirmed = true, detail.Summary.MembershipKey);
+    }
+
+    private void RetireDraft(Guid conversationId, ConversationComposer submitted, string? body, ConversationReference? reference) {
+        var next = new ConversationComposer(submitted.MembershipId) {
+            Body = submitted.Body == body ? null : submitted.Body,
+            Reference = submitted.Reference == reference ? null : submitted.Reference
+        };
+        if (Composer == submitted) {
+            Composer = next;
+        } else if (drafts.GetValueOrDefault(conversationId) == submitted) {
+            if (next.IsDirty) {
+                drafts[conversationId] = next;
+            } else {
+                drafts.Remove(conversationId);
             }
-        }, () => composer.Unconfirmed = true);
+        }
     }
 
     public void Discard(ConversationComposer composer) {
@@ -535,7 +551,8 @@ public sealed class PrivateConversationSession(
         });
     }
 
-    private async Task SaveAsync(Func<CancellationToken, Task> save, Action? uncertain = null) {
+    private async Task SaveAsync(Func<CancellationToken, Task> save, Action? uncertain = null,
+        ConversationMembershipKey? sentFrom = null) {
         if (disposed || Saving) {
             return;
         }
@@ -568,7 +585,12 @@ public sealed class PrivateConversationSession(
             }
         }
         if (!disposed) {
-            await RefreshAsync();
+            if (sentFrom is { } sent && Detail is { } active && active.Summary.MembershipKey == sent &&
+                (active.HasNewer || Anchor.HasValue || Position is not null)) {
+                await ReadAsync(CollaborationMessageWindow.Latest);
+            } else {
+                await RefreshAsync();
+            }
             await RefreshBadgeAsync();
         }
     }

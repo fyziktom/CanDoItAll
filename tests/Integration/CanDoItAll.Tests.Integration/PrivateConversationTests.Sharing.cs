@@ -202,6 +202,12 @@ public sealed partial class PrivateConversationTests {
         Assert.Null(omitted.Attachment);
         Assert.DoesNotContain(original.Name, omitted.Body);
         Assert.Equal("revision"u8.ToArray(), (await c.ReadFileAsync(key, reader.Messages[1].MessageId, default))!.Content);
+        var factory = app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>();
+        var reviews = new ConversationReviewOperations(factory, new Accounts(cara, [anna, ben, cara]), TimeProvider.System);
+        var initial = await reviews.SelectAsync(key, 1, 2, default);
+        var revision = new ConversationFileChoice(reader.Messages[1].MessageId, 2, ben.DisplayName, original.Name);
+        Assert.Equal(revision, Assert.Single(initial.Files));
+        Assert.DoesNotContain(original.Name, initial.Transcript, StringComparison.Ordinal);
         var later = await a.SendFileAsync(owner, Guid.NewGuid(), original, default);
         var review = (await a.MissingGroupFilesAsync(groupKey))!;
         Assert.Equal(first, Assert.Single(review.Files).MessageId);
@@ -217,9 +223,18 @@ public sealed partial class PrivateConversationTests {
         var restored = (await c.OpenAsync(id))!;
         Assert.Equal(original.Name, restored.Messages[0].Body);
         Assert.Equal(original.Content, (await c.ReadFileAsync(key, omitted.MessageId, default))!.Content);
-        var factory = app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>();
-        var reviews = new ConversationReviewOperations(factory, new Accounts(cara, [anna, ben, cara]), TimeProvider.System);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => reviews.RequireAsync(initial.Whole, default).AsTask());
         await reviews.RequireAsync(ConversationReviewSource.Capture(restored, omitted.MessageId, omitted.MessageId), default);
+        var uploads = await reviews.SelectAsync(key, 1, 2, default);
+        var recovered = new ConversationFileChoice(omitted.MessageId, 1, anna.DisplayName, original.Name);
+        Assert.Equal(new[] { recovered, revision }, uploads.Files);
+        Assert.Empty(uploads.Transcript);
+        Assert.DoesNotContain(original.Name, uploads.Whole.Text, StringComparison.Ordinal);
+        var plainText = await c.SendAsync(new(id, Guid.NewGuid(), original.Name));
+        var mixed = await reviews.SelectAsync(key, 1, 3, default);
+        Assert.Equal(uploads.Files, mixed.Files);
+        Assert.Equal(new[] { recovered.MessageId, revision.MessageId, plainText }, mixed.Whole.Messages);
+        Assert.Equal($"#3 {cara.DisplayName} · {original.Name}", mixed.Transcript.TrimEnd());
         await c.TagAsync(id, omitted.MessageId, "evidence");
         Assert.Equal(omitted.MessageId, Assert.Single(await c.SearchAsync("evidence")).MessageId);
     }

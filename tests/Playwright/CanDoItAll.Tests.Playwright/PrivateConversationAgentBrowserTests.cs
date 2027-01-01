@@ -196,7 +196,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
     }
 
     private static async Task<(Dictionary<string, string?> Settings, Guid Writer)> CreatePrivatePairAsync(ApiAccessProductionHost shared,
-        string password, bool simpleChat = false, bool projectDiscussion = false, int? scannerPort = null) {
+        string password, bool simpleChat = false, bool projectDiscussion = false, int? scannerPort = null,
+        bool workflow = false, bool apiHistory = false) {
         var settings = SharedServiceSettings(shared);
         if (scannerPort.HasValue) {
             settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scannerPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -211,9 +212,17 @@ public sealed partial class SharedWorkspaceBrowserTests {
         if (simpleChat) {
             permissions.AddRange([ApiAccessScopeNames.ReadLlmChats, ApiAccessScopeNames.ManageLlmChats, ApiAccessScopeNames.ExecuteLlmChats]);
         }
+        if (projectDiscussion) {
+            permissions = [.. SharedConversationScenario.EditorScopes];
+        }
+        if (workflow) {
+            permissions.AddRange([ApiAccessScopeNames.ReadWorkflows, ApiAccessScopeNames.ExecuteWorkflows]);
+        }
+        if (apiHistory) {
+            permissions.Add(ApiAccessScopeNames.ReadConversations);
+        }
         using var writer = await shared.Client.PostAsJsonAsync("/api/access/users",
-            new ApiUserCreateRequest("writer", "Private writer", password, true,
-                projectDiscussion ? SharedConversationScenario.EditorScopes : permissions.ToArray()));
+            new ApiUserCreateRequest("writer", "Private writer", password, true, permissions.ToArray()));
         writer.EnsureSuccessStatusCode();
         using var peer = await shared.Client.PostAsJsonAsync("/api/access/users", new ApiUserCreateRequest("peer", "Private peer", password, true, [ApiAccessScopeNames.ReadAgents]));
         peer.EnsureSuccessStatusCode();

@@ -1,4 +1,5 @@
 @using CanDoItAll.Components.Common
+@using CanDoItAll.Collaboration.UI
 @using CanDoItAll.Modules.Collaboration
 @using CanDoItAll.Web.Collaboration
 @implements IDisposable
@@ -20,6 +21,15 @@
         <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
             @if (saved is not null) {
                 <SmallText role="status" data-testid="private-review-saved">Saved a new project block. <a href="@saved.Route">@saved.Label</a></SmallText>
+                @if (followUps.Length > 0) {
+                    <strong>Follow-up tasks · @followUps.Count(row => row.CreatedTaskId.HasValue) of @followUps.Length created</strong>
+                    <SmallText>Review each task in the same project’s main backlog. Select Assign details for workforce and estimates. Confirming posts a task link to the chat.</SmallText>
+                    @foreach (var follow in followUps) {
+                        <Button @key="follow.OperationId" Icon="@(follow.CreatedTaskId.HasValue ? "done" : "edit")" Text="@(follow.CreatedTitle ?? follow.Task.Title)"
+                                Tone="ButtonTone.Default" Disabled="@(busy || Disabled || follow.CreatedTaskId.HasValue)"
+                                Click="@(() => PrepareFollowUp.InvokeAsync(follow))" data-testid="private-review-follow-up" />
+                    }
+                }
                 <Button Text="Start another review" Tone="ButtonTone.Default" Disabled="busy" Click="Reset" />
             } else if (source is null) {
                 <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
@@ -49,6 +59,10 @@
                         </FormField>
                     }
                     <Button Text="Preview selection" Disabled="busy" Click="@(() => RunAsync(CaptureAsync))" data-testid="private-review-preview" />
+                    @if (kind == ConversationReviewKind.Summary) {
+                        <Button Text="Summary and tasks with workflow" Icon="account_tree" Tone="ButtonTone.Default" Disabled="busy"
+                                Click="@(() => RunAsync(() => CaptureAsync(true)))" data-testid="private-review-workflow" />
+                    }
                 </Stack>
             } else {
                 <SmallText data-testid="private-review-range">@rangeLabel · Selection locked</SmallText>
@@ -58,7 +72,48 @@
                         Each section requires separate approval. Only the current preview will be sent.
                     </SmallText>
                 }
-                @if (!combined && destinations is null) {
+                @if (workflowRange is { } range && destinations is null) {
+                    @if (plan is null) {
+                        <FormField Text="Text workflow">
+                            <SelectInput @bind-Value="workflowVersion" disabled="@(busy || submitted)" data-testid="private-workflow-select">
+                                <option value="@Guid.Empty">Choose a workflow</option>
+                                @foreach (var workflow in workflows) {
+                                    <option value="@workflow.VersionId">@workflow.Name · @(workflow.VersionId.ToString("N")[..8])</option>
+                                }
+                            </SelectInput>
+                        </FormField>
+                        @if (range.Files.Length > 0) {
+                            <SmallText>Choose text files or Excel workbooks. Only checked extracts enter the workflow.</SmallText>
+                            <PrivateTaskEvidence Choices="range.Files" Selected="evidence" Toggle="ToggleFileAsync"
+                                                 TestIdPrefix="private-workflow" Disabled="@(busy || submitted)" />
+                        }
+                        @if (HasWorkflowInput) {
+                            <FormField Text="@($"Workflow input · {workflowInput.Length:N0} / {ConversationWorkflowPlan.InputLimit:N0}")">
+                                <TextAreaInput Value="@workflowInput" readonly rows="7" data-testid="private-workflow-input" />
+                            </FormField>
+                            <SmallText>The workflow and its provider receive this preview. Run history can retain the content. Charges may apply. Nothing is written to the project yet.</SmallText>
+                        } else if (workflowInput.Length > ConversationWorkflowPlan.InputLimit) {
+                            <SmallText role="alert">The preview has @workflowInput.Length.ToString("N0") characters. Select a shorter range or fewer files to fit @ConversationWorkflowPlan.InputLimit.ToString("N0"). For longer conversations, use Preview selection to review in sections.</SmallText>
+                        } else {
+                            <SmallText role="alert">Select a text file or workbook to include its contents.</SmallText>
+                        }
+                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                            <Button Text="Change selection" Tone="ButtonTone.Default" Disabled="busy" Click="Reset" data-testid="private-workflow-reset" />
+                            <Button Text="@(busy && submitted ? "Running…" : "Run workflow")" Icon="play_arrow"
+                                    Disabled="@(busy || submitted || workflowVersion == Guid.Empty || !HasWorkflowInput)"
+                                    Click="@(() => RunAsync(RunWorkflowAsync))" data-testid="private-workflow-run" />
+                        </Cluster>
+                    } else {
+                        <SmallText data-testid="private-workflow-result">Review the summary below. You can edit and approve each follow-up after saving the block.</SmallText>
+                        @foreach (var task in plan.Tasks) {
+                            <details data-testid="private-workflow-action">
+                                <summary>@task.Title</summary>
+                                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@task.Notes()</SmallText>
+                            </details>
+                        }
+                        <Button Text="Discard and change selection" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy" Click="Reset" />
+                    }
+                } else if (!combined && destinations is null) {
                     <FormField Text="Selected messages and instructions">
                         <TextAreaInput Value="@Prompt" rows="@(Generated ? 3 : 9)" readonly data-testid="private-review-source" />
                     </FormField>
@@ -110,43 +165,45 @@
                 } else if (combined) {
                     <SmallText>All sections have been reviewed. Edit the combined draft before publishing.</SmallText>
                 }
-                <FormField Text="Editable draft">
-                    <TextAreaInput @bind-Value="text" Immediate="true" maxlength="@Limit" rows="4" disabled="@(busy || publishing)" data-testid="private-review-draft" />
-                </FormField>
-                <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
-                    @if (sections.Length > 1 && !combined) {
-                        <Button Text="@(index + 1 == sections.Length ? "Approve section and combine" : "Approve section and continue")"
-                                Disabled="@(busy || !Valid)" Click="@(() => RunAsync(AdvanceAsync))" data-testid="private-review-advance" />
-                    } else {
-                        @if (destinations is null) {
-                            <Button Text="Add to message draft" Tone="ButtonTone.Default" Disabled="@(busy || !Valid)" Click="@(() => Context.AppendDraft.InvokeAsync(text))" />
-                        }
-                        @if (kind == ConversationReviewKind.Tags) {
-                            <Button Text="Tag selected messages" Disabled="@(busy || !Valid)" Click="@(() => RunAsync(TagAsync))" data-testid="private-review-tag" />
-                        } else if (kind == ConversationReviewKind.TaskTitle) {
-                            <Button Text="Prepare task" Disabled="@(busy || !Valid)" Click="@(() => PrepareTask.InvokeAsync(text))" />
-                        } else if (destinations is null) {
-                            <Button Text="Save to Project Structure" Disabled="@(busy || !Valid)" Click="@(() => RunAsync(ProjectsAsync))" data-testid="private-review-publish" />
+                @if (workflowRange is null || plan is not null) {
+                    <FormField Text="Editable draft">
+                        <TextAreaInput @bind-Value="text" Immediate="true" maxlength="@Limit" rows="4" disabled="@(busy || publishing)" data-testid="private-review-draft" />
+                    </FormField>
+                    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                        @if (sections.Length > 1 && !combined) {
+                            <Button Text="@(index + 1 == sections.Length ? "Approve section and combine" : "Approve section and continue")"
+                                    Disabled="@(busy || !Valid)" Click="@(() => RunAsync(AdvanceAsync))" data-testid="private-review-advance" />
                         } else {
-                            <Button Text="Back to draft" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(busy || publishing)" Click="@(() => destinations = null)" />
-                            <FormField Text="Publish to">
-                                <ConversationProjectPicker TestId="private-review-project" Selected="@(destinations.FirstOrDefault())"
-                                    Disabled="@(busy || publishing || Context.SummaryDestination is not null)" SelectedChanged="SelectProjectAsync" />
-                            </FormField>
-                            <FormField Text="Parent">
-                                <ConversationParentPicker Project="@(destinations.FirstOrDefault()?.Label)" Items="parents" @bind-Value="parent"
-                                    Disabled="@(busy || publishing || !ready || Context.SummaryDestination is not null)" />
-                            </FormField>
-                            <FormField Text="Block title">
-                                <TextInput @bind-Value="title" Immediate="true" disabled="@(busy || publishing)" maxlength="200" data-testid="private-review-title" />
-                            </FormField>
-                            <SmallText>Project readers will see the title and edited draft in a new block. Existing blocks will remain unchanged.</SmallText>
-                            <Button Text="@(publishing ? "Check publication" : "Publish new block")" data-testid="private-review-confirm"
-                                    aria-label="@(publishing ? "Check publication" : $"Publish new block · {title}")"
-                                    Disabled="@(busy || !Valid || !ready || string.IsNullOrWhiteSpace(title))" Click="@(() => RunAsync(SaveAsync))" />
+                            @if (destinations is null) {
+                                <Button Text="Add to message draft" Tone="ButtonTone.Default" Disabled="@(busy || !Valid)" Click="@(() => Context.AppendDraft.InvokeAsync(text))" />
+                            }
+                            @if (kind == ConversationReviewKind.Tags) {
+                                <Button Text="Tag selected messages" Disabled="@(busy || !Valid)" Click="@(() => RunAsync(TagAsync))" data-testid="private-review-tag" />
+                            } else if (kind == ConversationReviewKind.TaskTitle) {
+                                <Button Text="Prepare task" Disabled="@(busy || !Valid)" Click="@(() => PrepareTask.InvokeAsync(text))" />
+                            } else if (destinations is null) {
+                                <Button Text="Save to Project Structure" Disabled="@(busy || !Valid)" Click="@(() => RunAsync(ProjectsAsync))" data-testid="private-review-publish" />
+                            } else {
+                                <Button Text="Back to draft" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(busy || publishing)" Click="@(() => destinations = null)" />
+                                <FormField Text="Publish to">
+                                    <ConversationProjectPicker TestId="private-review-project" Selected="@(destinations.FirstOrDefault())"
+                                        Disabled="@(busy || publishing || Context.SummaryDestination is not null)" SelectedChanged="SelectProjectAsync" />
+                                </FormField>
+                                <FormField Text="Parent">
+                                    <ConversationParentPicker Project="@(destinations.FirstOrDefault()?.Label)" Items="parents" @bind-Value="parent"
+                                        Disabled="@(busy || publishing || !ready || Context.SummaryDestination is not null)" />
+                                </FormField>
+                                <FormField Text="Block title">
+                                    <TextInput @bind-Value="title" Immediate="true" disabled="@(busy || publishing)" maxlength="200" data-testid="private-review-title" />
+                                </FormField>
+                                <SmallText>Project readers will see the title and edited draft in a new block. Existing blocks will remain unchanged.</SmallText>
+                                <Button Text="@(publishing ? "Check publication" : "Publish new block")" data-testid="private-review-confirm"
+                                        aria-label="@(publishing ? "Check publication" : $"Publish new block · {title}")"
+                                        Disabled="@(busy || !Valid || !ready || string.IsNullOrWhiteSpace(title))" Click="@(() => RunAsync(SaveAsync))" />
+                            }
                         }
-                    }
-                </Stack>
+                    </Stack>
+                }
             }
             @if (status is not null) {
                 <SmallText role="status" data-testid="private-review-status">@status</SmallText>

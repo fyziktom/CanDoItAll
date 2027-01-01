@@ -616,10 +616,11 @@ public sealed partial class PrivateConversationAgentTests : BunitContext, IAsync
         public Task<Guid> StartAsync(StartConversation request, CancellationToken token = default) => throw new NotSupportedException();
         public Task ChangeMembershipAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId = null,
             Guid? targetMembershipId = null, CancellationToken token = default) => throw new NotSupportedException();
-        public Task MarkReadAsync(Guid conversationId, Guid messageId, CancellationToken token = default) => throw new NotSupportedException();
+        public Task MarkReadAsync(ConversationMembershipKey expected, Guid messageId, CancellationToken token = default) => throw new NotSupportedException();
         public Task ArchiveAsync(ConversationMembershipKey expected, bool archived, CancellationToken token = default) => throw new NotSupportedException();
         public Task TagAsync(Guid conversationId, Guid messageId, string tag, int count = 1, CancellationToken token = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<ConversationHit>> SearchAsync(string tag, CancellationToken token = default) => throw new NotSupportedException();
+        public Task<ConversationHitPage> SearchPageAsync(string tag, int offset, CancellationToken token = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default) => throw new NotSupportedException();
         public List<(ConversationTaskRequest Request, ConversationTaskDetails? Details)> TaskWrites { get; } = [];
         private readonly ConversationLink project = new(new(ConversationTargetKind.Project, Guid.NewGuid(), LifetimeId: Guid.NewGuid()), "Depot", "/projects");
