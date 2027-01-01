@@ -1,0 +1,96 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Web.Collaboration
+
+<Button Text="@(Items.FirstOrDefault(x => x.Id == Value)?.Title ?? Root)" Icon="account_tree" Tone="ButtonTone.Default"
+        aria-haspopup="dialog" Click="Open" Disabled="Disabled" data-testid="private-review-parent" data-parent="@Value" />
+<Dialog IsOpen="open" Size="ModalSize.Wide" DenseChrome="true" Title="Choose a parent block" Subtitle="@Project"
+        TestId="conversation-parent-picker" OnClose="Close">
+    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        <Split Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+            <TextInput @bind-Value="search" Immediate="true" @bind-Value:after="Filter" maxlength="100"
+                placeholder="Find a phase or block" aria-label="Filter project structure" data-testid="conversation-node-search" />
+            <Button Text="Project root" Style="white-space:nowrap;flex-shrink:0" Icon="folder" Tone="ButtonTone.Default" Click="@(() => Select(Guid.Empty))" data-testid="conversation-root" />
+        </Split>
+        <SmallText>Select a phase or block. Only destinations that can contain a new block are shown.</SmallText>
+        <div class="mindmap" data-testid="conversation-mindmap">
+            @if (shown.Count == 0) {
+                <SmallText>@(Items.Length == 0 ? "No child destinations. Use the project root." : "No matching blocks.")</SmallText>
+            } else {
+                <div class="branch">
+                    <Button Class="origin" Text="@Project" title="Select project root" Tone="@(Value == Guid.Empty ? ButtonTone.Info : ButtonTone.Default)" Click="@(() => Select(Guid.Empty))" />
+                    @Branches(string.Empty)
+                </div>
+            }
+        </div>
+    </Stack>
+</Dialog>
+
+@code {
+    [Parameter] public string? Project { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter, EditorRequired] public ConversationBlockParent[] Items { get; set; } = [];
+    [Parameter] public Guid Value { get; set; }
+    [Parameter] public EventCallback<Guid> ValueChanged { get; set; }
+    private const string Root = "Project root";
+    private bool open;
+    private string search = "";
+    private readonly HashSet<string> collapsed = [];
+    private readonly HashSet<string> shown = [];
+    private Dictionary<string, ConversationBlockParent> nodes = [];
+    private ILookup<string, ConversationBlockParent>? children;
+
+    private void Open() {
+        search = "";
+        nodes = Items.ToDictionary(x => x.Key);
+        children = Items.ToLookup(x => x.ParentKey is { } key && nodes.ContainsKey(key) ? key : string.Empty);
+        collapsed.Clear();
+        Filter();
+        open = true;
+    }
+
+    private void Filter() {
+        shown.Clear();
+        var term = search.Trim();
+        foreach (var item in Items.Where(x => x.Title.Contains(term, StringComparison.OrdinalIgnoreCase))) {
+            var key = item.Key;
+            while (key is not null && nodes.TryGetValue(key, out var node) && shown.Add(key)) {
+                key = node.ParentKey;
+            }
+        }
+    }
+
+    private RenderFragment Branches(string parent) => @<div class="children">
+        @foreach (var node in children![parent].Where(x => shown.Contains(x.Key))) {
+            var hidden = collapsed.Contains(node.Key) && string.IsNullOrWhiteSpace(search);
+            <div class="branch" @key="node.Key">
+                <div class="node">
+                    <Button Text="@node.Title" title="@node.Title" Size="ButtonSize.Small"
+                            Tone="@(Value == node.Id ? ButtonTone.Info : ButtonTone.Default)"
+                            Click="@(() => Select(node.Id))" data-testid="conversation-parent-node" data-node="@node.Id" />
+                    @if (children.Contains(node.Key) && string.IsNullOrWhiteSpace(search)) {
+                        <Button Icon="@(hidden ? "add" : "remove")" title="@(hidden ? "Expand" : "Collapse")"
+                                Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="@(() => Toggle(node.Key))" />
+                    }
+                </div>
+                @if (!hidden && children[node.Key].Any(x => shown.Contains(x.Key))) {
+                    @Branches(node.Key)
+                }
+            </div>
+        }
+    </div>;
+
+    private void Toggle(string key) {
+        if (!collapsed.Add(key)) {
+            collapsed.Remove(key);
+        }
+    }
+
+    private void Close() => open = false;
+
+    private async Task Select(Guid id) {
+        if (!Disabled && (id == Guid.Empty || Items.Any(x => x.Id == id))) {
+            await ValueChanged.InvokeAsync(id);
+            Close();
+        }
+    }
+}

@@ -201,6 +201,7 @@ public static class ProviderPricingDefaults
         };
 
     private static readonly IReadOnlyList<ProviderModelTokenPrice> OpenAiModelPrices = [
+        OpenAiContextPrice(OpenAiModelIds.Gpt63Astra, 8m, 0.40m, 40m, 10m),
         OpenAiContextPrice(OpenAiModelIds.Gpt62Astra, 8m, 0.40m, 40m, 10m),
         OpenAiContextPrice(OpenAiModelIds.Gpt62Sol, 2m, 0.10m, 10m, 2.50m),
         OpenAiContextPrice(OpenAiModelIds.Gpt61Terra, 1m, 0.05m, 5m, 1.25m),

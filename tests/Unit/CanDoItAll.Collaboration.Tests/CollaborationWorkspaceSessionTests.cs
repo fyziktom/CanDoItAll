@@ -729,6 +729,159 @@ public sealed class CollaborationWorkspaceSessionTests {
     }
 
     private static CollaborationUrlState Inbox { get; } = new(CollaborationSection.Inbox);
+
+    [Fact]
+    public async Task Older_pages_reconcile_an_incoming_message_without_gaps_and_keep_a_bounded_window() {
+        var latest = 10_000;
+        var owner = new Owner {
+            Read = (_, _) => Task.FromResult(History(latest - 49, latest)),
+            HistoryRead = (_, window, _) => {
+                var first = (int)window.Sequence + (window.Direction == CollaborationMessageDirection.Before ? -50 : 1);
+                return Task.FromResult<CollaborationMessagePage?>(Page(first, latest));
+            }
+        };
+        using var session = Session(owner);
+        await session.ApplyRouteAsync(Deep(A));
+        var target = session.Target!;
+        var reply = session.Reply;
+        reply.Model.MessageBody = "Keep my draft";
+        await session.LoadOlderAsync(target);
+        Assert.Equal(100, session.Workspace!.SelectedThread!.Messages.Count);
+        latest++;
+        await session.LoadOlderAsync(target);
+        Assert.Equal(Enumerable.Range(9851, 151).Select(i => (long)i), session.Workspace.SelectedThread!.Messages.Select(m => m.Sequence));
+        Assert.Equal(2, owner.Reads);
+        for (var index = 0; index < 3; ++index) {
+            await session.LoadOlderAsync(target);
+        }
+        Assert.Equal(CollaborationHistory.VisibleHistoryLimit, session.Workspace.SelectedThread!.Messages.Count);
+        Assert.True(session.Workspace.SelectedThread.HasNewer);
+        await session.MarkReadAsync(target);
+        Assert.Empty(owner.Marked);
+        await session.LoadNewerAsync(target);
+        Assert.Equal(10_000, session.Workspace.SelectedThread.Messages[^1].Sequence);
+        await session.RefreshAsync();
+        Assert.Equal(9751, session.Workspace.SelectedThread!.Messages[0].Sequence);
+        Assert.True(session.Workspace.SelectedThread.HasNewer);
+        await session.JumpToLatestAsync(target);
+        Assert.Equal(50, session.Workspace.SelectedThread!.Messages.Count);
+        Assert.Equal(latest, session.Workspace.SelectedThread.Messages[^1].Sequence);
+        Assert.Same(reply, session.Reply);
+        Assert.Equal("Keep my draft", session.Reply.Model.MessageBody);
+        await session.ReplyAsync(target, reply);
+        Assert.Null(Assert.Single(owner.Replies).ReadObservation);
+    }
+
+    [Fact]
+    public async Task Linked_history_survives_refresh_and_only_an_explicit_jump_replaces_the_link() {
+        var around = History(4975, 10_000);
+        var anchor = around.SelectedThread!.Messages[25].MessageId;
+        var owner = new Owner { Read = (_, _) => Task.FromResult(around) };
+        using var session = Session(owner);
+        await session.ApplyRouteAsync(Deep(A) with { MessageId = anchor });
+        Assert.Equal(anchor, Assert.Single(owner.Windows).MessageId);
+        owner.Read = (_, _) => Task.FromResult(History(9951, 10_000));
+        await session.RefreshAsync();
+        Assert.Equal(anchor, session.Route.MessageId);
+        Assert.Equal(4975, session.Workspace!.SelectedThread!.Messages[0].Sequence);
+        await session.JumpToLatestAsync(session.Target!);
+        Assert.Null(session.Route.MessageId);
+        Assert.Null(owner.Windows[^1].MessageId);
+        Assert.Equal(9951, session.Workspace.SelectedThread!.Messages[0].Sequence);
+    }
+
+    [Fact]
+    public async Task Missing_message_is_explicit_and_retries_the_same_link_before_returning_to_latest() {
+        var missing = Snapshot(A);
+        missing = missing with { SelectedThread = missing.SelectedThread! with { LastSequence = 90, HasNewer = true } };
+        var owner = new Owner { Read = (_, _) => Task.FromResult(missing) };
+        using var session = Session(owner);
+        var anchor = Guid.NewGuid();
+        await session.ApplyRouteAsync(Deep(A) with { MessageId = anchor });
+        Assert.NotNull(session.HistoryError);
+        await session.RefreshAsync();
+        Assert.Equal(anchor, owner.Windows[^1].MessageId);
+        owner.Read = (_, _) => Task.FromResult(History(41, 90));
+        await session.JumpToLatestAsync(session.Target!);
+        Assert.Null(session.HistoryError);
+        Assert.Null(session.Route.MessageId);
+        Assert.Equal(90, session.Workspace!.SelectedThread!.Messages[^1].Sequence);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Late_history_cannot_overwrite_a_refresh_or_a_return_to_the_same_thread(bool switchThreads) {
+        var pending = Completion<CollaborationMessagePage?>();
+        var historyCalls = 0;
+        CancellationToken captured = default;
+        var owner = new Owner {
+            Read = (id, _) => Task.FromResult(id == A ? History(51, 100) : Snapshot(id)),
+            HistoryRead = (_, _, token) => {
+                captured = token;
+                ++historyCalls;
+                return pending.Task;
+            }
+        };
+        using var session = Session(owner);
+        await session.ApplyRouteAsync(Deep(A));
+        var draft = session.Reply;
+        draft.Model.MessageBody = "Before navigation";
+        var first = session.LoadOlderAsync(session.Target!);
+        Assert.True(session.IsLoadingHistory);
+        await session.LoadOlderAsync(session.Target!);
+        Assert.Equal(1, historyCalls);
+        if (switchThreads) {
+            await session.SelectAsync(B);
+            await session.SelectAsync(A);
+        } else {
+            await session.RefreshAsync();
+        }
+        Assert.True(captured.IsCancellationRequested);
+        pending.SetResult(Page(1, 100));
+        await first;
+        Assert.False(session.IsLoadingHistory);
+        Assert.Same(draft, session.Reply);
+        Assert.Equal(51, session.Workspace!.SelectedThread!.Messages[0].Sequence);
+    }
+
+    [Fact]
+    public async Task Failed_history_and_non_adjacent_pages_preserve_the_last_accepted_range_for_retry() {
+        var owner = new Owner {
+            Read = (_, _) => Task.FromResult(History(101, 150)),
+            HistoryRead = (_, _, _) => throw new InvalidOperationException()
+        };
+        using var session = Session(owner);
+        await session.ApplyRouteAsync(Deep(A));
+        var accepted = session.Workspace;
+        await session.LoadOlderAsync(session.Target!);
+        Assert.NotNull(session.HistoryError);
+        Assert.Same(accepted, session.Workspace);
+        owner.HistoryRead = (_, _, _) => Task.FromResult<CollaborationMessagePage?>(Page(1, 150));
+        await session.LoadOlderAsync(session.Target!);
+        Assert.NotNull(session.HistoryError);
+        Assert.Same(accepted, session.Workspace);
+        owner.HistoryRead = (_, _, _) => Task.FromResult<CollaborationMessagePage?>(Page(51, 150));
+        await session.LoadOlderAsync(session.Target!);
+        Assert.Null(session.HistoryError);
+        Assert.Equal(100, session.Workspace!.SelectedThread!.Messages.Count);
+    }
+
+    private static CollaborationMessagePage Page(int first, int latest) => new(A,
+        Enumerable.Range(first, 50).Select(sequence => new CollaborationMessageSummary(Guid.NewGuid(), CollaborationMessageKind.Standard,
+            CollaborationMessageAuthorKind.User, "User", $"Message {sequence}", false, DateTimeOffset.UnixEpoch, sequence)).ToArray(),
+        latest, first > 1, first + 49 < latest);
+
+    private static CollaborationWorkspaceModel History(int first, int latest) {
+        var snapshot = Snapshot(A);
+        var page = Page(first, latest);
+        return snapshot with {
+            SelectedThread = snapshot.SelectedThread! with {
+                Messages = page.Messages, LastSequence = latest, HasOlder = page.HasOlder, HasNewer = page.HasNewer
+            }
+        };
+    }
+
     private static CollaborationUrlState Deep(Guid threadId) => new(null, false, threadId);
     private static CollaborationWorkspaceSession Session(Owner owner, Action<CollaborationUrlState, UrlHistoryMode>? route = null) => new(owner, NullLogger<CollaborationWorkspaceSession>.Instance, () => { }, route ?? ((_, _) => { }), _ => { }, (_, _) => { });
     private static TaskCompletionSource<T> Completion<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -748,6 +901,11 @@ public sealed class CollaborationWorkspaceSessionTests {
 
     private sealed class Owner : ICollaborationWorkspaceOwner {
         public List<CollaborationListWindow> Windows { get; } = [];
+        public Func<Guid, CollaborationMessageWindow, CancellationToken, Task<CollaborationMessagePage?>> HistoryRead { get; set; } =
+            (_, _, _) => throw new NotSupportedException();
+
+        public Task<CollaborationMessagePage?> ReadMessagesAsync(Guid threadId, CollaborationMessageWindow window,
+            CancellationToken cancellationToken = default) => HistoryRead(threadId, window, cancellationToken);
         public int Reads => Windows.Count;
         public int Creates { get; private set; }
         public List<CollaborationMessageWriteRequest> Replies { get; } = [];

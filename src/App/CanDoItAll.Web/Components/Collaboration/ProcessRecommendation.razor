@@ -1,0 +1,86 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Modules.Collaboration.Pages
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject SharedConversationAdvice Advice
+@inject ILogger<ProcessRecommendation> Logger
+
+@if (Context.Detail.Summary.Kind == ConversationKind.Direct && Shell?.Account.UserId is { } actor) {
+    @foreach (var entry in Context.Detail.Messages.Where(item => item.Author.UserId != actor &&
+        item.Reference?.Kind == ConversationTargetKind.ProcessRun)) {
+        @if (entry.MessageId == selected) {
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                <FormField Text="@($"Recommendation for message {entry.Sequence}")">
+                    <TextAreaInput @bind-Value="text" Immediate="true" Rows="3" maxlength="2000" ReadOnly="busy"
+                                   data-testid="process-recommendation-text" />
+                </FormField>
+                <SmallText>Only the other operator receives this message. Review and approval stay in Processes.</SmallText>
+                <Cluster Gap="LayoutGap.Small">
+                    <Button Text="Send recommendation" Size="ButtonSize.Small" Disabled="@(busy || string.IsNullOrWhiteSpace(text))"
+                            Click="@(() => SendAsync(entry.MessageId))" data-testid="process-recommendation-send" />
+                    <Button Text="Cancel" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="Clear" />
+                </Cluster>
+            </Stack>
+        } else if (selected is null) {
+            <Button @key="entry.MessageId" Text="@($"Recommend a next step for message {entry.Sequence}")" Size="ButtonSize.Small"
+                    Tone="ButtonTone.Default" Click="@(() => selected = entry.MessageId)" data-testid="process-recommendation-start" />
+        }
+    }
+}
+@if (error is not null) {
+    <Alert AlertStyle="AlertStyle.Warning">@error</Alert>
+}
+
+@code {
+    [Parameter, EditorRequired] public PrivateConversationsPage.ToolContext Context { get; set; } = default!;
+    [CascadingParameter] private SharedShellSession? Shell { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private Guid? selected;
+    private Guid submission = Guid.NewGuid();
+    private string? text;
+    private string? error;
+    private bool busy;
+
+    protected override void OnParametersSet() {
+        if (!busy && selected is { } id && Context.Detail.Messages.All(item => item.MessageId != id ||
+            item.Reference?.Kind != ConversationTargetKind.ProcessRun)) {
+            Clear();
+        }
+    }
+
+    private async Task SendAsync(Guid messageId) {
+        if (busy || selected != messageId || string.IsNullOrWhiteSpace(text) || lifetime.IsCancellationRequested) {
+            return;
+        }
+        busy = true;
+        error = null;
+        try {
+            await Advice.RecommendAsync(Context.Detail.Summary.ConversationId, messageId, submission, text, lifetime.Token);
+            Clear();
+            await Context.Refresh.InvokeAsync();
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception failure) {
+            if (failure is UnauthorizedAccessException or ConversationRejectedException) {
+                error = "The request is unavailable. Refresh to check the current step and access.";
+            } else {
+                Logger.LogWarning(failure, "Could not confirm the recommendation for message {MessageId}.", messageId);
+                error = "Delivery could not be confirmed. Check the conversation before retrying.";
+            }
+        } finally {
+            busy = false;
+        }
+    }
+
+    private void Clear() {
+        selected = null;
+        text = null;
+        error = null;
+        submission = Guid.NewGuid();
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

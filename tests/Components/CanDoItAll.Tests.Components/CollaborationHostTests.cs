@@ -15,11 +15,15 @@ public sealed class CollaborationHostTests {
         await using var harness = await ComponentTestHarness.CreateAsync();
         var cut = harness.Context.Render<CollaborationHomePage>();
         cut.WaitForAssertion(() => Assert.Equal("ready", cut.Find("[data-testid=collaboration-workspace]").GetAttribute("data-phase")));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-toggle]").ClickAsync(new MouseEventArgs()));
         await cut.InvokeAsync(() => {
-            cut.Find("[data-testid=collaboration-thread-subject]").Change("Host-created thread");
-            cut.Find("[data-testid=collaboration-thread-message]").Change("Persisted first message");
+            cut.Find("[data-testid=collaboration-thread-subject]").Input("Host-created thread");
+            cut.Find("[data-testid=collaboration-thread-message]").Input("Persisted first message");
         });
         await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
+        Assert.Equal("Persisted first message", cut.Find("[data-testid=collaboration-preview]").TextContent);
+        await cut.InvokeAsync(() => cut.Find("[data-testid=collaboration-create-form]").SubmitAsync());
+        Assert.Empty(cut.FindAll("[data-testid=collaboration-create-dialog]"));
         cut.WaitForAssertion(() => Assert.Contains("Host-created thread", cut.Find("[data-testid=collaboration-thread-title]").TextContent));
         var owner = harness.Context.Services.GetRequiredService<CollaborationService>();
         var workspace = await owner.GetWorkspaceAsync();

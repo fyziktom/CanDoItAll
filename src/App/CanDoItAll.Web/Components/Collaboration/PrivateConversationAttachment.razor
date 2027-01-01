@@ -1,0 +1,90 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.FileTools.FileInteraction
+@using CanDoItAll.FileTools.FileInteraction.Components
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Web.Collaboration
+@inject PrivateConversationService Conversations
+@inject FileInteractionComponentComposition Composition
+@inject IJSRuntime Browser
+@inject ILogger<PrivateConversationAttachment> Logger
+@implements IDisposable
+
+@if (Entry.Attachment is { } attachment) {
+    <Button Icon="@(attachment.Thumbnail is null ? FileIcon(attachment.Name) : null)" Click="OpenAsync" Disabled="busy"
+            Tone="ButtonTone.Default" Variant="Variant.Text" title="Open file" aria-haspopup="dialog"
+            data-testid="private-attachment">
+        <Stack GapScale="LayoutGap.Small">
+            @if (attachment.Thumbnail is { } bytes) {
+                <img alt="" src="@($"data:image/jpeg;base64,{Convert.ToBase64String(bytes)}")" style="max-width:100%;max-height:9rem;border-radius:.5rem" />
+            }
+            <span style="white-space:normal;overflow-wrap:anywhere">@attachment.Name</span>
+        </Stack>
+    </Button>
+    @if (error is not null) {
+        <SmallText role="alert">@error</SmallText>
+    }
+    @if (preview is { } source) {
+        <Dialog IsOpen="true" Size="ModalSize.Wide" Title="@attachment.Name" OnClose="Close" TestId="private-file-dialog">
+            <ChildContent>
+                <div style="height:55vh;width:100%;display:flex;flex-direction:column;align-items:stretch;min-height:0;min-width:0">
+                    <FileInteraction Request="source.Request" ContentSource="source" Composition="Composition"
+                                     AllowModeSwitch="false" MaximumContentBytes="@ConversationFile.MaximumBytes" AriaLabel="@attachment.Name" />
+                </div>
+            </ChildContent>
+            <Footer>
+                <Button Text="Download" Icon="download" Click="DownloadAsync" Disabled="busy" data-testid="private-file-download" />
+            </Footer>
+        </Dialog>
+    }
+}
+
+@code {
+    internal static string FileIcon(string name) => CanDoItAll.Collaboration.UI.PrivateTaskEvidence.FileIcon(name);
+
+    [Parameter, EditorRequired] public ConversationMembershipKey Source { get; set; }
+    [Parameter, EditorRequired] public ConversationEntry Entry { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private ConversationAttachmentSource? preview;
+    private string? error;
+    private bool busy;
+
+    private void Close() => preview = null;
+    private Task OpenAsync() => ReadAsync(false);
+    private Task DownloadAsync() => ReadAsync(true);
+
+    private async Task ReadAsync(bool download) {
+        if (busy || lifetime.IsCancellationRequested) {
+            return;
+        }
+        busy = true;
+        error = null;
+        var token = lifetime.Token;
+        try {
+            var file = await Conversations.ReadFileAsync(Source, Entry.MessageId, token);
+            token.ThrowIfCancellationRequested();
+            if (file is null) {
+                throw new UnauthorizedAccessException();
+            }
+            if (!download) {
+                preview = new(Conversations, Source, Entry.MessageId, file);
+                return;
+            }
+            const string modulePath = "./_content/CanDoItAll.AppComponents/js/file-tools-host-actions.js";
+            await using var module = await BrowserInterop.InvokeAsync<IJSObjectReference>(Browser, "import", token, modulePath);
+            using var stream = new DotNetStreamReference(new MemoryStream(file.Content, writable: false));
+            await BrowserInterop.InvokeVoidAsync(module, "downloadFileFromStream", token, file.Name, stream);
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+        } catch (Exception failure) {
+            Logger.LogWarning("Could not open attachment for message {MessageId} ({Failure}).", Entry.MessageId, failure.GetType().Name);
+            Close();
+            error = "This file is unavailable. Refresh the conversation and check your access.";
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

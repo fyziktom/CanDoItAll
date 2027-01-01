@@ -16,6 +16,12 @@ public sealed class ApiTransportMiddleware(RequestDelegate next, ILogger<ApiTran
             await next(context);
             return;
         }
+        if (context.Request.Path.StartsWithSegments(ConversationApi.Path)) {
+            context.Response.Headers.CacheControl = "private, no-store";
+            if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) {
+                limit.MaxRequestBodySize = Math.Min(limit.MaxRequestBodySize ?? ConversationApi.RequestLimit, ConversationApi.RequestLimit);
+            }
+        }
         if (context.Request.Path.StartsWithSegments("/api/access")) {
             context.Response.Headers.CacheControl = "no-store";
             if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) {

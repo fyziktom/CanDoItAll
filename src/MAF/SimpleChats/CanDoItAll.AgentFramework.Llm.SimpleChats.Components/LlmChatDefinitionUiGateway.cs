@@ -46,7 +46,9 @@ public sealed record LlmChatDefinitionListItem(
     long ConcurrencyToken,
     DateTimeOffset UpdatedAtUtc,
     IReadOnlyList<string> Tags,
-    LlmChatDecisionPreset? Decision = null);
+    LlmChatDecisionPreset? Decision = null) {
+    public string Model { get; init; } = string.Empty;
+}
 
 public sealed record LlmChatDefinitionEditor(
     LlmChatDefinitionListItem Definition,
@@ -299,7 +301,7 @@ public sealed class LlmChatDefinitionUiGateway(
             details.Definition.CurrentRevision.Value,
             details.Definition.ConcurrencyToken,
             details.Definition.UpdatedAtUtc,
-            details.EffectiveTags, details.Revision.Decision);
+            details.EffectiveTags, details.Revision.Decision) { Model = details.Revision.Model };
 
     private static LlmChatDefinitionEditor ToEditor(LlmChatDefinitionDetails details)
     {

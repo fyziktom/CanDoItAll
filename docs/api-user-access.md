@@ -69,6 +69,10 @@ when the signing key is unchanged. Rotating the signing key invalidates all sign
 
 ## Client operations and capabilities
 
+Shared hosts reserve the [private conversation API](private-conversation-api.md) for
+ordinary user sessions with explicit read, write or group membership grants.
+Machine tokens cannot receive these capabilities.
+
 `POST /api/access/login` accepts only `userName` and `password` and returns a fresh
 registered bearer token, expiry and safe session identity. `GET /api/access/me` reads that
 identity; `POST /api/access/logout` revokes just the current session and returns 204.

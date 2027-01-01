@@ -1,0 +1,31 @@
+.filter {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) 12rem 11rem auto;
+    gap: .5rem;
+}
+.project-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .75rem;
+    max-height: 54vh;
+    overflow: auto;
+    align-content: start;
+}
+.project-list ::deep .project-option {
+    height: auto;
+    justify-content: flex-start;
+    min-width: 0;
+    padding: .85rem;
+}
+.project-card {
+    display: grid;
+    gap: .375rem;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-weight: 400;
+    font-size: .86rem;
+}
+.project-card strong {
+    font-size: 1rem;
+}

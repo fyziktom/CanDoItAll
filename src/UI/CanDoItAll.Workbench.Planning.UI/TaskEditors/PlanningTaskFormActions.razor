@@ -21,7 +21,7 @@
 <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
     <Button Text="@(Result is null ? "Cancel" : "Close")" Variant="Variant.Outlined" Tone="ButtonTone.Default"
             data-testid="@($"{TestIdPrefix}-cancel")" Click="Cancelled" />
-    <Button Text="@(IsEditMode ? "Save task" : "Create task")" Icon="@(IsEditMode ? "save" : "add_task")"
+    <Button Text="@(IsEditMode ? "Save task" : CreateLabel)" Icon="@(IsEditMode ? "save" : "add_task")"
             Tone="ButtonTone.Info" Disabled="@(IsBusy || SubmitBlocked || Result is { CanRetry: false })"
             data-testid="@($"{TestIdPrefix}-submit")" Click="Submitted" />
 </Cluster>
@@ -30,6 +30,7 @@
     [Parameter] public PlanningTaskSaveResult? Result { get; set; }
     [Parameter] public bool IsBusy { get; set; }
     [Parameter] public bool SubmitBlocked { get; set; }
+    [Parameter] public string CreateLabel { get; set; } = "Create task";
     [Parameter] public bool IsEditMode { get; set; }
     [Parameter] public string TestIdPrefix { get; set; } = string.Empty;
     [Parameter] public EventCallback Submitted { get; set; }

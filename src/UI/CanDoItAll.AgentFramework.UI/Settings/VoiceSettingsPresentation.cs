@@ -18,11 +18,11 @@ public sealed record VoiceSettingsValues {
     public string Language { get; init; } = "";
     public string Prompt { get; init; } = "";
     public bool SynthesisEnabled { get; init; }
-    public AgentVoiceDriverKind SynthesisDriver { get; init; }
+    public AgentVoiceDriverKind SynthesisDriver { get; init; } = AgentVoiceDriverKind.OpenAiRealtime;
     public Guid? SynthesisProviderId { get; init; }
-    public string SynthesisModel { get; init; } = AgentVoiceDefaults.OpenAiSpeechModel;
+    public string SynthesisModel { get; init; } = AgentVoiceDefaults.OpenAiRealtimeSpeechModel;
     public string VoiceId { get; init; } = AgentVoiceDefaults.OpenAiVoiceId;
-    public string ResponseFormat { get; init; } = AgentVoiceDefaults.ResponseFormat;
+    public string ResponseFormat { get; init; } = AgentVoiceDefaults.WaveFormat;
     public string Instructions { get; init; } = "";
     public string SampleText { get; init; } = AgentVoiceDefaults.SampleText;
     public string DisclosureText { get; init; } = AgentVoiceDefaults.DisclosureText;

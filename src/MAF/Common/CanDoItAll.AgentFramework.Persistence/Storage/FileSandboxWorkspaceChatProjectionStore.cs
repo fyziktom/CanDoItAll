@@ -29,6 +29,57 @@ internal sealed class FileSandboxWorkspaceChatProjectionStore(
                 .ToList());
     }
 
+    private sealed record HistoryIndex(ChatHistorySession[] SessionSummaries);
+    private sealed record HistoryCache(ReportingIndexFileStamp Chat, ReportingIndexFileStamp? Execution, ChatHistorySession[] Rows);
+    private HistoryCache? historyCache;
+
+    public async Task<IReadOnlyList<ChatHistorySession>> SearchChatHistoryAsync(
+        ChatHistoryQuery query, CancellationToken cancellationToken) {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(query.Limit);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (query.VisibleAgentNames.Count == 0) {
+            return [];
+        }
+        var filter = query.Search.Trim();
+        var rows = await ReadHistoryIndexAsync(cancellationToken);
+        var page = new List<ChatHistorySession>(Math.Min(query.Limit, rows.Length));
+        foreach (var row in rows) {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (query.Before is { } cursor && (row.UpdatedAtUtc > cursor.UpdatedAtUtc ||
+                row.UpdatedAtUtc == cursor.UpdatedAtUtc && row.Id.CompareTo(cursor.Id) <= 0)) {
+                continue;
+            }
+            if (!query.VisibleAgentNames.TryGetValue(row.AgentId, out var name) ||
+                !(name.Contains(filter, StringComparison.OrdinalIgnoreCase) || row.Title.Contains(filter, StringComparison.OrdinalIgnoreCase))) {
+                continue;
+            }
+            page.Add(row);
+            if (page.Count == query.Limit) {
+                break;
+            }
+        }
+        return page;
+    }
+
+    private async Task<ChatHistorySession[]> ReadHistoryIndexAsync(CancellationToken token) {
+        var chat = ReadFileStamp(layout.ExecutionChatIndexPath);
+        var execution = ReadFileStamp(layout.ExecutionIndexPath);
+        if (historyCache is { } cached && chat == cached.Chat && execution == cached.Execution) {
+            return cached.Rows;
+        }
+
+        // Project just the title index. Run summaries, message previews and session bodies stay off this read path.
+        var index = await jsonStore.ReadJsonAsync<HistoryIndex>(layout.ExecutionChatIndexPath, token);
+        var entries = index is not null ? index.SessionSummaries :
+            (await LoadOrBuildChatIndexAsync(token)).SessionSummaries.Select(item =>
+                new ChatHistorySession(item.Id, item.AgentId, item.Title, item.UpdatedAtUtc, item.MessageCount));
+        var rows = entries.Where(row => row.MessageCount > 0)
+            .OrderByDescending(row => row.UpdatedAtUtc).ThenBy(row => row.Id).ToArray();
+        historyCache = chat is { } stamp ? new(stamp, execution, rows) : null;
+        return rows;
+    }
+
     public async Task<IReadOnlyList<ChatSessionSummaryRecord>> ListChatSessionSummariesAsync(
         Guid? agentId,
         CancellationToken cancellationToken)

@@ -39,6 +39,7 @@ public partial class MainLayout
     private long lastObservedDatabaseSwitchGeneration;
     private string? databaseSwitchAlert;
     private int collaborationUnreadCount;
+    private int privateUnreadCount;
     private long collaborationReadGeneration;
     private bool collaborationDisposed;
 
@@ -156,7 +157,11 @@ public partial class MainLayout
            !SelectedDialogProfileIsPendingRestart;
 
     private IReadOnlyList<ShellNavigationItem> NavigationItems => SharedSession is { } shared
-        ? ShellNavigation.WithUnreadCount(shared.Items, collaborationUnreadCount) : ShellNavigation.GetItems(collaborationUnreadCount, ShellNavigationContributors);
+        ? ShellNavigation.WithUnreadCount(shared.Items, collaborationUnreadCount, privateUnreadCount)
+        : PrivateConversationOwners.Any()
+            ? ShellNavigation.GetItems(0, ShellNavigationContributors, privateUnreadCount + collaborationUnreadCount)
+                .Where(item => item.Route != "/collaboration").ToArray()
+            : ShellNavigation.GetItems(collaborationUnreadCount, ShellNavigationContributors, privateUnreadCount);
 
     protected override void OnInitialized()
     {
@@ -164,6 +169,7 @@ public partial class MainLayout
         if (IsMember) {
             memberWorkbench = BrowserWorkbench.CreateTransientSession();
             SharedSession!.Reviewing += ReviewProjectTabsAsync;
+            SharedSession.Reviewing += ReviewPrivateUnreadAsync;
         } else {
             DatabaseSwitchNotificationService.Changed += HandleDatabaseSwitchChanged;
             CollaborationService.Changed += HandleCollaborationChanged;
@@ -257,6 +263,7 @@ public partial class MainLayout
         Navigation.LocationChanged -= HandleLocationChanged;
         if (SharedSession is not null) {
             SharedSession.Reviewing -= ReviewProjectTabsAsync;
+            SharedSession.Reviewing -= ReviewPrivateUnreadAsync;
         }
         Workbench.Changed -= HandleWorkbenchChanged;
         DatabaseSwitchNotificationService.Changed -= HandleDatabaseSwitchChanged;

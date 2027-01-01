@@ -243,6 +243,7 @@
 @code {
     [Parameter, EditorRequired] public ILiveProcessesSession Session { get; set; } = default!;
     [Parameter] public RenderFragment? CancellationContent { get; set; }
+    [CascadingParameter] public RenderFragment<ProcessRuntimeOperatorActionProjection>? OperatorAdvice { get; set; }
 
     private static readonly ProcessRuntimeHistoryWindow[] RuntimeHistoryWindowOptions =
     [
@@ -1085,6 +1086,9 @@
                                       Placeholder="Optional note for the manager or next agent"
                                       class="live-processes-operator-action-row__note"
                                       data-testid="live-processes-dialog-operator-note" />
+                            @if (!Session.IsMockProjection && primaryAction is { IsEnabled: true, Kind: ProcessRuntimeOperatorActionKind.RequestRework }) {
+                                @OperatorAdvice?.Invoke(primaryAction)
+                            }
                             <Cluster Gap="LayoutGap.Small" Class="live-processes-run-detail-decision__actions">
                                 <Button Icon="replay"
                                         Text="@primaryAction.Label"

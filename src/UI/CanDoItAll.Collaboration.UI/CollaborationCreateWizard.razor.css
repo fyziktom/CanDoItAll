@@ -1,0 +1,6 @@
+.item-preview {
+    max-height: 12rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    line-height: 1.5;
+}

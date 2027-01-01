@@ -19,6 +19,9 @@ public interface ICollaborationWorkspaceView {
     bool IsMissing { get; }
     bool IsReplyRetained { get; }
     string? ReadError { get; }
+    bool IsLoadingHistory { get; }
+    string? HistoryError { get; }
+    Guid? HistoryAnchorMessageId { get; }
     CollaborationDraft<CollaborationThreadEditorModel> NewThread { get; }
     CollaborationDraft<CollaborationReplyEditorModel> Reply { get; }
     CollaborationTarget? Target { get; }
@@ -28,6 +31,9 @@ public interface ICollaborationWorkspaceView {
     Task SetSectionAsync(CollaborationSection section);
     Task SetUnreadOnlyAsync(bool unreadOnly);
     Task SetPageAsync(int offset);
+    Task LoadOlderAsync(CollaborationTarget target);
+    Task LoadNewerAsync(CollaborationTarget target);
+    Task JumpToLatestAsync(CollaborationTarget target);
     void PrepareThread(CollaborationDraft<CollaborationThreadEditorModel> origin, CollaborationInboxItemKind kind);
     Task CreateAsync(CollaborationDraft<CollaborationThreadEditorModel> origin);
     Task ReplyAsync(CollaborationTarget target, CollaborationDraft<CollaborationReplyEditorModel> origin);

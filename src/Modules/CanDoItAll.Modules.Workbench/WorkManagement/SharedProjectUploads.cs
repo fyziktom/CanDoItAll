@@ -9,7 +9,7 @@ namespace CanDoItAll.Modules.Workbench;
 public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICanonicalRuntimeDatabase database,
     IStorageCatalogService storage, ISharedTransferScanner scanner, ProjectWorkbenchService workbench) {
     public const ProjectWorkspaceFeatures Required = ProjectWorkspaceAccess.ChangeFileContent;
-    public const string AcceptedExtensions = ".txt,.md,.csv,.json,.log,.pdf,.xlsx,.docx,.pptx,.png,.jpg,.jpeg,.webp";
+    public const string AcceptedExtensions = ".txt,.md,.mmd,.mermaid,.csv,.json,.log,.pdf,.xlsx,.docx,.pptx,.png,.jpg,.jpeg,.webp";
 
     public sealed class RejectedException(string message) : InvalidOperationException(message);
 
@@ -24,7 +24,7 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
         }
     }
 
-    internal static bool CanAttach(string? subtype) => subtype is null or "" or "pdf" or "excel" or "docx" or "text" or "json" or "markdown" or "screenshot" or "log";
+    internal static bool CanAttach(string? subtype) => subtype is null or "" or "pdf" or "excel" or "docx" or "text" or "json" or "markdown" or "mermaid" or "screenshot" or "log";
 
     internal static bool CanImport(ProjectObjectType type, string subtype, string name) {
         if (name.Length is 0 or > 200 || name != name.Trim() || name.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c))) {
@@ -41,6 +41,19 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
     public Task<Guid> AttachAsync(Guid projectId, Guid lifetime, string name, byte[] bytes, CancellationToken token) =>
         AttachAsync(new(database.Profile.Profile.Id, projectId, lifetime), name, bytes, null, null, token);
 
+    public Task<Guid> AttachAsync(Guid projectId, Guid lifetime, string name, byte[] bytes,
+        Func<CancellationToken, ValueTask> authorize, CancellationToken token) =>
+        AttachAsync(new(database.Profile.Profile.Id, projectId, lifetime), name, bytes, null, authorize, token);
+
+    public Task<Guid> AttachToTaskAsync(ProjectWriteAdmission project, string taskNode, Guid taskId, Guid assetId,
+        string name, byte[] content, Func<CancellationToken, ValueTask> authorize, CancellationToken token) {
+        if (project.DatabaseProfileId != database.Profile.Profile.Id || string.IsNullOrWhiteSpace(taskNode) ||
+            taskId == Guid.Empty || assetId == Guid.Empty) {
+            throw new UnauthorizedAccessException();
+        }
+        return AttachAsync(project, name, content, null, authorize, token, new(taskNode, taskId, assetId));
+    }
+
     public Task<Guid> AttachForAgentAsync(ProjectWriteAdmission project, AgentDefinition agent, string name, byte[] bytes,
         Func<CancellationToken, ValueTask> authorize, CancellationToken token) {
         if (project.DatabaseProfileId != database.Profile.Profile.Id || !agent.Permissions.CanUseTools ||
@@ -54,11 +67,14 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
     }
 
     private async Task<Guid> AttachAsync(ProjectWriteAdmission admission, string name, byte[] bytes,
-        ProjectAgentMutationAdmission? agent, Func<CancellationToken, ValueTask>? authorize, CancellationToken token) {
+        ProjectAgentMutationAdmission? agent, Func<CancellationToken, ValueTask>? authorize, CancellationToken token,
+        ProjectTaskAssetTarget? target = null) {
         var projectId = admission.ProjectId;
         var request = new ProjectObjectCreateRequest(ProjectObjectType.File, name, string.Empty, string.Empty,
-            ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(projectId),
-            Media: new(name, "application/octet-stream", Convert.ToBase64String(bytes))) {
+            target?.ParentKey ?? ProjectWorkbenchGraphConventions.BuildProjectRootNodeKey(projectId),
+            Media: new(name, "application/octet-stream", Convert.ToBase64String(bytes)),
+            PlacementIntent: target is null ? ProjectObjectPlacementIntent.CallerControlled : ProjectObjectPlacementIntent.AutomaticAroundParent) {
+            TaskAsset = target,
             ExpectedProjectAdmission = admission,
             AgentMutationAdmission = agent
         };
@@ -108,8 +124,9 @@ public sealed class SharedProjectUploads(SharedProjectPortfolio portfolio, ICano
         return catalog;
     }
 
-    internal static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch {
-            ".txt" or ".log" => "text/plain", ".md" => "text/markdown", ".json" => "application/json", ".csv" => "text/csv",
+    public static string ContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch {
+            ".txt" or ".log" or ".mmd" or ".mermaid" => "text/plain",
+            ".md" => "text/markdown", ".json" => "application/json", ".csv" => "text/csv",
             ".pdf" => "application/pdf", ".png" => "image/png", ".jpeg" or ".jpg" => "image/jpeg", ".webp" => "image/webp",
             ".xlsx" => ProjectStructureFileInteractionPolicy.XlsxMediaType,
             ".pptx" => ProjectStructureFileInteractionPolicy.PptxMediaType,

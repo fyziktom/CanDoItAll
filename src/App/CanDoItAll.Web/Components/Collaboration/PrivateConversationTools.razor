@@ -1,0 +1,412 @@
+@using CanDoItAll.Collaboration.UI
+@using CanDoItAll.Modules.Projects
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Modules.Collaboration.Pages
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject IConversationAgentRuntime Agents
+@inject ConversationAgentActions Actions
+@inject IConversationLinks Links
+@inject IConversationTaskActions Tasks
+@inject ILogger<PrivateConversationTools> Logger
+
+<section class="private-tools" aria-label="Conversation tools" data-testid="private-tools">
+    <PrivateConversationUpload @key="Context.ComposerId" Context="Context" />
+    @if (Shell is null || ConversationLinkRegistration.AllowsVoice(Shell.Account)) {
+        <PrivateConversationVoice @key="(Context.ComposerId, Tool.Voice)" ComposerId="Context.ComposerId" Detail="Context.Detail" AppendDraft="Context.AppendDraft"
+                                  Visible="@(panel == Tool.Voice)" Disabled="busy" ExpandedChanged="@(value => ChangePanel(value ? Tool.Voice : Tool.None))" />
+    }
+    <Button Text="Task" Icon="add_task" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+            title="Create a project task" aria-expanded="@Expanded(Tool.Project)"
+            Click="@(() => ToggleAsync(Tool.Project, ShowTaskAsync))" data-testid="private-task" />
+    <PrivateConversationSummaryTools @key="Context.Detail.Summary.MembershipId" Context="Context" PrepareTask="PrepareTaskAsync" PrepareFollowUp="PrepareFollowUpAsync"
+                                     Visible="@(panel == Tool.Review)" Disabled="busy" ExpandedChanged="@(value => ChangePanel(value ? Tool.Review : Tool.None))" />
+    <Button Text="Agents" Icon="smart_toy" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+            title="Ask agents and review your history" aria-expanded="@Expanded(Tool.Agents)"
+            Click="@(() => ToggleAsync(Tool.Agents, ShowAgentsAsync))" data-testid="private-tools-toggle" />
+    <Button Text="Tags" Icon="label" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(busy || Context.Detail.Messages.Count == 0)"
+            title="Mark a message or range" Click="@(() => Context.TagMessages.InvokeAsync())" data-testid="private-tags" />
+    <PrivateConversationSharing @key="(Context.Detail.Summary.MembershipId, typeof(PrivateConversationSharing))" Context="Context" Disabled="busy" />
+    @if (!Context.IsPersonal) {
+        <Button Text="Excerpts" Icon="share" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                title="Manage shared transcripts" aria-expanded="@Expanded(Tool.Links)"
+                Click="@(() => ToggleAsync(Tool.Links, () => ReadGrantsAsync(0)))" data-testid="private-shares" />
+    }
+    @if (!Context.IsPersonal && CanRecommend) {
+        <Button Text="Advice" Icon="rate_review" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                title="Recommend a process action" aria-expanded="@Expanded(Tool.Advice)"
+                Click="@(() => ChangePanel(panel == Tool.Advice ? Tool.None : Tool.Advice))" />
+        <aside class="private-tool-pane" aria-label="Process recommendation" hidden="@(panel != Tool.Advice)"
+               data-testid="@(panel == Tool.Advice ? "private-tool-pane" : null)">
+            <div class="private-tool-heading">
+                <strong>Process recommendation</strong>
+                <Button Icon="close" aria-label="Close recommendation" title="Close recommendation" Disabled="busy"
+                        Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="Close" />
+            </div>
+            <ProcessRecommendation @key="Context.Detail.Summary.MembershipId" Context="Context" />
+        </aside>
+    }
+    <PrivateConversationArchive Detail="Context.Detail" />
+    @if (panel is Tool.Project or Tool.Agents or Tool.Links || status is not null) {
+        <aside class="private-tool-pane" aria-label="@PanelTitle" data-testid="private-tool-pane">
+            <div class="private-tool-heading">
+                <strong>@PanelTitle</strong>
+                <Button Icon="close" aria-label="Close tool" title="Close tool" Disabled="busy" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="Close" />
+            </div>
+            @if (status is not null) {
+                <SmallText role="status" data-testid="private-tools-status">@status</SmallText>
+            }
+            @if (panel == Tool.Links && grants is { } activeLinks) {
+                <Stack GapScale="LayoutGap.Small">
+                    @foreach (var grant in activeLinks) {
+                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                            <SmallText>@grant.Recipient · @grant.CreatedAtUtc.ToString("u")</SmallText>
+                            @if (!grant.Posted) {
+                                <Button Text="Retry posting link" Disabled="busy" Click="@(() => RunAsync(() => PostLinkAsync(grant.Id)))" />
+                            }
+                            <Button Text="Revoke access" Disabled="busy" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                    Click="@(() => RunAsync(() => RevokeAsync(grant.Id)))" data-testid="private-share-revoke" />
+                        </Cluster>
+                    }
+                    <Cluster Gap="LayoutGap.Small">
+                        @if (grantsOffset > 0) {
+                            <Button Text="Previous links" Disabled="busy" Click="@(() => RunAsync(() => ReadGrantsAsync(grantsOffset - 50)))" />
+                        }
+                        @if (activeLinks.Length == 50) {
+                            <Button Text="Older links" Disabled="busy" Click="@(() => RunAsync(() => ReadGrantsAsync(grantsOffset + 50)))" />
+                        }
+                    </Cluster>
+                </Stack>
+            }
+            @if (panel is Tool.Project or Tool.Agents) {
+                <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                    @if (panel == Tool.Project) {
+                        @if (request is null) {
+                            @if (!showTaskSource && !HasTaskInput) {
+                                <Cluster Gap="LayoutGap.Small">
+                                    <Button Text="Draft with AI" Icon="auto_awesome" Disabled="@(busy || taskAgents.Count == 0)"
+                                            Click="BeginTaskSource" data-testid="private-task-ai" />
+                                    <SmallText>@(taskAgents.Count == 0 ? "No agent available. Enter details below." : "Or enter details below.")</SmallText>
+                                </Cluster>
+                            }
+                            <FormField Text="Project · Main backlog">
+                                <ConversationProjectPicker TestId="private-task-project" Selected="TaskProject" Disabled="@(busy || followUp is not null)"
+                                    Required="@(ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.EditSchedule)"
+                                    SelectedChanged="SelectTaskProject" />
+                            </FormField>
+                            @if (followUp is not null) {
+                                <SmallText>Summary · <a href="@followUp.Block.Route">@followUp.Block.Label</a></SmallText>
+                            }
+                            @if (showTaskSource) {
+                                @if (taskDefaultUnavailable && taskAgent == Guid.Empty) {
+                                    <SmallText>The default task agent is unavailable. Choose another authorized agent.</SmallText>
+                                }
+                                <div class="task-source-options">
+                                    <FormField Text="Drafting agent">
+                                        <SelectInput @bind-Value="taskAgent" disabled="@busy" data-testid="private-task-agent">
+                                            @if (taskDefaultUnavailable) {
+                                                <option value="@Guid.Empty">Choose an agent</option>
+                                            }
+                                            @foreach (var agent in taskAgents) {
+                                                <option value="@agent.Id">@agent.Name</option>
+                                            }
+                                        </SelectInput>
+                                    </FormField>
+                                    <FormField Text="Text messages">
+                                        <SelectInput @bind-Value="taskCount" @bind-Value:after="CaptureTaskSource" disabled="@(busy || TaskPageChanged)" data-testid="private-task-count">
+                                            @foreach (var amount in Enumerable.Range(0, TaskMessageLimit + 1)) {
+                                                <option value="@amount">@amount</option>
+                                            }
+                                        </SelectInput>
+                                    </FormField>
+                                </div>
+                                @if (taskCount > 0 && taskPage is { Messages.Count: > 1 } sourcePage) {
+                                    <FormField Text="Text ending at">
+                                        <SelectInput @bind-Value="taskThrough" @bind-Value:after="CaptureTaskSource" disabled="@(busy || TaskPageChanged)" data-testid="private-task-through">
+                                            @foreach (var entry in sourcePage.Messages.Reverse()) {
+                                                <option value="@entry.MessageId">@TaskMessageLabel(entry)</option>
+                                            }
+                                        </SelectInput>
+                                    </FormField>
+                                }
+                                @if (TaskPageChanged) {
+                                    <SmallText role="status">Messages changed. Refresh to review the current page and choose files again.</SmallText>
+                                    <Button Text="Refresh sources" Icon="refresh" Size="ButtonSize.Small" Disabled="busy" Click="BeginTaskSource" data-testid="private-task-refresh" />
+                                } else if (taskPage?.HasNewer == true) {
+                                    <SmallText>Reviewing this page of history. Newer messages are excluded.</SmallText>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(taskDraft)) {
+                                    <Cluster Gap="LayoutGap.Small">
+                                        <CheckBox TValue="bool" @bind-Value="includeTaskDraft" Disabled="busy" aria-label="Include unsent draft"
+                                                  data-testid="private-task-include-draft" />
+                                        <SmallText>Include my unsent draft</SmallText>
+                                    </Cluster>
+                                }
+                                <FormField Text="Text sent to the agent">
+                                    <TextAreaInput Value="@TaskSourceText" rows="5" readonly data-testid="private-task-source" />
+                                </FormField>
+                                @if (taskSource is not null) {
+                                    <PrivateTaskEvidence Entries="taskSource.TaskFiles" Selected="taskEvidence" Toggle="ToggleTaskFileAsync" Disabled="@(busy || TaskPageChanged)" />
+                                }
+                                <SmallText>The agent receives the text above, task instructions and only the files you check. A name in the text does not include the file. Generation can use credit. Nothing is posted yet.</SmallText>
+                                <Cluster Gap="LayoutGap.Small">
+                                    <Button Text="@(busy ? "Preparing…" : "Generate draft")" Icon="auto_awesome"
+                                            Disabled="@(busy || TaskPageChanged || taskSource is null || projectId == Guid.Empty || taskAgent == Guid.Empty || (string.IsNullOrWhiteSpace(TaskSourceText) && taskEvidence.Count == 0))"
+                                            Click="@(() => RunAsync(GenerateTaskAsync))" data-testid="private-task-generate" />
+                                    <Button Text="Enter manually" Tone="ButtonTone.Default" Disabled="busy" Click="EndTaskSource" data-testid="private-task-manual" />
+                                </Cluster>
+                            } else {
+                                @if (taskSuggestion is not null) {
+                                    <SmallText role="status" data-testid="private-task-proposal">@taskSuggestion</SmallText>
+                                }
+                                <FormField Text="Task title">
+                                    <TextInput @bind-Value="title" Immediate="true" disabled="@busy" maxlength="200" data-testid="private-task-title" />
+                                </FormField>
+                                <FormField Text="Description and acceptance criteria">
+                                    <TextAreaInput @bind-Value="taskNotes" Immediate="true" rows="3" maxlength="2000" disabled="@busy" data-testid="private-task-notes" />
+                                </FormField>
+                                <Grid ColumnTemplate="minmax(0,2fr) minmax(0,1fr)" Gap="LayoutGap.Small">
+                                    <FormField Text="Start (UTC)">
+                                        <DateInput TValue="DateTime" @bind-Value="start" Type="InputDateType.DateTimeLocal" disabled="@busy" data-testid="private-task-start" />
+                                    </FormField>
+                                    <FormField Text="Hours">
+                                        <NumberInput TValue="decimal" @bind-Value="hours" min="0.25" max="8760" step="0.25" disabled="@busy" data-testid="private-task-hours" />
+                                    </FormField>
+                                </Grid>
+                                <PrivateTaskEvidence Selected="proposedEvidence" @bind-Publish="publishTaskFiles" Disabled="busy" />
+                                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                    <Button Text="Assign details" Icon="person_add" Tone="ButtonTone.Default"
+                                            Disabled="@(busy || !ValidSchedule)"
+                                            Click="@(() => RunAsync(AssignDetailsAsync))" data-testid="private-task-details" />
+                                    <SmallText data-testid="private-task-assignee">@(taskResource?.DisplayName ?? "Unassigned")</SmallText>
+                                </Cluster>
+                                @if (taskEstimate is not null) {
+                                    <SmallText>@TaskEstimateLabel</SmallText>
+                                }
+                                @if (taskSuggestion is not null) {
+                                    <SmallText>Project members will see your confirmed task details. Only a link is posted here.</SmallText>
+                                }
+                                <Cluster Gap="LayoutGap.Small">
+                                    @if (taskSuggestion is not null) {
+                                        <Button Text="Create task and link" Disabled="@(!ValidTask)" Click="ConfirmProposalAsync" data-testid="private-task-confirm" />
+                                    } else {
+                                        <Button Text="Review task" Disabled="@(!ValidTask)" Click="ReviewTask" data-testid="private-task-review" />
+                                    }
+                                    @if (HasTaskInput) {
+                                        <Button Text="Clear draft" Tone="ButtonTone.Default" Click="ClearTask" Disabled="busy" data-testid="private-task-clear" />
+                                    }
+                                </Cluster>
+                            }
+                        } else {
+                            <strong>@title</strong>
+                            <SmallText>@(TaskProject?.Label) · Main backlog</SmallText>
+                            <SmallText>@request.StartUtc.ToString("u") · @hours h · @(taskResource?.DisplayName ?? "Unassigned")</SmallText>
+                            @if (taskEstimate is not null) {
+                                <SmallText>@TaskEstimateLabel</SmallText>
+                            }
+                            <SmallText style="white-space:pre-wrap">@taskNotes</SmallText>
+                            @if (publishTaskFiles) {
+                                <PrivateTaskEvidence Selected="proposedEvidence" Publish="true" Disabled="true" />
+                            }
+                            <SmallText>Project members will see your confirmed task details. Only a link is posted here.</SmallText>
+                            <Cluster Gap="LayoutGap.Small">
+                                <Button Text="@(submitted ? (publishTaskFiles ? "Retry files and link" : "Check task and retry link") : "Create task and link")" Disabled="busy"
+                                        Click="@(() => RunAsync(CommitTaskAsync))" data-testid="private-task-confirm" />
+                                @if (!submitted) {
+                                    <Button Text="Edit" Tone="ButtonTone.Default" Click="@(() => request = null)" />
+                                }
+                            </Cluster>
+                        }
+                    } else if (choices.Count == 0) {
+                        <SmallText>No assigned agents are available for this account.</SmallText>
+                    } else {
+                        <FormField Text="Assigned agent">
+                            <SelectInput @bind-Value="agentId" @bind-Value:after="ClearHistory" disabled="@busy" data-testid="private-agent">
+                                @foreach (var agent in choices) {
+                                    <option value="@agent.Id">@agent.Name</option>
+                                }
+                            </SelectInput>
+                        </FormField>
+                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                            <Button Text="My history" Tone="ButtonTone.Default" Disabled="busy" Click="@(() => RunAsync(LoadHistoryAsync))"
+                                    data-testid="private-agent-my-history" />
+                            <Button Text="Add to request" Disabled="@(busy || selected.Count >= 3 || selected.Any(row => row.Id == agentId))"
+                                    Click="@(() => AddAgent(choices.Single(row => row.Id == agentId)))" />
+                            <Button Text="@(participants.Contains(agentId) ? "Stop suggesting this agent" : "Suggest this agent here")"
+                                    Disabled="busy" Tone="ButtonTone.Default" Click="@(() => RunAsync(ToggleParticipantAsync))"
+                                    data-testid="private-agent-participate" />
+                            <Button Text="My recent requests" Disabled="busy" Tone="ButtonTone.Default"
+                                    Click="@(() => RunAsync(RecoverAsync))" data-testid="private-agent-recover" />
+                            @foreach (var agent in selected) {
+                                <Button Text="@agent.Name" Icon="close" Disabled="busy" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                        Click="@(() => selected.Remove(agent))" />
+                            }
+                        </Cluster>
+                        @if (participants.Count > 0) {
+                            <SmallText>Suggestions match recent words to assigned agent profiles locally while this panel is open. No model is called.</SmallText>
+                            @if (assessment is not null) {
+                                <SmallText role="status">@assessment</SmallText>
+                            }
+                            @foreach (var proposal in proposals) {
+                                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" data-testid="private-agent-proposal">
+                                    <SmallText>@proposal.Match.Agent.Name · matches @proposal.Match.Reason</SmallText>
+                                    <Button Text="Include" Size="ButtonSize.Small" Disabled="@(busy || selected.Count >= 3)"
+                                            Click="@(() => AddAgent(proposal.Match.Agent))" />
+                                    <Button Text="Dismiss" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
+                                            Click="@(() => Dismiss(proposal.Match.Agent.Id))" />
+                                    @Feedback(proposal.Activity.Id, proposal.Activity.Vote, "Suggestion")
+                                </Cluster>
+                            }
+                        }
+                        @if (sessions.Count > 0) {
+                            <FormField Text="Private agent history">
+                                <SelectInput @bind-Value="sessionId" @bind-Value:after="LoadAnswersAsync" disabled="@busy" data-testid="private-agent-sessions">
+                                    <option value="@Guid.Empty">Choose a conversation</option>
+                                    @foreach (var item in sessions) {
+                                        <option value="@item.Id">@item.Title</option>
+                                    }
+                                </SelectInput>
+                            </FormField>
+                            @if (answers.Count > 0) {
+                                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                    <Button Text="Open my original chat" Disabled="busy" Tone="ButtonTone.Default"
+                                            Click="@(() => RunAsync(() => Agents.OpenOwnAsync(agentId, sessionId, lifetime.Token)))" data-testid="private-agent-original" />
+                                    @if (answers[0].OriginRoute is { } origin) {
+                                        <Button Text="Open project context" Href="@origin" Target="_blank" Tone="ButtonTone.Default"
+                                                data-testid="private-agent-origin" />
+                                    }
+                                    @if (answers[^1].Index > 0) {
+                                        <Button Text="Older exchanges" Disabled="busy" Click="@(() => ReadAnswersAsync(answers[^1].Index))" />
+                                    }
+                                    @if (olderAnswers) {
+                                        <Button Text="Latest exchanges" Disabled="busy" Click="LoadAnswersAsync" />
+                                    }
+                                </Cluster>
+                            }
+                            @foreach (var item in answers) {
+                                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@(item.Index + 1) · @item.Question</SmallText>
+                                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@item.Answer</SmallText>
+                                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                    <Button Text="Copy this answer to my draft" Disabled="busy" Tone="ButtonTone.Default"
+                                            Click="@(() => RunAsync(() => CopyExcerptAsync(item)))" />
+                                    @if (!Context.IsPersonal) {
+                                        <Button Text="Share read-only" Disabled="busy" Tone="ButtonTone.Default"
+                                                Click="@(() => RunAsync(() => PrepareShareAsync(item)))" data-testid="private-agent-share" />
+                                    }
+                                </Cluster>
+                                @if (shareable.Count > 0 && shareable[0] == item) {
+                                    <FormField Text="Only this participant can read the approved exchanges">
+                                        <SelectInput @bind-Value="recipient" disabled="@busy" data-testid="private-share-recipient">
+                                            <option value="@Guid.Empty">Select a participant</option>
+                                            @foreach (var person in recipients) {
+                                                <option value="@person.MembershipId">@person.Name</option>
+                                            }
+                                        </SelectInput>
+                                    </FormField>
+                                    <FormField Text="Exchanges ending here">
+                                        <SelectInput @bind-Value="shareCount" disabled="@busy" data-testid="private-share-count">
+                                            @foreach (var length in Enumerable.Range(1, shareable.Count)) {
+                                                <option value="@length">@length</option>
+                                            }
+                                        </SelectInput>
+                                    </FormField>
+                                    @foreach (var turn in shareable.Take(shareCount).Reverse()) {
+                                        <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">Question · @turn.Question</SmallText>
+                                        <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">Answer · @turn.Answer</SmallText>
+                                    }
+                                    <SmallText>A link will be posted here. Reading it requires current access to the agent and its sources. Changes to the source invalidate this link.</SmallText>
+                                    <Cluster Gap="LayoutGap.Small">
+                                        <Button Text="Approve and post link" Disabled="@(busy || recipient == Guid.Empty)"
+                                                Click="@(() => RunAsync(ApproveShareAsync))" data-testid="private-share-confirm" />
+                                        <Button Text="Cancel sharing" Tone="ButtonTone.Default" Disabled="busy" Click="ResetShare" />
+                                    </Cluster>
+                                }
+                            }
+                        }
+                        @if (selected.Count > 0) {
+                            <FormField Text="Request">
+                                <SelectInput @bind-Value="purpose" disabled="@busy" data-testid="private-agent-purpose">
+                                    <option value="@ConversationPurpose.Question">Ask a question</option>
+                                    <option value="@ConversationPurpose.Summary">Draft a summary</option>
+                                    <option value="@ConversationPurpose.Tags">Suggest tags</option>
+                                    <option value="@ConversationPurpose.TaskTitle">Suggest a task title</option>
+                                </SelectInput>
+                            </FormField>
+                            @if (purpose == ConversationPurpose.Question) {
+                                <FormField Text="Question">
+                                    <TextAreaInput @bind-Value="question" maxlength="2000" disabled="@busy" data-testid="private-agent-question" />
+                                </FormField>
+                            }
+                            <FormField Text="Conversation text to send">
+                                <SelectInput @bind-Value="count" @bind-Value:after="Capture" disabled="@(busy || AgentPageChanged)" data-testid="private-agent-history">
+                                    <option value="0">No message text</option>
+                                    @foreach (var n in Enumerable.Range(1, MessageLimit(agentPage, agentThrough))) {
+                                        <option value="@n">@n @(n == 1 ? "message" : "messages")</option>
+                                    }
+                                </SelectInput>
+                            </FormField>
+                            @if (count > 0 && agentPage is { Messages.Count: > 1 } page) {
+                                <FormField Text="Text ending at">
+                                    <SelectInput @bind-Value="agentThrough" @bind-Value:after="Capture" disabled="@(busy || AgentPageChanged)" data-testid="private-agent-through">
+                                        @foreach (var entry in page.Messages.Reverse()) {
+                                            <option value="@entry.MessageId">#@entry.Sequence · @entry.Author.DisplayName · @entry.CreatedAtUtc.ToLocalTime().ToString("g")</option>
+                                        }
+                                    </SelectInput>
+                                </FormField>
+                            }
+                            @if (AgentPageChanged) {
+                                <SmallText role="status">Messages changed. Refresh to review the current page. Checked files still on this page stay selected.</SmallText>
+                                <Button Text="Refresh sources" Icon="refresh" Size="ButtonSize.Small" Disabled="busy" Click="RefreshAgentSource" data-testid="private-agent-refresh" />
+                            } else if (agentPage?.HasNewer == true) {
+                                <SmallText>Reviewing an older page. Newer messages are excluded.</SmallText>
+                            }
+                            @if (review is { Text.Length: > 0 }) {
+                                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere" data-testid="private-agent-source">@review.Text</SmallText>
+                            }
+                            @if (review is { TaskFiles.Count: > 0 }) {
+                                <PrivateTaskEvidence Entries="review.TaskFiles" Selected="agentEvidence" Toggle="ToggleAgentFileAsync"
+                                                     TestIdPrefix="private-agent" Disabled="@(busy || AgentPageChanged)" />
+                                <SmallText>Each selected agent receives the text above and only the checked files. Chat uploads are excluded from quoted text.</SmallText>
+                            }
+                            <SmallText>@(selected.Count == 1 ? "1 provider request" : $"{selected.Count} provider requests") · @(string.Join(", ", selected.Select(agent => agent.Name))). Charges may apply. Suggestions stay private until you send a message.</SmallText>
+                            <Button Text="Send request to selected agents" Disabled="@(!CanAsk)"
+                                    Click="@(() => RunAsync(AskAsync))" data-testid="private-agent-confirm" />
+                        }
+                        @foreach (var result in results) {
+                            <SmallText role="status">@result.Agent.Name · @result.Status</SmallText>
+                            <details class="private-request">
+                                <summary>Request ID</summary>
+                                <code>@result.Operation.ToString("D")</code>
+                            </details>
+                            @if (result.Reply is { } reply) {
+                                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@reply.Text</SmallText>
+                                <Button Text="Add suggestion to draft" Disabled="busy" Tone="ButtonTone.Default"
+                                        Click="@(() => RunAsync(() => CopyReplyAsync(result.Agent, reply)))" />
+                                @Feedback(result.Operation, result.Vote, "Answer")
+                            } else if (result.Retryable) {
+                                <Button Text="Review a new request for this agent" Disabled="@(busy || selected.Count > 0)" Tone="ButtonTone.Default"
+                                        Click="@(() => AddAgent(result.Agent))" data-testid="private-agent-review-retry" />
+                            }
+                        }
+                    }
+                </Stack>
+            }
+        </aside>
+    }
+</section>
+
+@code {
+    private RenderFragment Feedback(Guid id, ConversationAgentVote? current, string label) => @<Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+        <SmallText>@label feedback</SmallText>
+        @foreach (var vote in Enum.GetValues<ConversationAgentVote>()) {
+            <Button Text="@vote.ToString()" Icon="@(vote == ConversationAgentVote.Helpful ? "thumb_up" : "thumb_down")"
+                    Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy" aria-pressed="@(current == vote ? "true" : "false")"
+                    Click="@(() => RunAsync(() => VoteAsync(id, current == vote ? null : vote)))" data-testid="private-agent-vote" />
+        }
+        @if (current is not null) {
+            <Button Text="Clear feedback" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
+                    Click="@(() => RunAsync(() => VoteAsync(id, null)))" />
+        }
+    </Cluster>;
+}

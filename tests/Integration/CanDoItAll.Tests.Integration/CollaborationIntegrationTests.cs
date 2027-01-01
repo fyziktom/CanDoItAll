@@ -4,7 +4,9 @@ using CanDoItAll.Tests.Support;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace CanDoItAll.Tests.Integration.Runtime;
 
@@ -166,7 +168,8 @@ public sealed class CollaborationIntegrationTests
         Assert.True((await owner.AppendMessageAsync(first)).IsSuccess);
         Assert.True((await owner.AppendMessageAsync(first with { MessageBody = "Different intent" })).IsFailure);
         var state = await owner.GetWorkspaceAsync(thread.Value);
-        Assert.Equal(3, state.SelectedThread!.Messages.Count);
+        Assert.Equal(3, state.SelectedThread!.LastSequence);
+        Assert.Equal(new long[] { 1, 2, 3 }, state.SelectedThread.Messages.Select(message => message.Sequence));
         Assert.Equal(3, Assert.Single(state.InboxItems).UnreadCount);
 
         var staleRead = await owner.MarkThreadAsReadAsync(original);
@@ -176,7 +179,8 @@ public sealed class CollaborationIntegrationTests
         };
         Assert.True((await owner.AppendMessageAsync(reply)).IsSuccess);
         var updated = (await owner.GetWorkspaceAsync(thread.Value)).SelectedThread!;
-        Assert.Equal(4, updated.Messages.Count);
+        Assert.Equal(4, updated.LastSequence);
+        Assert.Equal(4, updated.Messages[^1].Sequence);
         Assert.Equal(3, updated.UnreadCount);
         Assert.True((await owner.MarkThreadAsReadAsync(CollaborationReadObservation.From(updated))).IsSuccess);
         Assert.Equal(0, (await owner.GetShellStateAsync()).UnreadCount);
@@ -299,6 +303,52 @@ public sealed class CollaborationIntegrationTests
     }
 
     [Fact]
+    public async Task History_upgrade_orders_equal_timestamps_by_id_and_continues_each_thread_independently() {
+        await using var application = await TestApplication.CreateAsync();
+        await using var scope = application.Services.CreateAsyncScope();
+        var services = scope.ServiceProvider;
+        var owner = services.GetRequiredService<CollaborationService>();
+        var opening = CollaborationService.CreateManualThreadRequest(new() { Subject = "Existing", MessageBody = "First" });
+        var thread = await owner.CreateThreadAsync(opening);
+        var other = await owner.CreateThreadAsync(opening with { Subject = "Unrelated" });
+        Assert.True(thread.IsSuccess);
+        Assert.True(other.IsSuccess);
+        await using var db = await services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        await db.GetService<IMigrator>().MigrateAsync("20261228015458_AddSimpleChatVoiceSettings");
+        var older = Guid.Parse("10000000-0000-0000-0000-000000000001");
+        var newer = Guid.Parse("10000000-0000-0000-0000-000000000002");
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "Collaboration_Messages"
+                ("Id", "ThreadId", "Kind", "AuthorKind", "AuthorKey", "AuthorName", "Body", "RaisesEscalation", "CreatedAtUtc")
+            SELECT m.id, "ThreadId", "Kind", "AuthorKind", "AuthorKey", "AuthorName", m.body, false, "CreatedAtUtc" + interval '1 second'
+            FROM "Collaboration_Messages" CROSS JOIN (VALUES ({newer}, 'Third'), ({older}, 'Second')) AS m(id, body)
+            WHERE "ThreadId" = {thread.Value}
+            """);
+
+        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync();
+        var workspace = await owner.GetWorkspaceAsync(thread.Value);
+        var restored = Assert.IsType<CollaborationThreadDetailModel>(workspace.SelectedThread);
+        Assert.Equal(3, restored.LastSequence);
+        Assert.Equal(1, restored.UnreadCount);
+        Assert.Equal(new[] { thread.Value, older, newer }, restored.Messages.Select(message => message.MessageId));
+        Assert.Equal(new long[] { 1, 2, 3 }, restored.Messages.Select(message => message.Sequence));
+        Assert.Equal(1, Assert.Single(workspace.Threads, item => item.ThreadId == other.Value).MessageCount);
+        var duplicate = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync($"""
+            UPDATE "Collaboration_Messages" SET "Sequence" = 1 WHERE "Id" = {newer}
+            """));
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, duplicate.SqlState);
+        var nonPositive = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync($"""
+            UPDATE "Collaboration_Messages" SET "Sequence" = 0 WHERE "Id" = {newer}
+            """));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, nonPositive.SqlState);
+        Assert.True((await owner.AppendMessageAsync(CollaborationService.CreateLocalReplyRequest(thread.Value,
+            new() { MessageBody = "Fourth" }))).IsSuccess);
+        var next = await owner.ReadMessagesAsync(thread.Value, CollaborationMessageWindow.After(restored.LastSequence));
+        Assert.Equal(4, Assert.Single(next!.Messages).Sequence);
+    }
+
+    [Fact]
     public async Task Canonical_records_survive_restart_and_owner_writes_remain_profile_isolated() {
         await using var environment = CanDoItAllTestEnvironment.Create("collaboration-owner-restart");
         var profile = environment.CreatePostgreSqlProfile("original");
@@ -313,14 +363,14 @@ public sealed class CollaborationIntegrationTests
             schema.AddRange(
                 new CollaborationThreadRecord {
                     Id = threadId, Subject = "Saved before owner cutover", ConcurrencyToken = originalToken,
-                    CreatedAtUtc = now, LastActivityAtUtc = now
+                    CreatedAtUtc = now, LastActivityAtUtc = now, LastSequence = 1
                 },
                 new CollaborationParticipantRecord {
                     ThreadId = threadId, ParticipantKey = "user:owner-test", DisplayName = "Owner test", AddedAtUtc = now
                 },
                 new CollaborationMessageRecord {
                     ThreadId = threadId, AuthorKey = "user:owner-test", AuthorName = "Owner test",
-                    Body = "Historical message", CreatedAtUtc = now
+                    Body = "Historical message", CreatedAtUtc = now, Sequence = 1
                 },
                 new CollaborationInboxItemRecord {
                     ThreadId = threadId, Title = "Saved before owner cutover", PreviewText = "Historical message",
@@ -352,7 +402,9 @@ public sealed class CollaborationIntegrationTests
         var otherWorkspace = await otherScope.ServiceProvider.GetRequiredService<CollaborationService>().GetWorkspaceAsync(threadId);
         Assert.Null(otherWorkspace.SelectedThread);
         Assert.Empty(otherWorkspace.Threads);
-        Assert.Equal(2, (await service.GetWorkspaceAsync(threadId)).SelectedThread!.Messages.Count);
+        var restored = (await service.GetWorkspaceAsync(threadId)).SelectedThread!;
+        Assert.Equal(2, restored.LastSequence);
+        Assert.Equal(new long[] { 1, 2 }, restored.Messages.Select(message => message.Sequence));
     }
 
     [Fact]

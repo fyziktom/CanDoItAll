@@ -17,7 +17,18 @@ internal static class CurrentDatabaseModelAssertions {
     internal const int CrmHrEntityCount = 31;
 
     internal static void Canonical(IModel model) {
-        Assert.Equal(213, model.GetEntityTypes().Count());
+        Assert.Equal(230, model.GetEntityTypes().Count());
+        var share = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "Collaboration_ThreadShares");
+        Assert.Equal("Collaboration_Memberships", Assert.Single(share.GetForeignKeys()).PrincipalEntityType.GetTableName());
+        Assert.Contains(share.GetIndexes(), index => index.Properties.Select(property => property.Name).SequenceEqual(["RecipientId", "ExpiresAtUtc"]));
+        var file = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "Collaboration_Attachments");
+        Assert.Equal("MessageId", Assert.Single(file.FindPrimaryKey()!.Properties).Name);
+        Assert.Equal("Collaboration_PrivateMessages", Assert.Single(file.GetForeignKeys()).PrincipalEntityType.GetTableName());
+        var voice = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "Collaboration_VoicePreferences");
+        Assert.Equal(["ListenerId", "SpeakerId"], voice.FindPrimaryKey()!.Properties.Select(property => property.Name).ToArray());
+        var chatAgent = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "Collaboration_ChatAgents");
+        Assert.Equal(["MembershipId", "AgentId"], chatAgent.FindPrimaryKey()!.Properties.Select(property => property.Name).ToArray());
+        Assert.Equal("Collaboration_Memberships", Assert.Single(chatAgent.GetForeignKeys()).PrincipalEntityType.GetTableName());
         var dispatch = model.GetEntityTypes().Where(entity =>
             entity.GetTableName()?.StartsWith("ProviderHistory_Dispatch", StringComparison.Ordinal) == true);
         Assert.Equal(["ProviderHistory_DispatchAttempts", "ProviderHistory_DispatchBudgets",

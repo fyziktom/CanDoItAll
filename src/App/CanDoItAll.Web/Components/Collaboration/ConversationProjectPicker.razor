@@ -1,0 +1,160 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Modules.Projects
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject ConversationSummaryService Reviews
+@inject IConversationLinks Links
+@inject ILogger<ConversationProjectPicker> Logger
+
+<Button Text="@(Selected?.Label ?? "Choose a project")" Icon="folder_open" Tone="ButtonTone.Default"
+        Disabled="Disabled" aria-haspopup="dialog" title="Browse projects" data-testid="@TestId"
+        data-project="@Selected?.Reference.Id" Click="OpenAsync" />
+<Dialog IsOpen="open" OnClose="Close" Size="ModalSize.Wide" DenseChrome="true" Title="Choose a project" TestId="conversation-project-picker">
+    <Stack AlignItems="AlignItems.Stretch" GapScale="LayoutGap.Medium">
+        <form class="filter" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+            <TextInput @bind-Value="query" Immediate="true" placeholder="Search projects by name" aria-label="Project name"
+                       maxlength="100" disabled="@busy" data-testid="conversation-project-search" />
+            <SelectInput TValue="ProjectStatus?" @bind-Value="filter" @bind-Value:after="SearchAsync" disabled="@busy" aria-label="Project status" data-testid="conversation-project-status">
+                <option value="">All statuses</option>
+                @foreach (var value in Enum.GetValues<ProjectStatus>()) {
+                    <option value="@value">@value</option>
+                }
+            </SelectInput>
+            <SelectInput @bind-Value="sort" @bind-Value:after="SearchAsync" disabled="@busy" aria-label="Order projects">
+                <option value="@Sort.Recent">Recent first</option>
+                <option value="@Sort.Name">Name A–Z</option>
+            </SelectInput>
+            <Button Text="Search" Type="submit" Icon="search" Disabled="busy" data-testid="conversation-project-find" />
+        </form>
+        @if (error is not null) {
+            <Alert AlertStyle="AlertStyle.Warning" role="alert">@error</Alert>
+        }
+        @if (busy) {
+            <SmallText role="status">Loading projects…</SmallText>
+        } else if (rows.Count == 0 && error is null) {
+            <SmallText role="status">No matching projects. Try another name or clear the filters.</SmallText>
+        }
+        <div class="project-list">
+            @foreach (var card in rows.Take(PageSize)) {
+                var allowed = card.EffectiveFeatures.HasFlag(Required);
+                var current = card.Id == Selected?.Reference.Id && card.LifetimeId == Selected.Reference.LifetimeId;
+                <Button @key="card.Id" Class="project-option" Tone="@(current ? ButtonTone.Info : ButtonTone.Default)"
+                        Disabled="@(busy || !allowed)" Click="@(() => PickAsync(card))" data-testid="conversation-project-card"
+                        aria-current="@(current ? "true" : null)" data-project="@card.Id">
+                    <span class="project-card">
+                        <span><Icon Name="folder" /> <strong>@card.Name</strong></span>
+                        <span>@card.Status · @card.Role@(card.UpdatedAtUtc == default ? "" : $" · {card.UpdatedAtUtc.LocalDateTime:d}")</span>
+                        <span>@(!allowed ? "Missing editing permission" : PhaseLabel(card))</span>
+                    </span>
+                </Button>
+            }
+        </div>
+        <Split JustifyContent="JustifyContent.SpaceBetween">
+            <Button Text="Clear filters" Tone="ButtonTone.Default" Disabled="busy" Click="ClearAsync" />
+            <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                <Button Text="Previous" Icon="chevron_left" Tone="ButtonTone.Default" Disabled="@(busy || offset == 0)" Click="@(() => LoadAsync(offset - PageSize))" />
+                <SmallText>Page @(offset / PageSize + 1)</SmallText>
+                <Button Text="Next" Icon="chevron_right" Tone="ButtonTone.Default" Disabled="@(busy || rows.Count <= PageSize)" Click="@(() => LoadAsync(offset + PageSize))" />
+            </Cluster>
+        </Split>
+    </Stack>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public string TestId { get; set; } = string.Empty;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public ConversationLink? Selected { get; set; }
+    [Parameter] public ProjectWorkspaceFeatures Required { get; set; } = ProjectWorkspaceFeatures.EditStructure;
+    [Parameter, EditorRequired] public EventCallback<ConversationLink> SelectedChanged { get; set; }
+
+    private const int PageSize = 12;
+    private enum Sort { Recent, Name }
+    private CancellationTokenSource? session;
+    private bool open => session is not null;
+    private bool busy;
+    private int offset;
+    private string? error;
+    private string query = "";
+    private string applied = "";
+    private ProjectStatus? filter;
+    private Sort sort;
+    private IReadOnlyList<SharedProjectSummary> rows = [];
+
+    private static string PhaseLabel(SharedProjectSummary card) => !string.IsNullOrWhiteSpace(card.CurrentPhase)
+        ? card.CurrentPhase
+        : card.PhaseCount switch {
+            0 => "No phases yet",
+            1 => "1 phase",
+            _ => $"{card.PhaseCount} phases"
+        };
+
+    private Task OpenAsync() {
+        Close();
+        session = new();
+        return SearchAsync();
+    }
+
+    private Task ClearAsync() {
+        query = "";
+        filter = null;
+        sort = Sort.Recent;
+        return SearchAsync();
+    }
+
+    private Task SearchAsync() {
+        applied = query.Trim();
+        return LoadAsync(0);
+    }
+
+    private Task LoadAsync(int start) => RunAsync(async token => {
+        var page = await Reviews.BrowseProjectsAsync(applied, filter, sort == Sort.Recent, start, PageSize + 1, token);
+        token.ThrowIfCancellationRequested();
+        rows = page;
+        offset = start;
+    });
+
+    private Task PickAsync(SharedProjectSummary item) => RunAsync(async token => {
+        var reference = new ConversationReference(ConversationTargetKind.Project, item.Id, LifetimeId: item.LifetimeId);
+        var link = await Links.ResolveAsync(reference, token) ?? throw new UnauthorizedAccessException();
+        token.ThrowIfCancellationRequested();
+        if (Disabled || link.Reference != reference) {
+            throw new UnauthorizedAccessException();
+        }
+        await SelectedChanged.InvokeAsync(link);
+        token.ThrowIfCancellationRequested();
+        Close();
+    });
+
+    private async Task RunAsync(Func<CancellationToken, Task> action) {
+        if (busy || session is not { } current) {
+            return;
+        }
+        busy = true;
+        error = null;
+        try {
+            await action(current.Token);
+        } catch (OperationCanceledException) when (current.IsCancellationRequested) {
+        } catch (Exception failure) {
+            Logger.LogWarning("Conversation project selection failed ({Reason}).", failure.GetType().Name);
+            if (session == current) {
+                rows = [];
+                error = "Could not open these projects. Check access and search again.";
+            }
+        } finally {
+            if (session == current) {
+                busy = false;
+            }
+        }
+    }
+
+    private void Close() {
+        session?.Cancel();
+        session?.Dispose();
+        session = null;
+        busy = false;
+        rows = [];
+    }
+
+    public void Dispose() => Close();
+}

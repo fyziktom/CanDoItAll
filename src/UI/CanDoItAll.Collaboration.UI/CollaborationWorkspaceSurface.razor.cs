@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Components;
 
 namespace CanDoItAll.Collaboration.UI;
 
+public sealed record CollaborationChatLinks(string Conversations, string StartAgentChat);
+
 public partial class CollaborationWorkspaceSurface {
     [Parameter, EditorRequired]
     public ICollaborationWorkspaceView View { get; set; } = default!;
@@ -12,6 +14,9 @@ public partial class CollaborationWorkspaceSurface {
 
     [Parameter]
     public Func<string, bool>? KeepsEditor { get; set; }
+
+    [Parameter]
+    public CollaborationChatLinks? Chats { get; set; }
 
     private static readonly CollaborationWorkspaceModel EmptyWorkspace = new([], [], [], null, new(0, 0));
     private int SelectedIndex => View.Section switch {
@@ -35,47 +40,13 @@ public partial class CollaborationWorkspaceSurface {
         }
     }
 
-    private void CaptureThreadInput(CollaborationDraft<CollaborationThreadEditorModel> origin, ChangeEventArgs args, string field, Action<string> assign) {
-        if (ReferenceEquals(View.NewThread, origin) && !origin.IsLocked) {
-            assign(args.Value?.ToString() ?? string.Empty);
-            origin.Context.NotifyFieldChanged(new(origin.Model, field));
-        }
-    }
-
-    private void SetThreadKind(CollaborationDraft<CollaborationThreadEditorModel> origin, CollaborationInboxItemKind kind) {
-        if (ReferenceEquals(View.NewThread, origin) && !origin.IsLocked && origin.Model.ItemKind != kind) {
-            origin.Model.ItemKind = kind;
-            origin.Context.NotifyFieldChanged(new(origin.Model, nameof(origin.Model.ItemKind)));
-        }
-    }
-
     private static string FormatItemCount(int count) => count == 1 ? "1 item" : $"{count} items";
 
-    private string ResolveListTitle() {
-        return View.Section switch {
-            CollaborationSection.Escalations => "Escalations",
-            CollaborationSection.Threads => "Threads",
-            _ => "Inbox"
-        };
-    }
+    private static string? ResolveBadgeText(int count) => count > 0 ? count.ToString() : null;
 
-    private string ResolveListDescription() {
-        return View.Section switch {
-            CollaborationSection.Escalations => "Items that require explicit human attention or approval.",
-            CollaborationSection.Threads => "All canonical conversation threads, regardless of unread state.",
-            _ => "Unread and recently updated collaboration items."
-        };
-    }
+    private static string MarkReadLabel(CollaborationThreadDetailModel thread) =>
+        thread.LastSequence > 1 ? "Mark all as read" : "Mark selected read";
 
-    private static string? ResolveBadgeText(int count) {
-        return count > 0 ? count.ToString() : null;
-    }
-
-    private static string ResolveItemEyebrow(CollaborationInboxItemSummary item) {
-        return item.ItemKind == CollaborationInboxItemKind.Escalation ? "Escalation" : "Notification";
-    }
-
-    private static string ResolveItemTone(CollaborationInboxItemKind itemKind) {
-        return itemKind == CollaborationInboxItemKind.Escalation ? "warning" : "info";
-    }
+    private static string ResolveItemTone(CollaborationInboxItemKind itemKind) =>
+        itemKind == CollaborationInboxItemKind.Escalation ? "warning" : "info";
 }

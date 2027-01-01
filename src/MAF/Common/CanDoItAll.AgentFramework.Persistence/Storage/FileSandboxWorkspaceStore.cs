@@ -997,6 +997,18 @@ public sealed partial class FileSandboxWorkspaceStore :
         CancellationToken cancellationToken = default)
         => await UpdateWorkspaceCoreAsync(update, expectedRevision: expectedRevision, cancellationToken);
 
+    public async Task<IReadOnlyList<ChatHistorySession>> SearchChatHistoryAsync(
+        ChatHistoryQuery query, CancellationToken cancellationToken = default) {
+        await using var operation = await FileSandboxWorkspacePublicationScope.EnterAsync(gate, crossProcessLock, layout, runLeaseWriter, cancellationToken);
+        try {
+            await EnsureSplitFilesCoreAsync(operation, cancellationToken);
+            return await chatProjectionStore.SearchChatHistoryAsync(query, cancellationToken);
+        } catch (Exception failure) {
+            operation.RetainFailure(failure);
+            throw;
+        }
+    }
+
     public async Task<IReadOnlyList<ChatSessionSummaryRecord>> ListChatSessionSummariesAsync(
         Guid? agentId = null,
         CancellationToken cancellationToken = default)

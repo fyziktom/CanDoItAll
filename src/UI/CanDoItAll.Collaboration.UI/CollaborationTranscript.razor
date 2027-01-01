@@ -1,0 +1,140 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@{
+    var target = View.Target;
+    var busy = target is null || View.IsLoadingHistory || View.ReadState != CollaborationReadState.Ready;
+}
+
+<Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="min-height:0; flex:1; position:relative">
+    @if (View.HistoryError is not null) {
+        <SmallText role="alert" data-testid="collaboration-history-error">@View.HistoryError</SmallText>
+    }
+    @if (Thread.Messages.Count > 0 && (Thread.HasOlder || Thread.HasNewer)) {
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" AlignItems="AlignItems.Center" JustifyContent="JustifyContent.Center">
+            @if (Thread.HasOlder) {
+                <Button Text="Load older" Icon="arrow_upward" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                        Click="@(() => View.LoadOlderAsync(target!))" data-load-older="true" data-testid="collaboration-history-older" />
+            }
+            @if (Thread.HasNewer) {
+                <Button Text="Load newer" Icon="arrow_downward" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                        Click="@(() => View.LoadNewerAsync(target!))" data-testid="collaboration-history-newer" />
+            }
+            <SmallText role="status">
+                @if (View.IsLoadingHistory) {
+                    <text>Loading messages…</text>
+                }
+                else {
+                    @($"Messages {Thread.Messages[0].Sequence}–{Thread.Messages[^1].Sequence} of {Thread.LastSequence}")
+                }
+            </SmallText>
+        </Cluster>
+    }
+    @if (Thread.Messages.Count == 0 && View.HistoryError is null && !Thread.HasNewer) {
+        <EmptyState Eyebrow="No messages" Title="This thread has no messages" Description="Messages appear here after the first collaboration post is saved." />
+    }
+    else if (Thread.Messages.Count > 0) {
+        <cda-collaboration-transcript tabindex="0" role="region" aria-label="Message history" aria-busy="@View.IsLoadingHistory.ToString().ToLowerInvariant()"
+                                      data-testid="collaboration-transcript" data-anchor-id="@View.HistoryAnchorMessageId" data-jump="@jumpVersion"
+                                      data-first-sequence="@Thread.Messages[0].Sequence" data-last-sequence="@Thread.Messages[^1].Sequence"
+                                      data-tail-sequence="@Thread.LastSequence" data-has-newer="@Thread.HasNewer.ToString().ToLowerInvariant()">
+            <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="min-height:100%">
+                @for (var index = 0; index < Thread.Messages.Count; index++) {
+                    var message = Thread.Messages[index];
+                    var linked = message.MessageId == View.HistoryAnchorMessageId;
+                    var sent = message.CreatedAtUtc.LocalDateTime;
+                    var startsDay = index == 0 ? !Thread.HasOlder : Thread.Messages[index - 1].CreatedAtUtc.LocalDateTime.Date != sent.Date;
+                    var includeDate = linked || (index == 0 && Thread.HasOlder);
+                    <article @key="message.MessageId" class="message" data-testid="collaboration-thread-message-item"
+                             data-message-id="@message.MessageId" data-sequence="@message.Sequence" aria-current="@(linked ? "true" : null)">
+                        @if (startsDay) {
+                            <div class="day" data-testid="collaboration-day">@(sent.Date == DateTime.Today ? "Today" : sent.ToString("D"))</div>
+                        }
+                        <Avatar Size="AvatarSize.Small" FallbackText="@CollaborationParticipants.Initials(message.AuthorName)" UseDefaultImageWhenMissing="false" aria-hidden="true" />
+                        <div class="bubble">
+                            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" AlignItems="AlignItems.Center">
+                                <strong>@message.AuthorName</strong>
+                                @if (message.AuthorKind != CollaborationMessageAuthorKind.User) {
+                                    <SmallText>@message.AuthorKind</SmallText>
+                                }
+                                <time datetime="@message.CreatedAtUtc.ToString("O")" title="@sent.ToString("g")" aria-label="@sent.ToString("g")">@sent.ToString(includeDate ? "g" : "t")</time>
+                                @if (linked) {
+                                    <StatusBadge Tone="info" Text="Linked message" />
+                                }
+                                @if (message.RaisesEscalation || message.MessageKind == CollaborationMessageKind.Escalation) {
+                                    <StatusBadge Tone="warning" Text="Escalation" />
+                                }
+                                @if (message.MessageKind == CollaborationMessageKind.System) {
+                                    <StatusBadge Tone="neutral" Text="System message" />
+                                }
+                            </Cluster>
+                            @if (ProjectContext(message) is { } context) {
+                                <p>@context.Before</p>
+                                <details data-testid="collaboration-project-context">
+                                    <summary>Project structure context (JSON)</summary>
+                                    <pre>@context.Json</pre>
+                                </details>
+                                <p>@context.After</p>
+                            }
+                            else {
+                                <p>@message.Body</p>
+                            }
+                        </div>
+                    </article>
+                }
+            </Stack>
+        </cda-collaboration-transcript>
+    }
+    @if (Thread.Messages.Count > 0 || Thread.HasNewer) {
+        <div class="jump" data-latest hidden="@(!Thread.HasNewer)">
+            <SmallText role="status" data-history-notice="true" data-testid="collaboration-history-new" hidden>New messages below</SmallText>
+            <Button Text="Latest" Icon="arrow_downward" Tone="ButtonTone.Info" Size="ButtonSize.Small" Disabled="busy"
+                    Click="@(() => JumpToLatestAsync(target!))" data-testid="collaboration-history-latest" />
+        </div>
+    }
+</Stack>
+
+@code {
+    [Parameter, EditorRequired]
+    public ICollaborationWorkspaceView View { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public CollaborationThreadDetailModel Thread { get; set; } = default!;
+
+    private long jumpVersion;
+
+    private static (string Before, string Json, string After)? ProjectContext(CollaborationMessageSummary message) {
+        const string marker = "Project structure context JSON:";
+        if (message.AuthorKind != CollaborationMessageAuthorKind.System) {
+            return null;
+        }
+        var body = message.Body;
+        var start = body.IndexOf(marker, StringComparison.Ordinal);
+        if (start < 0 || start > 0 && body[start - 1] != '\n') {
+            return null;
+        }
+        var end = body.IndexOf('\n', start);
+        var json = body[(start + marker.Length)..(end < 0 ? body.Length : end)].Trim();
+        if (!json.StartsWith('{') || !json.EndsWith('}')) {
+            return null;
+        }
+        return (body[..start].TrimEnd('\r', '\n'), json, end < 0 ? string.Empty : body[(end + 1)..]);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!firstRender) {
+            return;
+        }
+        try {
+            await JS.InvokeVoidAsync("import", "./_content/CanDoItAll.Collaboration.UI/transcript.js");
+        } catch (JSDisconnectedException) {
+            // The browser disconnected before the module could be registered.
+        }
+    }
+
+    private async Task JumpToLatestAsync(CollaborationTarget target) {
+        await View.JumpToLatestAsync(target);
+        if (ReferenceEquals(View.Target, target) && View.HistoryError is null && View.Workspace?.SelectedThread is { HasNewer: false }) {
+            ++jumpVersion;
+        }
+    }
+}

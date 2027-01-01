@@ -1,0 +1,100 @@
+.private-tools {
+    display: grid;
+    min-height: 0;
+    overflow-anchor: none;
+    grid-template-columns: auto 4.25rem;
+    grid-template-rows: repeat(10, max-content) minmax(0, 1fr);
+    align-items: start;
+    flex: none;
+    border-inline-start: 1px solid var(--color-chrome-200);
+    padding-inline-start: .5rem;
+    overflow: auto;
+}
+
+.private-tools ::deep > button {
+    grid-column: 2;
+    flex-direction: column;
+    gap: .2rem;
+    min-height: 3.5rem;
+    padding: .4rem .125rem;
+    border: 1px solid transparent;
+    border-radius: .75rem;
+    background: transparent;
+    box-shadow: none;
+    font-size: .8125rem;
+    font-weight: 500;
+    color: var(--tone-text-muted);
+}
+
+.private-tools ::deep > button:hover:not(:disabled) {
+    background: var(--tone-surface);
+    color: var(--tone-info-soft-fg);
+    border-color: var(--color-chrome-200);
+}
+
+.private-tools ::deep > button[aria-expanded="true"] {
+    background: var(--tone-info-soft-bg);
+    color: var(--tone-info-soft-fg);
+    font-weight: 650;
+}
+
+.private-tools ::deep .private-tool-pane {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: stretch;
+    min-height: 0;
+    width: clamp(20rem, 39cqi, 32rem);
+    margin-inline-end: .5rem;
+    padding: 0 .75rem .75rem;
+    border-inline-end: 1px solid var(--color-chrome-200);
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    scrollbar-gutter: stable;
+}
+
+.private-tools ::deep .private-tool-heading {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: .75rem;
+    padding: .25rem .5rem;
+    background: var(--tone-surface);
+    border-radius: .625rem;
+}
+
+.private-tools ::deep .private-tool-pane :is(button, select, textarea, input) {
+    max-width: 100%;
+    min-width: 0;
+}
+
+.private-tools ::deep .private-tool-pane button {
+    white-space: normal;
+}
+
+.private-tools ::deep .private-tool-pane [role="status"] {
+    display: block;
+    color: var(--tone-info-soft-fg);
+    background: var(--tone-info-soft-bg);
+    padding: .5rem;
+    border-radius: .5rem;
+    margin-bottom: .5rem;
+}
+
+.private-request {
+    color: var(--tone-text-muted);
+    font-size: .8125rem;
+}
+
+.private-request summary {
+    cursor: pointer;
+}
+
+.task-source-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(8.25rem, 36%);
+    gap: .5rem;
+}

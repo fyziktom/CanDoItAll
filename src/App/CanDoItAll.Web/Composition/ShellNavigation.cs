@@ -1,4 +1,5 @@
-﻿using CanDoItAll.SharedKernel;
+using CanDoItAll.SharedKernel;
+using CanDoItAll.Modules.Collaboration.Pages;
 using System.Globalization;
 
 namespace CanDoItAll.Web.Composition;
@@ -9,7 +10,8 @@ public static class ShellNavigation
     [
         new("Dashboard", "/", "dashboard", "Operational summary, provider health, and recent work.", PinnedByDefault: true),
         new("Projects", "/projects", "folder_open", "Project setup, phases, stack profile, and delivery context.", PinnedByDefault: false),
-        new("Collaboration", "/collaboration", "forum", "Human escalation, inbox, and process-scoped conversations.", PinnedByDefault: false),
+        new("Conversations", PrivateConversationsPage.RoutePath, "chat", "Private chats with people and agents.", PinnedByDefault: false),
+        new("Work inbox", "/collaboration", "forum", "Human escalation, inbox, and process-scoped conversations.", PinnedByDefault: false),
         new("CRM / HR", "/crm-hr", "groups", "Unified party directory, CRM, workforce, recruiting, agents, and assignments.", PinnedByDefault: false),
         new("Agents", "/agents", "smart_toy", "Integrated AgentFramework foundation, imported tabs, and runtime governance.", PinnedByDefault: false),
         new("Resources", "/resources", "inventory_2", "Typed resources, connectors, and validation status.", PinnedByDefault: false),
@@ -25,23 +27,23 @@ public static class ShellNavigation
 
     public static IReadOnlyList<ShellNavigationItem> GetItems(
         int collaborationUnreadCount,
-        IEnumerable<IShellNavigationContributor> contributors) => WithUnreadCount(BuildItems(contributors), collaborationUnreadCount);
+        IEnumerable<IShellNavigationContributor> contributors, int privateUnreadCount = 0) =>
+        WithUnreadCount(BuildItems(contributors), collaborationUnreadCount, privateUnreadCount);
 
-    internal static IReadOnlyList<ShellNavigationItem> WithUnreadCount(IReadOnlyList<ShellNavigationItem> items, int collaborationUnreadCount) {
-        if (collaborationUnreadCount <= 0)
-        {
+    internal static IReadOnlyList<ShellNavigationItem> WithUnreadCount(IReadOnlyList<ShellNavigationItem> items,
+        int collaborationUnreadCount, int privateUnreadCount = 0) {
+        if (collaborationUnreadCount <= 0 && privateUnreadCount <= 0) {
             return items;
         }
 
-        var badgeText = collaborationUnreadCount > 99
-            ? "99+"
-            : collaborationUnreadCount.ToString(CultureInfo.InvariantCulture);
-
-        return items
-            .Select(item => string.Equals(item.Route, "/collaboration", StringComparison.OrdinalIgnoreCase)
-                ? item with { BadgeText = badgeText }
-                : item)
-            .ToArray();
+        return items.Select(item => {
+            var count = string.Equals(item.Route, "/collaboration", StringComparison.OrdinalIgnoreCase)
+                ? collaborationUnreadCount
+                : string.Equals(item.Route, PrivateConversationsPage.RoutePath, StringComparison.OrdinalIgnoreCase)
+                    ? privateUnreadCount
+                    : 0;
+            return count <= 0 ? item : item with { BadgeText = count > 99 ? "99+" : count.ToString(CultureInfo.InvariantCulture) };
+        }).ToArray();
     }
 
     public static ShellNavigationItem MatchRoute(string relativeRoute)

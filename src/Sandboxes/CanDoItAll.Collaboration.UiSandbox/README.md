@@ -28,6 +28,17 @@ action** releases one admitted save or read in admission order, so older and suc
 operations can finish independently. Refresh reconciles accepted writes without replaying them. Linked
 context and scheduler actions report their intent in the scenario toolbar.
 
+**LongTranscript** opens the last 50 of 300 messages. Scroll to the top or use
+**Load older** to prepend a page. After five pages the newest rows leave the
+250-message window. **Load newer** moves forward one page. **Latest** restores
+the newest 50 messages. Submit a reply while reading older messages to check
+the new-message indicator and the retained reading position.
+
+**DelayedHistory** uses the same data. Request an older page, then use
+**Complete next delayed action** to simulate one failed history read. The
+loaded messages remain available. Retry and complete the next action to see
+the page arrive. Changing threads retires the pending request.
+
 An admitted reply commits to its captured thread even after navigation. Its completion
 cannot clear or unlock the current editor. Effective section/filter changes retire an old
 create's navigation; repeated no-op setters do not. The saved identity remains available,

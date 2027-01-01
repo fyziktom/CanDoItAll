@@ -1,3 +1,4 @@
+using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.UI.Settings;
 
 namespace CanDoItAll.AgentFramework.UiSandbox;
@@ -26,7 +27,10 @@ public sealed class VoiceSettingsSandboxFixture {
     }
     public static VoiceSettingsPresentation Create(VoiceSettingsScenario scenario) {
         var id = Guid.Parse("34000000-0000-0000-0000-000000000001");
-        var presentation = new VoiceSettingsPresentation(1, new() { SpeechProviderId = id, SynthesisProviderId = id }, [
+        var presentation = new VoiceSettingsPresentation(1, new() {
+            SpeechProviderId = id, SynthesisProviderId = id, SynthesisDriver = AgentVoiceDriverKind.OpenAi,
+            SynthesisModel = "sample-tts", ResponseFormat = AgentVoiceDefaults.ResponseFormat
+        }, [
             new(id, "Synthetic voice provider", "sample-model") { Recipient = "api.openai.com", IsPublicOpenAi = true, SupportsRealtime = true },
             new(Guid.Parse("34000000-0000-0000-0000-000000000002"), "Synthetic Voice HTTP", "") {
                 Recipient = "voice.example.org",

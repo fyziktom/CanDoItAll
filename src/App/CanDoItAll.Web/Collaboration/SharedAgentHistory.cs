@@ -3,7 +3,10 @@ using CanDoItAll.AgentFramework.Components;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.AgentFramework;
+using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench.Pages;
+using CanDoItAll.Modules.Workspace.ApiAccess;
 using Microsoft.Extensions.Options;
 
 namespace CanDoItAll.Web.Collaboration;
@@ -11,14 +14,16 @@ namespace CanDoItAll.Web.Collaboration;
 public sealed record SharedAgentThread(Guid AgentId, Guid SessionId, string Title, Guid? ProjectId, Guid? LifetimeId,
     SharedAttachment? File, IReadOnlyList<SharedAssistantTurn> Turns, Guid? Revision = null, string? ContentHash = null);
 
+internal sealed record SharedTranscript(Guid ConversationId, bool CanResume, IReadOnlyList<ConversationExcerpt> Turns);
+
 internal sealed class SharedAgentHistory(SharedResourceAuthorization resources, SharedProjectAssistant assistant,
     AccountAgentConversationStore store, SharedProjectPortfolio projects, SharedProjectFileAccess files,
-    IOptions<WorkspaceHostingOptions> hosting, TimeProvider clock) {
-    private async Task<AgentConversationOwner> RequireOwnerAsync(Guid agentId, CancellationToken token) {
+    IOptions<WorkspaceHostingOptions> hosting, TimeProvider clock, ConversationAgentLedger ledger, IApiUserStore users) {
+    private async Task<AgentConversationOwner> RequireOwnerAsync(Guid agentId, CancellationToken token, bool readOnly = false) {
         var access = await resources.ReadAsync(AccountResourceKind.Agent, token);
         var host = hosting.Value;
         if (host.Mode != WorkspaceHostingMode.Shared || host.ProfileId != resources.ProfileId || !host.IsValid() ||
-            !access.Has(agentId, AccountResourceRights.Read | AccountResourceRights.Execute)) {
+            !access.Has(agentId, readOnly ? AccountResourceRights.Read : AccountResourceRights.Read | AccountResourceRights.Execute)) {
             throw new UnauthorizedAccessException();
         }
         return new(host.InstanceId, host.ProfileId, access.AccountId, agentId);
@@ -110,6 +115,84 @@ internal sealed class SharedAgentHistory(SharedResourceAuthorization resources, 
             token, turns);
         await RevalidateAsync(owner, agent, token);
         return new(agentId, sessionId, row.Title, row.ProjectId, row.LifetimeId, file, turns, row.ConcurrencyToken, row.ContentHash);
+    }
+
+    public async Task<IReadOnlyList<ConversationExcerpt>> ReadAnswersAsync(Guid agentId, Guid sessionId, int? before, CancellationToken token) {
+        var viewer = await RequireOwnerAsync(agentId, token);
+        return (await ReadSliceAsync(viewer, viewer.AccountId, sessionId, before, 10, token)).Reverse().ToArray();
+    }
+
+    public async Task<SharedTranscript?> ReadShareAsync(Guid id, CancellationToken token) {
+        try {
+            var grant = await ledger.FindAsync(id, token);
+            if (grant is null) {
+                return null;
+            }
+            var scope = grant.Source;
+            var viewer = await RequireOwnerAsync(scope.AgentId, token, readOnly: true);
+            if (viewer.AccountId != grant.ReaderId && viewer.AccountId != grant.OwnerId ||
+                !await OwnerStillAssignedAsync(grant.OwnerId, viewer, token)) {
+                return null;
+            }
+            var slice = await ReadSliceAsync(viewer, grant.OwnerId, scope.SessionId, checked(scope.FirstTurn + scope.TurnCount),
+                scope.TurnCount, token);
+            if (slice.Count != scope.TurnCount || slice[0].Index != scope.FirstTurn ||
+                slice[0].Revision != scope.Revision || !await OwnerStillAssignedAsync(grant.OwnerId, viewer, token) ||
+                grant != await ledger.FindAsync(id, token)) {
+                return null;
+            }
+            return new(grant.ConversationId, viewer.AccountId == grant.OwnerId, slice);
+        } catch (Exception error) when (error is UnauthorizedAccessException or FileNotFoundException) {
+            return null;
+        }
+    }
+
+    private async Task<bool> OwnerStillAssignedAsync(Guid ownerId, AgentConversationOwner viewer, CancellationToken token) {
+        if (ownerId == viewer.AccountId) {
+            return true;
+        }
+        var account = (await users.ReadAsync(token)).SingleOrDefault(user => user.Id == ownerId);
+        var grant = account?.ResourceGrants.SingleOrDefault(item => item.Kind == AccountResourceKind.Agent &&
+            item.ProfileId == viewer.ProfileId && item.ResourceId == viewer.AgentId);
+        return account is { CanSignIn: true } && grant is not null &&
+            AccountResourceAccess.Effective(grant, AccountResourceAccess.ModuleRights(account.AllowedScopes, AccountResourceKind.Agent),
+                viewer.ProfileId).HasFlag(AccountResourceRights.Read | AccountResourceRights.Execute);
+    }
+
+    private async Task<IReadOnlyList<ConversationExcerpt>> ReadSliceAsync(AgentConversationOwner viewer, Guid ownerId, Guid sessionId,
+        int? before, int count, CancellationToken token) {
+        var shared = viewer.AccountId != ownerId;
+        var agent = shared ? await assistant.RequireReadableAgentAsync(viewer.AgentId, token)
+            : await assistant.RequireAgentAsync(viewer.AgentId, token);
+        var owner = viewer with { AccountId = ownerId };
+        var slice = await store.ReadSliceAsync(owner, sessionId, before, count, token);
+        var proofs = JsonSerializer.Deserialize<SharedDocumentProof[]>(slice.SourcesJson);
+        var turns = JsonSerializer.Deserialize<SharedAssistantTurn[]>(slice.TurnsJson);
+        if (proofs is null || proofs.Length > 50 || turns is null || turns.Length is < 1 or > 10 ||
+            turns.Any(turn => turn.Question is null || turn.Answer is null)) {
+            throw new UnauthorizedAccessException();
+        }
+        var context = new AgentThreadContext(slice.ProjectId, slice.LifetimeId, slice.NodeId, slice.BindingHash, slice.ContentHash);
+        await RequireContextAsync(agent, context, token, [new("", "") { UsedGantt = slice.RequiresGantt, Sources = proofs }]);
+        if (shared) {
+            if (await RequireOwnerAsync(viewer.AgentId, token, readOnly: true) != viewer ||
+                (await assistant.RequireReadableAgentAsync(viewer.AgentId, token)).UpdatedAtUtc != agent.UpdatedAtUtc) {
+                throw new UnauthorizedAccessException();
+            }
+        } else {
+            await RevalidateAsync(viewer, agent, token);
+        }
+        if (!await store.IsCurrentAsync(owner, sessionId, slice.Revision, token)) {
+            throw new UnauthorizedAccessException();
+        }
+        string? origin = null;
+        if (slice.ProjectId is { } project && slice.LifetimeId is { } lifetime) {
+            origin = slice.NodeId is { } node
+                ? ProjectStructureUrlCodec.ObjectRoute(project, new(node, lifetime))
+                : ConversationLinks.MemberLink(project, lifetime);
+        }
+        return turns.Select((turn, index) => new ConversationExcerpt(viewer.AgentId, sessionId,
+            slice.Revision, slice.Start + index, turn.Answer, turn.Question, origin)).ToArray();
     }
 
     public async Task<SharedAgentThread> SaveAsync(SharedAgentThread thread, CancellationToken token) {

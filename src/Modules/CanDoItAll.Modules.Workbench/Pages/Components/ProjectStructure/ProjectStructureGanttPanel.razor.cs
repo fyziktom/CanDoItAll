@@ -92,6 +92,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
     [Parameter] public RenderFragment? ToolbarSupplement { get; set; }
     [Parameter] public RenderFragment? OverlayContent { get; set; }
     [Parameter] public IReadOnlyList<GanttTaskId> ChangedTaskIds { get; set; } = [];
+    [Parameter] public ProjectStructureAnchor? LinkedTaskAnchor { get; set; }
 
     /// <summary>
     /// Publishes the bounded visible Gantt observation whenever the projection
@@ -125,6 +126,21 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         }
     }
 
+    internal static GanttTask? ResolveLinkedTask(ProjectStructureAnchor? anchor, ProjectStructureSurface? current,
+        ProjectStructureSurface? loaded, ProjectStructureGanttProjectionResult? plan) {
+        if (anchor is null || current?.ExpectedProjectAdmission is not { } scope || loaded is null ||
+            loaded.ExpectedProjectAdmission != scope || scope.LifetimeId != anchor.LifetimeId ||
+            current.ProjectId != scope.ProjectId || loaded.ProjectId != scope.ProjectId || plan is not { IsValid: true }) {
+            return null;
+        }
+        var node = current.Nodes.FirstOrDefault(item => item.RecordId == anchor.RecordId);
+        if (node is null || !ProjectStructureGanttProjectionAdapter.IsCanonicalTask(node) ||
+            !loaded.Nodes.Any(item => item.RecordId == anchor.RecordId && item.Id == node.Id)) {
+            return null;
+        }
+        return plan.Tasks.FirstOrDefault(task => task.Id.Value == node.Id);
+    }
+
     private GanttPresentation BuildPresentation() => new(viewOrigin) {
         ProjectName = loadedSurface?.ProjectName ?? string.Empty,
         HasProjection = projection is not null,
@@ -133,6 +149,7 @@ public partial class ProjectStructureGanttPanel : ComponentBase, IAsyncDisposabl
         ShowAgentCatalog = Member?.Agents ?? ProjectAccess is null,
         LoadError = loadError,
         Tasks = projection?.Tasks ?? [],
+        LinkedTask = ProjectId == Surface?.ProjectId ? ResolveLinkedTask(LinkedTaskAnchor, Surface, loadedSurface, projection) : null,
         SelectedTaskIds = projection?.Tasks.Where(task => ChangedTaskIds.Contains(task.Id)).Select(task => task.Id).ToHashSet() ?? [],
         Dependencies = projection?.Dependencies ?? [],
         ProjectionOnlyTaskIds = projection?.ProjectionOnlyTaskIds ?? new HashSet<GanttTaskId>(),

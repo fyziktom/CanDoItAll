@@ -132,9 +132,10 @@ public sealed class InstalledProductMaintenanceTests {
         string providerKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
         await using var catalogHost = await StartCatalogAsync(providerKey);
         var endpoint = new Uri(catalogHost.Urls.Single());
-        Assert.Equal(["gpt-6.2-sol"], await ProductModelCatalog.DiscoverAsync(ProductProviderKind.OpenAi, endpoint, providerKey));
+        Assert.Equal([OpenAiModelIds.Gpt62Sol, OpenAiModelIds.Gpt63Astra],
+            await ProductModelCatalog.DiscoverAsync(ProductProviderKind.OpenAi, endpoint, providerKey));
         var listed = await ProductModelCatalog.RequireAvailableAsync(
-            new(ProductProviderKind.OpenAi, "Catalog", endpoint, "gpt-6.2-sol"), providerKey, CancellationToken.None);
+            new(ProductProviderKind.OpenAi, "Catalog", endpoint, OpenAiModelIds.Gpt63Astra), providerKey, CancellationToken.None);
         Assert.Contains("gpt-image-2", listed);
         await Assert.ThrowsAsync<InvalidOperationException>(() => ProductModelCatalog.RequireAvailableAsync(
             new(ProductProviderKind.OpenAi, "Unavailable", endpoint, OpenAiModelIds.Gpt6Luna), providerKey, CancellationToken.None));
@@ -334,7 +335,10 @@ public sealed class InstalledProductMaintenanceTests {
         server.WebHost.UseUrls("http://127.0.0.1:0");
         var app = server.Build();
         app.MapGet("/v1/models", (HttpContext request) => request.Request.Headers.Authorization == $"Bearer {credential}" ?
-            Results.Json(new { data = new[] { new { id = "gpt-image-2" }, new { id = "gpt-4o-mini" }, new { id = "gpt-6.2-sol" }, new { id = "unknown" } } }) :
+            Results.Json(new { data = new[] {
+                new { id = OpenAiModelIds.GptImage2 }, new { id = "gpt-4o-mini" }, new { id = "gpt-4.1-mini" },
+                new { id = OpenAiModelIds.Gpt62Sol }, new { id = OpenAiModelIds.Gpt63Astra }, new { id = "unknown" }
+            } }) :
             Results.Unauthorized());
         app.MapGet("/api/tags", () => Results.Json(new { models = new[] { new { name = "llama3.2:3b" }, new { name = "nomic-embed-text:latest" } } }));
         app.MapPost("/api/show", (JsonElement request) => Results.Json(new {

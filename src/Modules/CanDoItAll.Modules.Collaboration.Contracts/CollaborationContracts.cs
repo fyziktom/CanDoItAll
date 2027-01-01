@@ -65,8 +65,9 @@ public sealed record CollaborationMessageWriteRequest(
     public CollaborationReadObservation? ReadObservation { get; init; }
 }
 
-public readonly record struct CollaborationReadObservation(Guid ThreadId, int MessageCount) {
-    public static CollaborationReadObservation From(CollaborationThreadDetailModel thread) => new(thread.ThreadId, thread.Messages.Count);
+public readonly record struct CollaborationReadObservation(Guid ThreadId, long LastSequence) {
+    public static CollaborationReadObservation From(CollaborationThreadDetailModel thread) =>
+        new(thread.ThreadId, thread.Messages.Count == 0 ? 0 : thread.Messages[^1].Sequence);
 }
 
 public static class CollaborationWriteConflict {
@@ -104,7 +105,7 @@ public sealed record CollaborationThreadSummary(
     CollaborationInboxItemKind ItemKind,
     CollaborationThreadState State,
     DateTimeOffset LastActivityAtUtc,
-    int MessageCount);
+    long MessageCount);
 
 public sealed record CollaborationParticipantSummary(
     Guid ParticipantId,
@@ -120,7 +121,50 @@ public sealed record CollaborationMessageSummary(
     string AuthorName,
     string Body,
     bool RaisesEscalation,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    long Sequence = 0);
+
+public enum CollaborationMessageDirection { Latest, Before, After, Around }
+
+public readonly record struct CollaborationMessageWindow {
+    public const int Size = 50;
+
+    private CollaborationMessageWindow(CollaborationMessageDirection direction, long sequence, Guid messageId) {
+        Direction = direction;
+        Sequence = sequence;
+        MessageId = messageId;
+    }
+
+    public CollaborationMessageDirection Direction { get; }
+    public long Sequence { get; }
+    public Guid MessageId { get; }
+
+    public static CollaborationMessageWindow Latest => default;
+
+    public static CollaborationMessageWindow Before(long sequence) {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sequence);
+        return new(CollaborationMessageDirection.Before, sequence, Guid.Empty);
+    }
+
+    public static CollaborationMessageWindow After(long sequence) {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sequence);
+        return new(CollaborationMessageDirection.After, sequence, Guid.Empty);
+    }
+
+    public static CollaborationMessageWindow Around(Guid messageId) {
+        if (messageId == Guid.Empty) {
+            throw new ArgumentException("A message identifier is required.", nameof(messageId));
+        }
+        return new(CollaborationMessageDirection.Around, 0, messageId);
+    }
+}
+
+public sealed record CollaborationMessagePage(
+    Guid ThreadId,
+    IReadOnlyList<CollaborationMessageSummary> Messages,
+    long LastSequence,
+    bool HasOlder,
+    bool HasNewer);
 
 public sealed record CollaborationThreadDetailModel(
     Guid ThreadId,
@@ -137,7 +181,10 @@ public sealed record CollaborationThreadDetailModel(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset LastActivityAtUtc,
     IReadOnlyList<CollaborationParticipantSummary> Participants,
-    IReadOnlyList<CollaborationMessageSummary> Messages);
+    IReadOnlyList<CollaborationMessageSummary> Messages,
+    long LastSequence = 0,
+    bool HasOlder = false,
+    bool HasNewer = false);
 
 public sealed record CollaborationShellState(
     int UnreadCount,
@@ -147,6 +194,7 @@ public enum CollaborationSection { Inbox, Threads, Escalations }
 
 public readonly record struct CollaborationListWindow(CollaborationSection Section, bool UnreadOnly, int Offset) {
     public const int Size = 50;
+    public Guid? MessageId { get; init; }
     public int OffsetFor(CollaborationSection section) => Section == section ? Offset : 0;
 }
 

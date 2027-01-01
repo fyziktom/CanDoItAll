@@ -1,4 +1,5 @@
 @using CanDoItAll.Conversations.Components
+@using CanDoItAll.Collaboration.UI
 @using CanDoItAll.Conversations.Shell
 @using CanDoItAll.AgentFramework.Llm.SimpleChats.Components
 @using CanDoItAll.Workspace.ApiAccess.UI
@@ -11,10 +12,14 @@
 @using CanDoItAll.Modules.Workbench
 @using CanDoItAll.SharedKernel
 @using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Processes.Projections
+@using CanDoItAll.Modules.Collaboration.Pages
 @using CanDoItAll.Web.Composition
 @using CanDoItAll.Web.Infrastructure
 @implements IAsyncDisposable
 @inject SharedProjectWebSession Session
+@inject Microsoft.Extensions.Options.IOptions<ConversationDefaults> ChatDefaults
+@inject CanDoItAll.Modules.Collaboration.IPrivateConversations PrivateConversations
 @inject CanDoItAll.Modules.Projects.SharedProjectPortfolio Portfolio
 @inject IConversationShellCoordinator Conversations
 @inject IEnumerable<IConversationShellContributor> ChatSources
@@ -53,7 +58,19 @@
                     @switch (page) {
                         case SharedWorkspacePage.Native:
                             <CascadingValue Value="@(new PromptGalleryPage.Access(shell.Account.Scopes.Contains(ApiAccessScopeNames.WritePrompts)))">
-                                <RouteView RouteData="RouteData" />
+                                <CascadingValue Name="ConversationSettings" Value="SettingsDialog" IsFixed="true">
+                                <CascadingValue Value="ConversationTools">
+                                    <CascadingValue Value="OperatorAdvice">
+                                        <CascadingValue Name="ConversationArchive" Value="ConversationArchive">
+                                            <CascadingValue Value="Attachment" IsFixed="true">
+                                                <CascadingValue Value="@(TagTools(ChatDefaults.Value))" IsFixed="true">
+                                                    <RouteView RouteData="RouteData" />
+                                                </CascadingValue>
+                                </CascadingValue>
+                                            </CascadingValue>
+                                        </CascadingValue>
+                                    </CascadingValue>
+                                </CascadingValue>
                             </CascadingValue>
                             break;
                         case SharedWorkspacePage.Projects:
@@ -95,6 +112,23 @@
 }
 
 @code {
+    internal static RenderFragment<(CanDoItAll.Modules.Collaboration.ConversationMembershipKey Source, CanDoItAll.Modules.Collaboration.ConversationEntry Entry)> Attachment =>
+        item => @<PrivateConversationAttachment @key="item.Entry.MessageId" Source="item.Source" Entry="item.Entry" />;
+
+    internal static RenderFragment ConversationArchive => @<PrivateConversationArchive />;
+
+    internal static RenderFragment<ConversationSettingsSlot> SettingsDialog =>
+        slot => @<ConversationSettingsDialog @key="slot.Listener" Slot="slot" />;
+
+    internal static ConversationTagTools TagTools(ConversationDefaults settings) =>
+        new(settings.TagMessages, item => @<PrivateConversationTagAssistant @key="(item.Membership, item.Last.MessageId, item.Count)" Selection="item" />);
+
+    internal static RenderFragment<PrivateConversationsPage.ToolContext> ConversationTools =>
+        context => @<PrivateConversationTools @key="context.Detail.Summary.MembershipId" Context="context" />;
+
+    private static RenderFragment<ProcessRuntimeOperatorActionProjection> OperatorAdvice =>
+        action => @<ProcessAdviceRequest @key="(action.RunId, action.StepInstanceId)" Action="action" />;
+
     [Parameter, EditorRequired] public string Path { get; set; } = string.Empty;
     [Parameter, EditorRequired] public RouteData RouteData { get; set; } = default!;
     private readonly CancellationTokenSource lifetime = new();
@@ -165,7 +199,8 @@
                 if (!account.IsAdministrator && account.Scopes.Contains(ApiAccessScopeNames.ReadLlmChats)) {
                     sources.Add(ChatSources.OfType<LlmChatConversationShellContributor>().Single());
                 }
-                shell = new(account, SharedWorkspaceNavigation.Items(account, Transfers.Value.Enabled, Contributors), Portfolio);
+                shell = new(account, SharedWorkspaceNavigation.Items(account, Transfers.Value.Enabled, Contributors), Portfolio,
+                    PrivateConversations.UnreadAsync);
                 accessUnavailable = false;
                 StateHasChanged();
             } else if (!account.IsAdministrator) {

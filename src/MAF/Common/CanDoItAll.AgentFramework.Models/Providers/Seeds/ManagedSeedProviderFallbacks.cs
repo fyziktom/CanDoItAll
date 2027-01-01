@@ -56,6 +56,7 @@ public static class ManagedSeedProviderFallbacks
     [
         OpenAiDefaultModel,
         OpenAiModelIds.Gpt62Sol,
+        OpenAiModelIds.Gpt63Astra,
         OpenAiModelIds.Gpt62Astra,
         OpenAiModelIds.Gpt61Terra,
         OpenAiModelIds.Gpt6Astra,

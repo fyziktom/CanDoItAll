@@ -1,0 +1,22 @@
+.task-file-choice {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.task-file-choice ::deep .task-file-source {
+    margin-inline-start: auto;
+    text-align: end;
+    color: var(--tone-text-muted);
+}
+
+.task-file-preview {
+    align-self: flex-start;
+    width: auto;
+    max-width: 100%;
+    max-height: 4rem;
+    object-fit: contain;
+}

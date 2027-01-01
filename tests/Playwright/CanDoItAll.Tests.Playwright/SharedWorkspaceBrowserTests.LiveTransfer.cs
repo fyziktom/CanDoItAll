@@ -47,7 +47,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var provider = await AddLiveProviderAsync(shared, scope.ServiceProvider);
         var agent = await scope.ServiceProvider.GetRequiredService<IAgentFrameworkWorkspaceService>().SaveAgentAsync(new AgentEditorModel {
             Name = "Inspection planner", Instructions = "Reply with the supplied project name only.",
-            ProviderProfileId = provider, Model = "gpt-4.1-mini", Status = AgentLifecycleStatus.Active,
+            ProviderProfileId = provider, Model = SharedChatModel, Status = AgentLifecycleStatus.Active,
             ProjectStructureAccess = new() { CanRead = true, AllowAllProjects = true }
         });
         using var playwright = await Microsoft.Playwright.Playwright.CreateAsync();

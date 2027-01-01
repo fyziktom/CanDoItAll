@@ -408,17 +408,103 @@ component CI shards. They do not depend on a running production host.
 
 | Project | Bounded filter | Purpose |
 |---|---|---|
-| `tests/Unit/CanDoItAll.Collaboration.Tests/CanDoItAll.Collaboration.Tests.csproj` | `FullyQualifiedName~CanDoItAll.Tests.Unit.Collaboration.` | Scripted read/write races, drafts, selection and navigation policy |
+| `tests/Unit/CanDoItAll.Collaboration.Tests/CanDoItAll.Collaboration.Tests.csproj` | `FullyQualifiedName~CanDoItAll.Tests.Unit.Collaboration.` | Scripted read/write races, drafts, bounded transcript paging, selection and message links |
 | `tests/Components/CanDoItAll.Collaboration.UI.Tests/CanDoItAll.Collaboration.UI.Tests.csproj` | `FullyQualifiedName~CanDoItAll.Tests.Components.Collaboration.` | Real renderer, scenarios, validation and dependency guards |
 | `tests/Components/CanDoItAll.Tests.Components/CanDoItAll.Tests.Components.csproj` | `FullyQualifiedName~CollaborationHostTests\|FullyQualifiedName~MainLayoutCollaborationTests\|FullyQualifiedName~CollaborationReconciliationTests` | Real page, owner and shell over PostgreSQL; controlled real-form draft retention and accepted mark-read completion |
-| `tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj` | `FullyQualifiedName~CollaborationIntegrationTests\|FullyQualifiedName~CollaborationSnapshotTests` | Save boundary, submission collisions, observers, schema, restart and a concurrent append between workspace queries |
+| `tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj` | `FullyQualifiedName~CollaborationIntegrationTests\|FullyQualifiedName~CollaborationSnapshotTests` | Save boundary, submission collisions, observers, history upgrade, restart, bounded SQL and concurrent appends |
 | `tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj` | `FullyQualifiedName~CollaborationBrowserTests\|FullyQualifiedName~CollaborationSandboxBrowserTests` | Production writes/read-back and independent sandbox journeys at 1600 × 1000 |
+| `tests/Unit/CanDoItAll.Tests.Unit/CanDoItAll.Tests.Unit.csproj` | `FullyQualifiedName~CollaborationDbContextTests\|FullyQualifiedName~ProjectStructureUrlCodecTests\|FullyQualifiedName~ProcessReworkIncidentTests` | Database mapping, authorized object navigation, Gantt selection and rework eligibility |
+| `tests/Components/CanDoItAll.Tests.Components/CanDoItAll.Tests.Components.csproj` | `FullyQualifiedName~PrivateConversation` | Agent disclosure, stale history, independent requests, voice capture and cancellation |
+| `tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj` | `FullyQualifiedName~PrivateConversation\|FullyQualifiedName~MigrationBootstrapIntegrationTests\|FullyQualifiedName~MigrationAuthorityIntegrationTests` | Membership epochs, tags, receipts, archive, process advice and migration authority |
+| `tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj` | `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_conversations` | Isolated shared accounts, project permissions, tasks, archive, local model endpoint and synthetic Chromium audio |
+
+Run `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_read_only_thread` for
+recipient-bound links, revocation in an open tab, forwarded URLs, new messages,
+group history and preserving a message anchor across failed and successful sign-in.
+Run `FullyQualifiedName~PersonalConversationBrowserTests` and
+`FullyQualifiedName~PersonalFloatingChatBrowserTests` for local navigation, lazy
+history, saved display preferences and exact marker jumps. Verify the underlying
+query with `FullyQualifiedName~FileSandboxWorkspaceChatProjectionStoreTests` and
+the permission and file recovery cases with `FullyQualifiedName~PersonalConversationAccessTests`.
+
+The [private conversation surface](architecture/collaboration-private-conversations.md)
+uses ordinary shared accounts. Keep the private browser filter separate from live
+provider qualification. Its local HTTP fixture records only synthetic requests, and
+its Chromium process uses a synthetic microphone. The dedicated Collaboration unit
+and renderer filters above already include the private session and picker cases.
+
+Also discover and run `FullyQualifiedName~PrivateAgentLedgerTests|FullyQualifiedName~CollaborationLoadTests`
+in the integration project. The latter uses PostgreSQL plans and serialized response
+sizes for 10,000 and 100,000 messages. Use the detailed console logger for measurements.
+Run `FullyQualifiedName~ConversationApiScopeTests` in the general unit project and
+`FullyQualifiedName~SharedWorkspaceBrowserTests.Private_conversation_api_` in the
+Playwright project to verify shared HTTPS, SSE, revocation, and disabled and personal hosts.
+
+For personal workspace coverage run `FullyQualifiedName~PersonalConversationAccessTests`
+in the integration project. In Playwright run `FullyQualifiedName~PersonalConversationBrowserTests`
+and `FullyQualifiedName~PersonalFloatingChatBrowserTests` for the tool rail, participant cards,
+draft preservation and resuming an existing floating session. Use
+`FullyQualifiedName~SharedWorkspaceBrowserTests.Private_chat_files` to check a direct
+document and image, independent draft, thumbnail, FileTools preview and download across accounts.
+The journey continues into a group. A third account must accept before viewing files,
+then download exact bytes after reload. Verify selective recovery of duplicate names,
+an ordinary text message identical to a filename and exclusion of later direct messages.
+The group membership journey tests both invitation scopes, removal with an open preview
+and retirement of earlier read-only links.
+The scanner fixture checks the expected bytes. To forward them to a real local ClamAV daemon,
+set `CANDOITALL_TESTS_CLAMD_PORT` to its loopback port for this test process.
+
+For shared **Ask AI**, run `FullyQualifiedName~PrivateAgentLedgerTests` to check that
+each active member can read the quoted messages and selected uploads, including
+after a rejoin without history. For the private **Agents** panel, run
+`FullyQualifiedName~PrivateConversationAgentTests` in the host component project.
+Check same-name versions, retained selections after paging, attachments without
+message text and failure of one agent without posting another agent’s reply.
+
+For paid text-provider qualification use the filters
+`FullyQualifiedName~SharedWorkspaceBrowserTests.Live_private_chat_across` and
+`FullyQualifiedName~SharedWorkspaceBrowserTests.Live_private_summary` separately.
+Set `CANDOITALL_LIVE_PRIVATE_CONVERSATIONS=1` and supply `OPENAI_API_KEY` in the
+process environment. Load `qwen3:4b` in the local Ollama service on loopback port 11434
+before the run. Each test uses an isolated shared host and synthetic accounts. The
+first calls the OpenAI and Ollama agents. The second calls OpenAI in a private Simple Chat.
+Test price fixtures are illustrative. Check per-agent provider and token records
+in `output/playwright/collaboration-review/private-live-agents.json` and the private
+Simple Chat result in `private-live-summary.txt`. Check timestamps against the current
+run before using these files as evidence. Never commit credentials or host logs.
+
+With the same explicit provider opt-in, run these Playwright filters separately with synthetic data.
+
+| Filter after `FullyQualifiedName~` | Verify |
+| --- | --- |
+| `SharedWorkspaceBrowserTests.Live_private_project_discussion` | Two accounts, two providers, a 57-message discussion, approved sections and the saved project block |
+| `SharedWorkspaceBrowserTests.Live_conversation_workflow` | Two accounts, earlier XLSX and text evidence, a withheld attachment and a late message. An OpenAI workflow stores the full proposal outside the 512-character inline history. Verify the edited block, two separately confirmed Gantt tasks, asset placement, access checks and the project task API. Inspect `private-workflow.json` for the single billed run. |
+| `SharedWorkspaceBrowserTests.Live_private_group_evidence_survives_paging_and_reaches_only_the_reviewed_agents` | Two signed-in browser contexts, selective transfer into a group, stale preview rejection, two OpenAI agents comparing PNG and XLSX, then Ollama reading the earlier workbook without recent messages |
+| `PersonalAgentSummaryLiveBrowserTests` | Single-user selection and saved project content |
+| `SharedWorkspaceBrowserTests.Live_private_task_draft` | Two senders and an invited third account, different values in a PNG and XLSX copied into the group, excluded message and unsent draft, Gantt assignment, one task and two verified child assets |
+| `SharedWorkspaceBrowserTests.Live_private_voice` | Real OpenAI read-aloud with synthetic text, replay as Chromium microphone input, declined consent, interim captions and reviewed draft without posting |
+| `SharedWorkspaceBrowserTests.Live_private_tag` | Chosen range, existing label, invalidated preview and explicit save of an edited proposal |
+
+The group evidence test provisions synthetic accounts and signs them in on the isolated host.
+Verify that both users see the replies after reload, the original direct chat remains
+separate and the unchecked team file is absent from the request preview.
+Check the current run’s `output/playwright/collaboration-review/private-group-evidence.json`
+for the transfer count and one usage record per agent. The test checks the preview,
+reported provider usage and reply content. It does not capture raw provider traffic.
 
 Use `--list-tests` and compare source-derived counts before each new filter, then execute
 the same filter on current assemblies. The existing `CollaborationDbContextTests` is the
 five-case mapping/token compatibility baseline. PostgreSQL lanes use only the isolated
 server described above. The browser fixture owns its random port and disposable database;
 leave `CANDOITALL_PLAYWRIGHT_BASEURL` unset to prevent attaching to another application.
+
+The production history journey seeds 10,000 messages in the fixture's database, opens
+the last 50 and inserts a new message between two backward requests. Check the exact
+151 rows, retained position, unsent draft, linked and missing messages and explicit
+read-back. The sandbox separately exercises keyboard paging and a late image resize.
+For a history schema change, also verify
+`FullyQualifiedName~MigrationBootstrapIntegrationTests|FullyQualifiedName~MigrationAuthorityIntegrationTests`
+in the integration project and run the complete migration model check.
 
 When an owned developer app locks the output, stop it, rebuild the same Debug/Release
 outputs and restart it. Set `CANDOITALL_TEST_CONFIGURATION` to match the chosen standard

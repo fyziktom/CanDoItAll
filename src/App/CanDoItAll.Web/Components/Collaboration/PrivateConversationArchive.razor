@@ -1,0 +1,150 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@implements IDisposable
+@inject ConversationArchiveService Archives
+@inject IPrivateConversations Conversations
+@inject IJSRuntime Browser
+@inject ILogger<PrivateConversationArchive> Log
+
+<Button Text="@(Detail is null ? "Export or import" : "Transfer")" title="Export or import private copies" Tone="ButtonTone.Default" Icon="import_export" Size="ButtonSize.Small" Click="Open" data-testid="private-transfer" />
+<Dialog IsOpen="@open" DenseChrome="true" Size="ModalSize.Medium" Title="Conversation archive"
+        Eyebrow="Personal copies" CloseOnBackdrop="false" OnClose="Close" TestId="private-transfer-dialog">
+    <ChildContent>
+        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                <Button Text="Transfer" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@busy" Click="Reset" data-testid="private-transfer-home" />
+                <Button Text="My copies" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@busy" Click="@(() => CopiesAsync(0))" data-testid="private-copies" />
+                <Button Text="Activity" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@busy" Click="ActivityAsync" data-testid="private-archive-activity" />
+            </Cluster>
+            @if (error is not null) {
+                <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="private-transfer-error">
+                    <TextBlock Value="@error" />
+                </Alert>
+            }
+            @if (notice is not null) {
+                <TextBlock Value="@notice" role="status" data-testid="private-archive-result" />
+            }
+            @if (confirmation is { } intent) {
+                <TextBlock TextStyle="TextStyle.Subtitle2" Value="@($"{intent.Action} personal copy · {intent.Copy.Title ?? "Access ended"}")" />
+                <TextBlock Value="@Impact(intent.Action)" />
+                <SmallText>The live conversation, other people's copies, linked items, process records, backups and downloaded files stay unchanged. Activity keeps the date, action and count without message text.</SmallText>
+                <Cluster>
+                    <Button Text="@intent.Action.ToString()" Tone="@(intent.Action == ConversationArchiveAction.Purge ? ButtonTone.Danger : ButtonTone.Primary)"
+                            Disabled="@busy" Click="@(() => ChangeAsync(intent))" data-testid="private-copy-confirm" />
+                    <Button Text="Cancel" Tone="ButtonTone.Default" Disabled="@busy" Click="@(() => confirmation = null)" />
+                </Cluster>
+            } else if (page is { } history) {
+                <TextBlock TextStyle="TextStyle.Subtitle2" Value="@($"{history.Title} · {history.Count} saved messages")" />
+                <Stack GapScale="LayoutGap.Medium" data-testid="private-import-history">
+                    @foreach (var item in history.Messages) {
+                        <Stack @key="item.MessageId" GapScale="LayoutGap.Small" data-testid="private-import-entry">
+                            <TextBlock TextStyle="TextStyle.Caption" Value="@($"{item.Author} · {item.CreatedAtUtc:u}")" />
+                            <TextBlock Value="@item.Body" />
+                            @if (item.Tags.Length > 0) {
+                                <TextBlock TextStyle="TextStyle.Caption" Value="@string.Join(" · ", item.Tags)" />
+                            }
+                        </Stack>
+                    }
+                </Stack>
+                @if (history.Count > ConversationArchiveService.PageSize) {
+                    <Cluster>
+                        <Button Text="Previous" Tone="ButtonTone.Default" Disabled="@(busy || history.Offset == 0)"
+                                Click="@(() => ReadAsync(currentCopy, history.Offset - ConversationArchiveService.PageSize))" />
+                        <SmallText>@($"{history.Offset + 1}–{history.Offset + history.Messages.Count} of {history.Count}")</SmallText>
+                        <Button Text="Next" Tone="ButtonTone.Default" Disabled="@(busy || history.Offset + history.Messages.Count >= history.Count)"
+                                Click="@(() => ReadAsync(currentCopy, history.Offset + ConversationArchiveService.PageSize))" />
+                    </Cluster>
+                }
+            } else if (activity is not null) {
+                <TextBlock TextStyle="TextStyle.Subtitle2" Value="Recent operations on this account" />
+                @if (activity.Count == 0) {
+                    <SmallText>No archive operations recorded.</SmallText>
+                }
+                @foreach (var item in activity) {
+                    <TextBlock Value="@($"{item.CreatedAtUtc:u} · {item.Action} · {item.Count} messages · {item.OperationId.ToString("N")[..8]}")"
+                               data-testid="private-archive-event" />
+                }
+            } else if (copies is not null) {
+                <SmallText>Only you can manage your copies. Reading and restoring also require the original active membership. Removed copies stay here until you purge them.</SmallText>
+                @if (copies.Count == 0) {
+                    <TextBlock Value="There are no copies on this page." />
+                }
+                @foreach (var copy in copies) {
+                    <Stack @key="copy.Key" GapScale="LayoutGap.Small" data-testid="private-copy">
+                        <TextBlock TextStyle="TextStyle.Subtitle2" Value="@(copy.Title ?? "Access ended")" />
+                        <SmallText>@($"{copy.StoredAtUtc:u} · {(copy.Removed ? "Removed" : "Saved")}")</SmallText>
+                        <Cluster Gap="LayoutGap.Small">
+                            @if (copy.Removed) {
+                                @if (copy.Title is not null) {
+                                    <Button Text="Restore" Size="ButtonSize.Small" Disabled="@busy" Click="@(() => confirmation = new(copy, ConversationArchiveAction.Restore))" data-testid="private-copy-restore" />
+                                }
+                                <Button Text="Purge" Tone="ButtonTone.Danger" Size="ButtonSize.Small" Disabled="@busy" Click="@(() => confirmation = new(copy, ConversationArchiveAction.Purge))" data-testid="private-copy-purge" />
+                            } else {
+                                @if (copy.Title is not null) {
+                                    <Button Text="@($"Open {copy.Count} messages")" Size="ButtonSize.Small" Disabled="@busy" Click="@(() => ReadAsync(copy.Key, 0))" data-testid="private-copy-open" />
+                                }
+                                <Button Text="Remove" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@busy" Click="@(() => confirmation = new(copy, ConversationArchiveAction.Remove))" data-testid="private-copy-remove" />
+                            }
+                        </Cluster>
+                    </Stack>
+                }
+                @if (offset > 0 || copies.Count == ConversationArchiveService.PageSize) {
+                    <Cluster>
+                        <Button Text="Previous" Disabled="@(busy || offset == 0)" Click="@(() => CopiesAsync(offset - ConversationArchiveService.PageSize))" />
+                        <Button Text="Next" Disabled="@(busy || copies.Count < ConversationArchiveService.PageSize)" Click="@(() => CopiesAsync(offset + ConversationArchiveService.PageSize))" />
+                    </Cluster>
+                }
+            } else if (choices is not null) {
+                <SmallText>Choose up to ten conversations. Archived conversations can also be selected. The combined JSON limit is 8 MiB.</SmallText>
+                <Cluster Gap="LayoutGap.Small">
+                    <Button Text="Inbox" Size="ButtonSize.Small" Disabled="@busy" Click="@(() => ChooseAsync(false, 0))" />
+                    <Button Text="Archived" Size="ButtonSize.Small" Disabled="@busy" Click="@(() => ChooseAsync(true, 0))" />
+                </Cluster>
+                @foreach (var row in choices.Where(item => item.Membership == ConversationMembership.Active)) {
+                    <Cluster @key="row.MembershipId" Gap="LayoutGap.Small">
+                        <CheckBox TValue="bool" Value="@selected.Contains(row.MembershipKey)" ValueChanged="@((bool value) => Select(row.MembershipKey, value))"
+                                  Disabled="@(busy || selected.Count == ConversationArchiveService.BatchLimit && !selected.Contains(row.MembershipKey))"
+                                  aria-label="@row.Title" data-testid="private-batch-input" />
+                        <TextBlock Value="@row.Title" />
+                    </Cluster>
+                }
+                <Cluster>
+                    @if (offset > 0) {
+                        <Button Text="Previous" Disabled="@busy" Click="@(() => ChooseAsync(archived, offset - CollaborationListWindow.Size))" />
+                    }
+                    @if (choices.Count == CollaborationListWindow.Size) {
+                        <Button Text="Next" Disabled="@busy" Click="@(() => ChooseAsync(archived, offset + CollaborationListWindow.Size))" />
+                    }
+                    <Button Text="@($"Download selected ({selected.Count})")" Disabled="@(busy || selected.Count == 0)" Click="@(() => DownloadAsync(true))" data-testid="private-export-batch" />
+                </Cluster>
+            } else {
+                <TextBlock Value="Download visible messages and tags. The JSON contains private text and author names. Links and attachments are omitted." />
+                <Cluster Wrap="FlexWrap.Wrap">
+                    @if (Detail is not null) {
+                        <Button Text="Download this conversation" Disabled="@busy" Click="@(() => DownloadAsync(false))" data-testid="private-export" />
+                    }
+                    <Button Text="Choose conversations" Tone="ButtonTone.Default" Disabled="@busy" Click="@(() => ChooseAsync(false, 0))" data-testid="private-batch-select" />
+                </Cluster>
+                <TextBlock TextStyle="TextStyle.Subtitle2" Value="Import personal copies" />
+                <TextBlock Value="Choose an unchanged single or batch export from this account, up to 8 MiB. Updates replace your previous copy. Reading requires your original membership. No messages will be sent." />
+                <InputFile @key="inputVersion" disabled="@busy" accept=".json,application/json" OnChange="ReviewAsync"
+                           aria-label="Choose your conversation archive" data-testid="private-import-file" />
+                @if (preview is { } review) {
+                    <Stack GapScale="LayoutGap.Small" data-testid="private-import-review">
+                        @foreach (var item in review.Items) {
+                            <TextBlock Value="@($"{item.Action} · {item.Title} · {item.Count} verified messages")" />
+                        }
+                    </Stack>
+                }
+            }
+        </Stack>
+    </ChildContent>
+    <Footer>
+        <Cluster>
+            <Button Text="Close" Tone="ButtonTone.Default" Click="Close" data-testid="private-transfer-close" />
+            @if (preview is { } ready) {
+                <Button Text="Confirm import" Disabled="@busy" Click="@(() => ConfirmAsync(ready))" data-testid="private-import-confirm" />
+            }
+        </Cluster>
+    </Footer>
+</Dialog>

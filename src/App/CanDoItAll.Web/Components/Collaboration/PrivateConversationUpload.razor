@@ -1,0 +1,152 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Modules.Collaboration.Pages
+@using CanDoItAll.Modules.Projects
+@using CanDoItAll.Modules.Workbench
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject ConversationProjectFiles Files
+@inject PrivateConversationService Conversations
+@inject IConversationLinks Links
+@inject ILogger<PrivateConversationUpload> Logger
+
+<Button Text="Attach" title="Send a file or save it to a project" Icon="attach_file" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+        Disabled="@busy" Click="Open" data-testid="private-upload" />
+<Dialog IsOpen="@open" DenseChrome="true" Size="ModalSize.Medium" Title="Share a file" CloseOnBackdrop="false"
+        ShowCloseButton="@(!busy)" OnClose="Close" TestId="private-upload-dialog">
+    <ChildContent>
+        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+            @if (error is not null) {
+                <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="private-upload-error">@error</Alert>
+            }
+            <FileUpload PrimaryText="Choose a document or image" SecondaryText="Up to 8 MiB. Scanning is required before saving."
+                        Accept="@SharedProjectUploads.AcceptedExtensions" Disabled="@busy" Change="Choose"
+                        InputTestHookId="private-upload-input" Compact="true" />
+            @if (file is { } selected) {
+                <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                    <Icon Name="@PrivateConversationAttachment.FileIcon(selected.Name)" />
+                    <TextBlock Value="@selected.Name" />
+                </Cluster>
+            }
+            <Cluster Gap="LayoutGap.Small">
+                <Button Text="This chat" Icon="forum" Tone="@(projectMode ? ButtonTone.Default : ButtonTone.Info)"
+                        Disabled="busy" aria-pressed="@(projectMode ? "false" : "true")" Click="@(() => projectMode = false)" data-testid="private-upload-chat" />
+                <Button Text="Save to project" Icon="folder" Tone="@(projectMode ? ButtonTone.Info : ButtonTone.Default)"
+                        Disabled="busy" aria-pressed="@(projectMode ? "true" : "false")" Click="@(() => projectMode = true)" data-testid="private-upload-to-project" />
+            </Cluster>
+            @if (!projectMode) {
+                <SmallText>Only people who can read this message can open the file. Your message draft stays separate.</SmallText>
+            } else {
+                <SmallText>Project readers may include people outside this chat. Saving adds a link to your draft.</SmallText>
+                <FormField Text="Destination">
+                    <ConversationProjectPicker TestId="private-upload-project" @bind-Selected="destination"
+                        Required="SharedProjectUploads.Required" Disabled="busy" />
+                </FormField>
+            }
+        </Stack>
+    </ChildContent>
+    <Footer>
+        <Cluster Gap="LayoutGap.Small">
+            <Button Text="Close" Tone="ButtonTone.Default" Disabled="@busy" Click="Close" />
+            <Button Text="@(projectMode ? "Save file and attach link" : "Send file")" Disabled="@(busy || file is null || projectMode && destination is null)"
+                    Click="SaveAsync" IsBusy="@busy" data-testid="private-upload-save" />
+        </Cluster>
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public PrivateConversationsPage.ToolContext Context { get; set; } = default!;
+    private readonly CancellationTokenSource lifetime = new();
+    private ConversationLink? destination;
+    private IBrowserFile? file;
+    private string? error;
+    private bool busy;
+    private bool open;
+
+    private bool projectMode;
+    private Guid submission;
+
+    private void Open() => open = true;
+
+    private void Close() {
+        if (!busy) {
+            Reset();
+        }
+    }
+
+    private void Reset() {
+        open = false;
+        projectMode = false;
+        file = null;
+        destination = null;
+        error = null;
+    }
+
+    private void Choose(InputFileChangeEventArgs selection) {
+        error = null;
+        submission = Guid.NewGuid();
+        file = selection.FileCount == 1 ? selection.File : null;
+        if (file is null || file.Size is <= 0 or > SharedProjectAttachments.MaximumContentBytes) {
+            file = null;
+            error = "Choose one nonempty file up to 8 MiB.";
+        }
+    }
+
+    private Task SaveAsync() => RunAsync(async token => {
+        if (file is not { } selected) {
+            throw new ConversationRejectedException("Choose a file first.");
+        }
+        var context = Context;
+        await using var stream = selected.OpenReadStream(SharedProjectAttachments.MaximumContentBytes, token);
+        var content = new byte[checked((int)selected.Size)];
+        await stream.ReadExactlyAsync(content, token);
+        if (!projectMode) {
+            await Conversations.SendFileAsync(context.Detail.Summary.MembershipKey, submission, new(selected.Name, content), token);
+            Reset();
+            await context.Refresh.InvokeAsync();
+            return;
+        }
+        if (destination?.Reference is not { LifetimeId: { } lifetimeId } project) {
+            throw new ConversationRejectedException("Choose an available project.");
+        }
+        var link = await Files.AttachAsync(context.Detail.Summary.MembershipKey, project.Id, lifetimeId,
+            selected.Name, content, token);
+        file = null;
+        if ((await Links.ResolveAsync(link, token))?.Reference != link) {
+            throw new ConversationRejectedException("The file was saved. Check project access before attaching it.");
+        }
+        token.ThrowIfCancellationRequested();
+        await context.AttachFile.InvokeAsync(link);
+        Reset();
+    });
+
+    private async Task RunAsync(Func<CancellationToken, Task> action) {
+        if (!open || busy || lifetime.IsCancellationRequested) {
+            return;
+        }
+        busy = true;
+        error = null;
+        try {
+            await action(lifetime.Token);
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (ConversationRejectedException rejected) {
+            error = rejected.Message;
+        } catch (SharedProjectUploads.RejectedException rejected) {
+            error = rejected.Message;
+        } catch (UnauthorizedAccessException) {
+            destination = null;
+            file = null;
+            error = "Access changed. Check the destination before trying again.";
+        } catch (Exception failure) {
+            Logger.LogWarning("Conversation file operation could not be confirmed ({Failure}).", failure.GetType().Name);
+            error = "The result is uncertain. Check the destination before uploading again.";
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

@@ -118,7 +118,12 @@ if (!hosting.IsValid()) {
 builder.Services.AddScoped<CanDoItAll.Web.Dashboard.ChatUsageOverview>();
 var sharedHosting = hosting.Mode == WorkspaceHostingMode.Shared;
 var transferSettings = builder.Configuration.GetSection(SharedTransferOptions.SectionName).Get<SharedTransferOptions>() ?? new();
-if (sharedHosting || transferSettings.Enabled) {
+builder.Services.AddScoped<IConversationAgentDirectory, ConversationAgentDirectory>();
+builder.Services.AddScoped<IConversationRounds, ConversationRounds>();
+builder.Services.AddOptions<ConversationDefaults>().BindConfiguration(ConversationDefaults.SectionName)
+    .Validate(options => options.IsValid(), "Conversation defaults require 1–5 task messages, 1–50 summary or tag messages and non-empty IDs.")
+    .ValidateOnStart();
+if (sharedHosting || transferSettings.Enabled || transferSettings.LocalClamAvPort.HasValue) {
     builder.Services.AddOptions<SharedTransferOptions>()
         .BindConfiguration(SharedTransferOptions.SectionName)
         .Configure<IConfiguration>((options, configuration) => options.BindDedicatedAccounts(configuration))
@@ -127,6 +132,7 @@ if (sharedHosting || transferSettings.Enabled) {
         .ValidateOnStart();
 }
 if (sharedHosting) {
+    builder.Services.AddConversationFileInspection();
     builder.Services.AddSharedWebAuthentication(builder.Configuration, hosting);
     builder.Services.AddSingleton<IShellNavigationContributor, SharedWorkspaceNavigation>();
     builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, SharedAuthenticationStateProvider>();
@@ -136,6 +142,20 @@ if (sharedHosting) {
     builder.Services.AddScoped<CanDoItAll.Modules.Prompts.IPromptGalleryUiAccess, WebPromptGalleryUiAccess>();
     builder.Services.AddScoped<IAccountUiPreferences, SharedAccountUiPreferences>();
     builder.Services.AddScoped<SharedProjectWebSession>();
+    builder.Services.AddScoped<SharedConversationAccounts>();
+    builder.Services.AddScoped<IConversationAccounts>(services => services.GetRequiredService<SharedConversationAccounts>());
+    builder.Services.AddScoped<SharedAdviceLinks>(services => {
+        var accounts = services.GetRequiredService<SharedConversationAccounts>();
+        var scopes = services.GetRequiredService<IServiceScopeFactory>();
+        return new(accounts, accounts.ReadOperatorsAsync, async (runId, token) => {
+            await using var scope = scopes.CreateAsyncScope();
+            var projections = scope.ServiceProvider.GetRequiredService<CanDoItAll.Processes.Application.ProcessRuntimeProjectionQueryService>();
+            return await projections.ReadReworkIncidentsAsync(runId, token);
+        });
+    });
+    builder.Services.AddScoped<SharedConversationAdvice>();
+    builder.Services.AddScoped<ConversationAdviceReader>();
+    builder.Services.AddConversationLinks();
     builder.Services.AddScoped<CanDoItAll.Modules.SchedulerPlanner.ISchedulerMandatePolicy, SharedSchedulerMandates>();
     builder.Services.AddScoped<CanDoItAll.Processes.Application.ResolveProcessOperatorSession>(services => {
         var session = services.GetRequiredService<SharedProjectWebSession>();
@@ -154,6 +174,7 @@ if (sharedHosting) {
             return new(account.UserId, account.IsAdministrator, account.DisplayName);
         };
     });
+    builder.Services.AddConversationApi();
     builder.Services.AddScoped<IAccountWorkforceProvisioning, SharedAccountWorkforce>();
     builder.Services.AddSingleton<IFederatedAccountPolicy, FederatedAccountPolicy>();
     builder.Services.AddScoped<SharedProjectStructure>();
@@ -161,7 +182,6 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedStructureScope>(services => services.GetRequiredService<SharedProjectPortfolio>().RequireProjectAsync);
     builder.Services.AddScoped<SharedStructureReader>();
     builder.Services.AddScoped<SharedProjectUploads>();
-    builder.Services.AddSingleton<ISharedTransferScanner, SharedTransferScanner>();
     builder.Services.AddScoped<SharedPasswordRecovery>();
     builder.Services.AddKeyedSingleton<ApiLoginThrottle>(SharedWebAuthentication.RecoveryPath);
     builder.Services.AddScoped<SharedAutomationReader>();
@@ -182,6 +202,7 @@ if (sharedHosting) {
     builder.Services.AddScoped<SharedAgentAutomation>();
     builder.Services.AddScoped<SharedChatActions>();
     builder.Services.AddScoped<SharedProjectAssistant>();
+    builder.Services.AddScoped<IPrivateConversationVoicePolicy, PrivateConversationVoicePolicy>();
     builder.Services.AddScoped<SharedAgentHistory>();
     builder.Services.AddScoped<SharedAgentConversations>();
     builder.Services.AddScoped<CanDoItAll.AgentFramework.Llm.SimpleChats.Components.ILlmChatUiConversationScope, SharedConversationScope>();
@@ -209,6 +230,8 @@ if (sharedHosting) {
     }
 } else {
     builder.Services.AddCanDoItAllLocalOperatorUiAuthentication();
+    builder.Services.AddPrivateConversations();
+    builder.Services.AddPersonalConversationServices();
     builder.Services.AddScoped<IAccountUiPreferences>(services => services.GetRequiredService<UserUiPreferencesService>());
     if (transferSettings.Enabled) {
         builder.Services.AddScoped<ISharedProjectAttachments, SharedProjectAttachments>();

@@ -11,6 +11,26 @@ namespace CanDoItAll.Modules.Workbench.Pages;
 
 public partial class ProjectStructurePage {
     [CascadingParameter] public ProjectStructureMemberAccess? MemberAccess { get; set; }
+    [CascadingParameter(Name = nameof(ConversationSummaryAction))]
+    public RenderFragment<Guid?>? ConversationSummaryAction { get; set; }
+
+    private RenderFragment? RenderConversationSummaryAction() {
+        if (ConversationSummaryAction is null || MemberAccess is not { Active: true, Editable: true } member ||
+            member.Project.ProjectId != ProjectId || surface?.ExpectedProjectAdmission != member.Project) {
+            return null;
+        }
+        var selection = selectedNodes;
+        if (selection.Count == 0 && selectedNodeIds.Count == 0 ||
+            selection is [{ ObjectType: ProjectObjectType.ProjectRoot, ProjectRole: ProjectStructureProjectRole.ActiveProject }]) {
+            return ConversationSummaryAction(null);
+        }
+        if (selection is not [{ IsSystemManaged: false, RecordId: { } parent } node] || parent == Guid.Empty ||
+            node.ProjectId != ProjectId || node.ObjectType is not (ProjectObjectType.Phase or ProjectObjectType.ProjectBlock) ||
+            !SharedProjectStructure.HasProjectText(node.ObjectType, node.ObjectSubtype) || string.IsNullOrWhiteSpace(node.Title)) {
+            return null;
+        }
+        return ConversationSummaryAction(parent);
+    }
 
     private bool CanUse(ProjectWorkspaceFeatures feature) => MemberAccess is null ||
         MemberAccess.Active && MemberAccess.Project.ProjectId == ProjectId && MemberAccess.Features.HasFlag(feature);

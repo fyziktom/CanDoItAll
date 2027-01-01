@@ -18,6 +18,22 @@ public sealed class ProjectStructureTaskCreationService(
     private const int MaximumTaskTitleLength = 200;
     private const string TaskSubtype = "task";
 
+    public Task<ProjectStructureTaskCreateResult> CreateFromPlanAsync(ProjectStructureTaskCreateRequest plan, string notes,
+        ProjectStructureAgentContext owner, ProjectStructureMemberAccess? member, IReadOnlyList<ProjectStructureTaskResourceOption> options,
+        Func<CancellationToken, ValueTask> authorizeCommit, CancellationToken token) {
+        var project = plan.ExpectedProjectAdmission ?? throw new UnauthorizedAccessException();
+        if (member is not null && member.Project != project) {
+            throw new UnauthorizedAccessException();
+        }
+        var request = new ProjectAgentTaskInput(plan.Title, plan.StartUtc, plan.EndUtc, plan.AfterTaskNodeId,
+            plan.Resource, plan.Estimate, notes).ToRequest() with { ExpectedProjectAdmission = project };
+        async ValueTask AuthorizeAsync(CancellationToken current) {
+            await authorizeCommit(current);
+            await ProjectStructureMemberAccess.RequireTargetsAsync(member, options, request.Resource, null, current);
+        }
+        return CreateAsync(project.ProjectId, request, owner with { RestrictResourcePricing = member is not null }, token, AuthorizeAsync);
+    }
+
     public async Task<ProjectStructureTaskCreateResult> CreateAsync(
         Guid projectId,
         ProjectStructureTaskCreateRequest request,

@@ -4,6 +4,10 @@ The web-hosted HTTP API is the supported external automation boundary for CanDoI
 
 ## Start And Discover
 
+The following discovery addresses apply to the personal host. Shared workspaces expose a
+separate [private conversation API and protected contract](private-conversation-api.md)
+for explicitly authorized user sessions.
+
 From the repository root:
 
 ```powershell

@@ -104,6 +104,9 @@ public sealed class CollaborationReconciliationTests : BunitContext {
     }
 
     private sealed class Owner : ICollaborationWorkspaceOwner {
+        public Task<CollaborationMessagePage?> ReadMessagesAsync(Guid threadId, CollaborationMessageWindow window,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public static readonly Guid A = new(1, 0, 0, new byte[8]);
         public static readonly Guid B = new(2, 0, 0, new byte[8]);
         public Func<Guid?, Task<CollaborationWorkspaceModel>> Read { get; set; } = id => Task.FromResult(Snapshot(id));

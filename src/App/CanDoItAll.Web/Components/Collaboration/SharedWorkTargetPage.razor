@@ -1,0 +1,100 @@
+@page "/conversations/contact/{ContactId:guid}"
+@page "/conversations/workflow-run/{WorkflowRunId:guid}"
+@page "/conversations/process-run/{ProcessRunId:guid}"
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Modules.Collaboration.Pages
+@using CanDoItAll.Web.Collaboration
+@inject SharedWorkLinks Work
+@inject ILogger<SharedWorkTargetPage> Logger
+@implements IDisposable
+
+<PageTitle>Linked item</PageTitle>
+<SectionCard Title="Linked item">
+    <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+        @if (preview is { } item) {
+            <TextBlock TextStyle="TextStyle.Subtitle2" Value="@item.Target.Label" data-testid="private-work-target" />
+            <TextBlock Value="@item.Description" />
+            @if (item.Source is { } route) {
+                <Button Text="Open directory record" Href="@route" Tone="ButtonTone.Default" />
+            }
+        } else if (loading) {
+            <SmallText role="status">Checking access…</SmallText>
+        } else {
+            <SmallText role="status" data-testid="private-work-unavailable">This item is unavailable. Check your access or return to conversations.</SmallText>
+        }
+        <Button Text="Conversations" Href="@PrivateConversationsPage.RoutePath" Tone="ButtonTone.Default" />
+    </Stack>
+</SectionCard>
+
+@code {
+    [Parameter] public Guid? ContactId { get; set; }
+    [Parameter] public Guid? WorkflowRunId { get; set; }
+    [Parameter] public Guid? ProcessRunId { get; set; }
+    [CascadingParameter] private SharedShellSession? Shell { get; set; }
+
+    private readonly CancellationTokenSource lifetime = new();
+    private WorkPreview? preview;
+    private ConversationReference? selected;
+    private bool loading;
+
+    protected override void OnInitialized() {
+        if (Shell is not null) {
+            Shell.Reviewing += RefreshAsync;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync() {
+        var target = (ContactId, WorkflowRunId, ProcessRunId) switch {
+            ({ } id, null, null) => new ConversationReference(ConversationTargetKind.Contact, id),
+            (null, { } id, null) => new ConversationReference(ConversationTargetKind.WorkflowExecution, id),
+            (null, null, { } id) => new ConversationReference(ConversationTargetKind.ProcessExecution, id),
+            _ => null
+        };
+        if (target == selected) {
+            return;
+        }
+        preview = null;
+        selected = target;
+        if (Shell is not null && target is not null) {
+            loading = true;
+            await LoadAsync(target, lifetime.Token);
+        }
+    }
+
+    private async Task RefreshAsync(CancellationToken token) {
+        if (selected is not { } target || loading || lifetime.IsCancellationRequested) {
+            return;
+        }
+        using var current = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
+        await LoadAsync(target, current.Token);
+        if (!current.IsCancellationRequested) {
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadAsync(ConversationReference target, CancellationToken token) {
+        WorkPreview? result = null;
+        try {
+            result = await Work.PreviewAsync(target, token);
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+            return;
+        } catch (UnauthorizedAccessException) {
+            result = null;
+        } catch (Exception error) {
+            Logger.LogWarning("Could not verify linked work item ({Failure}).", error.GetType().Name);
+        }
+        if (!token.IsCancellationRequested && selected == target) {
+            preview = result;
+            loading = false;
+        }
+    }
+
+    public void Dispose() {
+        if (Shell is not null) {
+            Shell.Reviewing -= RefreshAsync;
+        }
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

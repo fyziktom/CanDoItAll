@@ -1,0 +1,212 @@
+@using CanDoItAll.Collaboration.UI
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Web.Collaboration
+@using System.Text.Json
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject IPrivateConversationVoicePolicy Policy
+@inject IJSRuntime Browser
+@inject ILogger<ConversationSettingsDialog> Log
+
+<Button Icon="settings" Tone="ButtonTone.Default" Size="ButtonSize.Small" title="Conversation settings" aria-label="Conversation settings"
+        Disabled="busy" Click="OpenAsync" data-testid="private-settings" />
+<Dialog IsOpen="open" OnClose="Close" CloseOnBackdrop="@(!busy)" ShowCloseButton="@(!busy)" Size="ModalSize.Medium" Title="Conversation settings" TestId="private-settings-dialog">
+    <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+            @foreach (var section in Enum.GetValues<Section>()) {
+                <Button Text="@section.ToString()" Size="ButtonSize.Small" Tone="@(selected == section ? ButtonTone.Info : ButtonTone.Default)"
+                        Disabled="busy" Click="@(() => selected = section)" aria-pressed="@(selected == section ? "true" : "false")"
+                        data-testid="@($"private-settings-{section}")" />
+            }
+        </Cluster>
+        @if (storageError is not null) {
+            <Alert AlertStyle="AlertStyle.Warning" role="alert">@storageError</Alert>
+        }
+        @if (selected == Section.Voices && !CanUseVoice) {
+            <strong>Voice unavailable for this account</strong>
+            <SmallText data-testid="private-settings-voice-restricted">Dictation and read aloud require permission to view and run agents. Ask your workspace administrator for access. You can still use text messages and change your notification and display preferences.</SmallText>
+        } else if (selected == Section.Voices) {
+            <SmallText>Choose how you hear a person across all conversations. Agents use the voice in their individual settings.</SmallText>
+            <form @onsubmit="SearchAsync" @onsubmit:preventDefault>
+                <Cluster Gap="LayoutGap.Small">
+                    <TextInput @bind-Value="query" Immediate="true" maxlength="80" placeholder="Find someone you chat with"
+                               aria-label="Find a person" disabled="@busy" data-testid="private-settings-query" />
+                    <Button Type="submit" Text="Search" Icon="search" Disabled="busy" />
+                    <Button Text="Reset" Tone="ButtonTone.Default" Disabled="busy" Click="ResetAsync" />
+                </Cluster>
+            </form>
+            @if (failure is not null) {
+                <Alert AlertStyle="AlertStyle.Warning" role="alert">@failure</Alert>
+            }
+            @if (confirmation is not null) {
+                <SmallText role="status" data-testid="private-settings-confirmed">@confirmation</SmallText>
+            }
+            @if (busy) {
+                <SmallText role="status">Updating voice settings…</SmallText>
+            } else if (directory is { } list) {
+                <SmallText>Dictation · @(list.Options.Microphone ?? "Disabled")<br />Read aloud · @(list.Options.Speech ?? "Disabled") @list.Options.DefaultVoice</SmallText>
+                @if (list.People.Count == 0) {
+                    <SmallText>No matching contacts. People appear here when you share an active conversation.</SmallText>
+                }
+                <div class="voice-contacts">
+                    @foreach (var person in list.People) {
+                        <PersonVoiceChoice @key="person.UserId" Person="person" Options="list.Options" TestId="private-settings-voice"
+                                           Changed="@(voice => UpdateAsync(offset, person.UserId, voice))" />
+                    }
+                </div>
+                @if (offset > 0 || list.HasMore) {
+                    <Cluster Gap="LayoutGap.Small">
+                        <Button Text="Previous" Disabled="@(offset == 0)" Click="@(() => UpdateAsync(offset - CollaborationMessageWindow.Size))" />
+                        <Button Text="Next" Disabled="@(!list.HasMore)" Click="@(() => UpdateAsync(offset + CollaborationMessageWindow.Size))" />
+                    </Cluster>
+                }
+            }
+        } else if (selected == Section.Notifications) {
+            <strong>Unread messages</strong>
+            <label>
+                <CheckBox TValue="bool" Value="display.ShowCounts" Disabled="busy"
+                      ValueChanged="@(value => SaveAsync(display with { ShowCounts = value }))" data-testid="private-settings-counts" />
+                Show exact unread counts in the conversation list
+            </label>
+            <SmallText>When off, you’ll still see an Unread label. Reading status, invitations and work alerts stay active.</SmallText>
+            <SmallText>Saved for this account in this browser.</SmallText>
+        } else if (selected == Section.Display) {
+            <label>
+                <CheckBox TValue="bool" Value="display.ShowTimes" Disabled="busy"
+                      ValueChanged="@(value => SaveAsync(display with { ShowTimes = value }))" data-testid="private-settings-times" />
+                Show message times
+            </label>
+            @if (CanUseVoice) {
+                <label>
+                    <CheckBox TValue="bool" Value="display.ShowSpeakers" Disabled="busy"
+                      ValueChanged="@(value => SaveAsync(display with { ShowSpeakers = value }))" />
+                    Show read-aloud buttons beside messages
+                </label>
+            }
+            <SmallText>Saved for this account in this browser.</SmallText>
+        } else {
+            <strong>Who can read my messages?</strong>
+            <SmallText>Participants can grant named users read-only access to a thread. Readers are separate from participants. Use Share to review and revoke links you created.</SmallText>
+            <strong>Before asking AI</strong>
+            <SmallText>Check the selected messages, files and destination before confirming. Voice and AI may send content to a paid external service. Published tasks and summaries use the destination project’s permissions.</SmallText>
+        }
+    </Stack>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public ConversationSettingsSlot Slot { get; set; } = default!;
+    [CascadingParameter] private SharedShellSession? Shell { get; set; }
+    private bool CanUseVoice => Shell is null || ConversationLinkRegistration.AllowsVoice(Shell.Account);
+    private Guid Listener => Slot.Listener;
+
+    private enum Section { Voices, Notifications, Display, Privacy }
+    private readonly CancellationTokenSource lifetime = new();
+    private Section selected;
+    private ConversationDisplay display = new();
+    private ConversationVoiceDirectory? directory;
+    private int offset;
+    private string query = string.Empty;
+    private string filter = string.Empty;
+    private bool busy;
+    private bool open;
+    private string? failure;
+    private string? confirmation;
+    private string? storageError;
+    private string StorageKey => $"conversations.display.v1.{Listener:N}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!firstRender) {
+            return;
+        }
+        try {
+            var data = await Browser.InvokeAsync<string?>("localStorage.getItem", lifetime.Token, StorageKey);
+            if (data is not null && !lifetime.IsCancellationRequested) {
+                display = JsonSerializer.Deserialize<ConversationDisplay>(data) ?? throw new JsonException();
+                await Slot.Changed.InvokeAsync(display);
+            }
+        } catch (Exception ex) when (ex is JSException or JsonException or OperationCanceledException) {
+            storageError = "Could not load display preferences. Check browser storage and save your preferences again.";
+        }
+    }
+
+    private async Task SaveAsync(ConversationDisplay next) {
+        busy = true;
+        try {
+            await Browser.InvokeVoidAsync("localStorage.setItem", lifetime.Token, StorageKey, JsonSerializer.Serialize(next));
+            storageError = null;
+            display = next;
+            await Slot.Changed.InvokeAsync(next);
+        } catch (Exception ex) when (ex is JSException or OperationCanceledException) {
+            storageError = "Changes could not be saved. Allow browser storage to save preferences.";
+        } finally {
+            busy = false;
+        }
+    }
+
+    private Task OpenAsync() {
+        open = true;
+        selected = Section.Voices;
+        return CanUseVoice ? ResetAsync() : Task.CompletedTask;
+    }
+
+    private Task ResetAsync() {
+        query = string.Empty;
+        return SearchAsync();
+    }
+
+    private Task SearchAsync() {
+        filter = query.Trim();
+        return UpdateAsync(0);
+    }
+
+    private async Task UpdateAsync(int page, Guid? person = null, string? voice = null) {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        failure = null;
+        confirmation = null;
+        directory = null;
+        try {
+            if (person is { } id) {
+                await Policy.SaveAsync(id, string.IsNullOrEmpty(voice) ? null : voice, lifetime.Token);
+            }
+            var result = await Policy.DirectoryAsync(lifetime.Token, filter, page);
+            if (result.Options.Listener != Listener) {
+                throw new UnauthorizedAccessException();
+            }
+            directory = result;
+            offset = page;
+            if (person is { } saved) {
+                var choice = result.Options.Preferences.GetValueOrDefault(saved);
+                if (result.People.All(item => item.UserId != saved) || choice != (string.IsNullOrEmpty(voice) ? null : voice)) {
+                    failure = "This contact or voice changed. Check the current selection.";
+                } else {
+                    confirmation = choice is null ? "Workspace default restored." : $"Voice saved · {choice}";
+                }
+                await Slot.VoiceSaved.InvokeAsync();
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+            return;
+        } catch (Exception ex) {
+            Log.LogWarning("Conversation voice directory failed on offset {Offset} ({Error})", page, ex.GetType().Name);
+            failure = "Could not verify voice settings. Check access and refresh the list.";
+        } finally {
+            busy = false;
+        }
+    }
+
+    private void Close() {
+        if (busy) {
+            return;
+        }
+        open = false;
+        directory = null;
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

@@ -23,6 +23,8 @@
 @inject WorkbenchStateService BrowserWorkbench
 @inject IDatabaseSwitchNotificationService DatabaseSwitchNotificationService
 @inject CollaborationService CollaborationService
+@inject Microsoft.Extensions.Options.IOptions<ConversationDefaults> ChatDefaults
+@inject IEnumerable<IPrivateConversations> PrivateConversationOwners
 @inject DatabaseProfileWorkspaceService DatabaseProfileWorkspaceService
 @inject ProjectsService ProjectsService
 @inject IConversationShellLauncher ConversationShellLauncher
@@ -126,7 +128,24 @@
                     <CascadingValue TValue="IPageHeaderOutlet" Value="ToolbarState" IsFixed="true">
                         @{ var slot = CurrentDefinitionDraft; }
                         <CascadingValue TValue="WorkbenchDraftSlot" @key="slot" Value="slot">
-                            @Body
+                            <CascadingValue Name="RefreshPrivateConversations" TValue="EventCallback" IsFixed="true"
+                                            Value="@(EventCallback.Factory.Create(this, LoadCollaborationShellStateAsync))">
+                                <CascadingValue Value="SharedWorkspaceLayout.Attachment" IsFixed="true">
+                                    <CascadingValue Value="SharedWorkspaceLayout.ConversationTools" IsFixed="true">
+                                        <CascadingValue Name="ConversationArchive" Value="SharedWorkspaceLayout.ConversationArchive" IsFixed="true">
+                                            <CascadingValue Name="WorkUnread" Value="collaborationUnreadCount">
+                                            <CascadingValue Name="ConversationSettings" Value="SharedWorkspaceLayout.SettingsDialog" IsFixed="true">
+                                            <CascadingValue Name="FloatingHistory" Value="FloatingHistory" IsFixed="true">
+                                                <CascadingValue Value="@(SharedWorkspaceLayout.TagTools(ChatDefaults.Value))" IsFixed="true">
+                                                    @Body
+                                                </CascadingValue>
+                                            </CascadingValue>
+                                            </CascadingValue>
+                                            </CascadingValue>
+                                        </CascadingValue>
+                                    </CascadingValue>
+                                </CascadingValue>
+                            </CascadingValue>
                         </CascadingValue>
                     </CascadingValue>
                 </div>
@@ -162,6 +181,9 @@
 </div>
 
 @code {
+    private RenderFragment<(EventCallback<string> Append, EventCallback Return)> FloatingHistory =>
+        slot => @<PersonalFloatingChats AppendDraft="slot.Append" Return="slot.Return" />;
+
     [CascadingParameter] private SharedShellSession? SharedSession { get; set; }
 
     [CascadingParameter(Name = "OpenAssignedAgents")] private EventCallback OpenAssignedAgents { get; set; }

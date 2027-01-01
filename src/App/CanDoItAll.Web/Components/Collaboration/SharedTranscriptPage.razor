@@ -1,0 +1,118 @@
+@page "/conversations/transcript/{GrantId:guid}"
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration.Pages
+@using CanDoItAll.Web.Collaboration
+@inject SharedAgentHistory History
+@inject IConversationAgentRuntime Agents
+@inject ILogger<SharedTranscriptPage> Logger
+@implements IDisposable
+
+<PageTitle>Shared agent transcript</PageTitle>
+<SectionCard Title="Shared agent transcript">
+    <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
+        @if (transcript is { } approved) {
+            <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                <SmallText data-testid="private-transcript-readonly">Read only · Approved questions and answers</SmallText>
+                @if (approved.CanResume) {
+                    <Button Text="Continue in my Agent Chat" Icon="smart_toy" Size="ButtonSize.Small" Disabled="opening"
+                            Click="@(() => ResumeAsync(approved))" data-testid="private-transcript-resume" />
+                }
+                @if (approved.Turns[0].OriginRoute is { } origin) {
+                    <Button Text="Open project context" Href="@origin" Target="_blank" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                            data-testid="private-transcript-origin" />
+                }
+                <Button Text="Back to conversation" Href="@($"{PrivateConversationsPage.RoutePath}?conversationId={approved.ConversationId:D}")"
+                        Tone="ButtonTone.Default" Size="ButtonSize.Small" />
+            </Cluster>
+            @foreach (var turn in approved.Turns) {
+                <SmallText>Question @(turn.Index + 1)</SmallText>
+                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere" data-testid="private-transcript-question">@turn.Question</SmallText>
+                <SmallText>Agent answer</SmallText>
+                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere" data-testid="private-transcript-answer">@turn.Answer</SmallText>
+            }
+        } else if (loading) {
+            <SmallText role="status">Checking access…</SmallText>
+        } else {
+            <SmallText role="status" data-testid="private-transcript-unavailable">This transcript is unavailable. Check your access or ask for a new link.</SmallText>
+        }
+    </Stack>
+</SectionCard>
+
+@code {
+    [Parameter] public Guid GrantId { get; set; }
+    [CascadingParameter] private SharedShellSession Shell { get; set; } = default!;
+
+    private readonly CancellationTokenSource lifetime = new();
+    private SharedTranscript? transcript;
+    private Guid? loaded;
+    private bool loading;
+    private bool opening;
+
+    private async Task ResumeAsync(SharedTranscript observed) {
+        if (opening || !observed.CanResume || !ReferenceEquals(observed, transcript)) {
+            return;
+        }
+        opening = true;
+        var grant = GrantId;
+        var token = lifetime.Token;
+        try {
+            await ReadAsync(grant, token);
+            if (grant == loaded && transcript is { CanResume: true } current && current.Turns[0] == observed.Turns[0]) {
+                var original = current.Turns[0];
+                await Agents.OpenOwnAsync(original.AgentId, original.SessionId, token);
+            }
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+        } catch (Exception error) {
+            Logger.LogWarning("Cannot reopen the original agent thread ({Failure}).", error.GetType().Name);
+            if (grant == loaded) {
+                transcript = null;
+            }
+        } finally {
+            opening = false;
+        }
+    }
+
+    protected override void OnInitialized() => Shell.Reviewing += RecheckAsync;
+
+    protected override async Task OnParametersSetAsync() {
+        if (loaded == GrantId) {
+            return;
+        }
+        transcript = null;
+        loaded = GrantId;
+        loading = true;
+        await ReadAsync(GrantId, lifetime.Token);
+    }
+
+    private async Task RecheckAsync(CancellationToken token) {
+        if (transcript is null || lifetime.IsCancellationRequested) {
+            return;
+        }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
+        await ReadAsync(GrantId, linked.Token);
+        if (!linked.IsCancellationRequested) {
+            StateHasChanged();
+        }
+    }
+
+    private async Task ReadAsync(Guid grant, CancellationToken token) {
+        SharedTranscript? current = null;
+        try {
+            current = await History.ReadShareAsync(grant, token);
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+            return;
+        } catch (Exception error) {
+            Logger.LogWarning("Could not verify a shared transcript ({Failure}).", error.GetType().Name);
+        }
+        if (loaded == grant && !token.IsCancellationRequested) {
+            transcript = current;
+            loading = false;
+        }
+    }
+
+    public void Dispose() {
+        Shell.Reviewing -= RecheckAsync;
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

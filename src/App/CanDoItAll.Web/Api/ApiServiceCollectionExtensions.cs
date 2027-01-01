@@ -123,7 +123,9 @@ public static class ApiServiceCollectionExtensions
             foreach (var scope in ApiScopeCatalog.All.Where(scope => scope.UserSelectable)) {
                 options.AddPolicy(scope.Name, policy => {
                     policy.RequireAuthenticatedUser();
-                    policy.RequireAssertion(context => ApiAuthorizationPolicies.HasApiOrSpecificScope(context.User, scope.Name));
+                    policy.RequireAssertion(context => ConversationApi.IsScope(scope.Name)
+                        ? context.Resource is HttpContext http && ConversationApi.Allowed(http, scope.Name)
+                        : ApiAuthorizationPolicies.HasApiOrSpecificScope(context.User, scope.Name));
                 });
             }
             options.AddPolicy(ApiAuthorizationPolicies.UserSession, policy => {

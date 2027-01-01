@@ -52,6 +52,9 @@ public static class OpenAiStarterServices {
         var settings = AgentVoiceSettings.Default;
         ConfigureInput(Op.TranscribeSpeech, settings.SpeechToText);
         ConfigureInput(Op.TranscribeRealtimeSpeech, settings.LiveSpeechToText);
+        if (settings.LiveSpeechToText.IsEnabled) {
+            settings.MicrophoneMode = AgentVoiceMicrophoneMode.Live;
+        }
         if (services.SingleOrDefault(service => service.Operation == Op.SynthesizeRealtimeSpeech) is { } output &&
             InferenceServices.OpenAiVoices(output.Operation, output.DefaultModel, output.Voices).FirstOrDefault() is { } voice) {
             settings.TextToSpeech = new() {

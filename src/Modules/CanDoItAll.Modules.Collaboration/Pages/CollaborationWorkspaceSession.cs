@@ -13,6 +13,7 @@ public sealed class CollaborationWorkspaceSession(
     Action<string> navigate,
     Action<string, bool> notify) : ICollaborationWorkspaceView, IDisposable {
     private CancellationTokenSource? readCancellation;
+    private CancellationTokenSource? historyCancellation;
     private long readGeneration;
     private long selectionGeneration;
     private bool disposed;
@@ -29,11 +30,14 @@ public sealed class CollaborationWorkspaceSession(
     public bool IsMissing => selectionKind == SelectionKind.Explicit && Workspace is { SelectedThread: null };
     public bool IsReplyRetained => this.HasRetainedReplyOutsideList();
     public string? ReadError { get; private set; }
+    public bool IsLoadingHistory => historyCancellation is not null;
+    public string? HistoryError { get; private set; }
+    public Guid? HistoryAnchorMessageId { get; private set; }
     public CollaborationDraft<CollaborationThreadEditorModel> NewThread { get; private set; } = new(new());
     public CollaborationDraft<CollaborationReplyEditorModel> Reply { get; private set; } = new(new());
     public CollaborationTarget? Target { get; private set; }
     public CollaborationDraftStatus DraftStatus => CollaborationDraftLifetime.Status(NewThread, Reply, retainedReplies.Values, Target);
-    public CollaborationUrlState Route => new(Section, UnreadOnly, Target?.ThreadId);
+    public CollaborationUrlState Route => new(Section, UnreadOnly, Target?.ThreadId, HistoryAnchorMessageId);
 
     public async Task ApplyRouteAsync(CollaborationUrlState route) {
         ArgumentNullException.ThrowIfNull(route);
@@ -47,6 +51,7 @@ public sealed class CollaborationWorkspaceSession(
         UnreadOnly = route.ThreadId is null && route.UnreadOnly;
         PageOffset = 0;
         ChangeTarget(route.ThreadId, route.ThreadId.HasValue ? SelectionKind.Explicit : SelectionKind.Initial);
+        HistoryAnchorMessageId = route.ThreadId.HasValue ? route.MessageId : null;
         if (route.ThreadId.HasValue && route.UnreadOnly) {
             Publish(UrlHistoryMode.Replace);
         }
@@ -54,6 +59,72 @@ public sealed class CollaborationWorkspaceSession(
     }
 
     public Task RefreshAsync() => ReadAsync();
+
+    public Task LoadOlderAsync(CollaborationTarget target) => LoadHistoryAsync(target, older: true);
+
+    public Task LoadNewerAsync(CollaborationTarget target) => LoadHistoryAsync(target, older: false);
+
+    public Task JumpToLatestAsync(CollaborationTarget target) =>
+        IsCurrentTarget(target) && readCancellation is null ? ReadAsync(jumpToLatest: true) : Task.CompletedTask;
+
+    private async Task LoadHistoryAsync(CollaborationTarget target, bool older) {
+        if (!IsCurrentTarget(target) || IsLoadingHistory || ReadState != CollaborationReadState.Ready ||
+            Workspace?.SelectedThread is not { Messages.Count: > 0 } current || !(older ? current.HasOlder : current.HasNewer)) {
+            return;
+        }
+
+        var window = older ? CollaborationMessageWindow.Before(current.Messages[0].Sequence)
+            : CollaborationMessageWindow.After(current.Messages[^1].Sequence);
+        using var cancellation = new CancellationTokenSource();
+        historyCancellation = cancellation;
+        HistoryError = null;
+        changed();
+        try {
+            var page = await owner.ReadMessagesAsync(target.ThreadId, window, cancellation.Token);
+            if (cancellation.IsCancellationRequested) {
+                return;
+            }
+            if (page is null) {
+                await ReadAsync();
+                return;
+            }
+            var merged = CollaborationHistory.Merge(current, page, window.Direction);
+            Workspace = Workspace with { SelectedThread = merged };
+            if (ClearEvictedAnchor(merged)) {
+                Publish(UrlHistoryMode.Replace);
+            }
+            if (page.LastSequence > current.LastSequence) {
+                await ReadAsync();
+            }
+        } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {
+        } catch (Exception exception) {
+            if (!cancellation.IsCancellationRequested) {
+                logger.LogWarning(exception, "Could not load {Direction} messages for thread {ThreadId} at sequence {Sequence}.",
+                    window.Direction, target.ThreadId, window.Sequence);
+                HistoryError = "Could not load this part of the conversation. Try again.";
+            }
+        } finally {
+            if (historyCancellation == cancellation) {
+                historyCancellation = null;
+                changed();
+            }
+        }
+    }
+
+    private bool ClearEvictedAnchor(CollaborationThreadDetailModel detail) {
+        if (HistoryAnchorMessageId is not { } anchor || detail.Messages.Any(message => message.MessageId == anchor)) {
+            return false;
+        }
+        HistoryAnchorMessageId = null;
+        return true;
+    }
+
+    private void CancelHistory() {
+        var pending = historyCancellation;
+        historyCancellation = null;
+        pending?.Cancel();
+        HistoryError = null;
+    }
 
     public Task SelectAsync(Guid threadId) => SelectAsync(threadId, UrlHistoryMode.Push);
 
@@ -139,6 +210,8 @@ public sealed class CollaborationWorkspaceSession(
     }
 
     private void ChangeTarget(Guid? threadId, SelectionKind kind) {
+        CancelHistory();
+        HistoryAnchorMessageId = null;
         ++selectionGeneration;
         ++readGeneration;
         readCancellation?.Cancel();
@@ -158,11 +231,12 @@ public sealed class CollaborationWorkspaceSession(
         Reply = threadId is { } id && retainedReplies.Remove(id, out var retained) ? retained : new(new());
     }
 
-    private async Task ReadAsync(bool resolveSection = false, bool realign = false, int? offset = null) {
+    private async Task ReadAsync(bool resolveSection = false, bool realign = false, int? offset = null, bool jumpToLatest = false) {
         if (disposed) {
             return;
         }
 
+        CancelHistory();
         readCancellation?.Cancel();
         using var cancellation = new CancellationTokenSource();
         readCancellation = cancellation;
@@ -170,7 +244,10 @@ public sealed class CollaborationWorkspaceSession(
         var kind = selectionKind;
         var target = Target;
         var selection = selectionGeneration;
-        var window = new CollaborationListWindow(Section, UnreadOnly, offset ?? PageOffset);
+        var previous = jumpToLatest ? null : Workspace?.SelectedThread;
+        var window = new CollaborationListWindow(Section, UnreadOnly, offset ?? PageOffset) {
+            MessageId = jumpToLatest || previous is { Messages.Count: > 0 } ? null : HistoryAnchorMessageId
+        };
         ReadState = Workspace is null ? CollaborationReadState.Loading : CollaborationReadState.Refreshing;
         ReadError = null;
         changed();
@@ -180,18 +257,27 @@ public sealed class CollaborationWorkspaceSession(
                 return;
             }
             if (window.UnreadOnly != UnreadOnly || window.Section != Section && window.Offset != 0) {
-                await ReadAsync(resolveSection, realign: true);
+                await ReadAsync(resolveSection, realign: true, jumpToLatest: jumpToLatest);
                 return;
             }
             var lastOffset = this.LastPageOffset(result.Totals);
             if (window.Offset > lastOffset) {
-                await ReadAsync(resolveSection, realign, lastOffset);
+                await ReadAsync(resolveSection, realign, lastOffset, jumpToLatest);
                 return;
             }
 
+            var published = Route;
+            if (jumpToLatest) {
+                HistoryAnchorMessageId = null;
+            } else if (window.MessageId.HasValue && result.SelectedThread is { Messages.Count: 0 }) {
+                HistoryError = "The linked message is unavailable in this conversation.";
+            } else if (previous is { Messages.Count: > 0 } && result.SelectedThread is { } latest) {
+                var refreshed = CollaborationHistory.Refresh(previous, latest);
+                result = result with { SelectedThread = refreshed };
+                ClearEvictedAnchor(refreshed);
+            }
             Workspace = kind == SelectionKind.Empty ? result with { SelectedThread = null } : result;
             PageOffset = window.Offset;
-            var published = Route;
             if (kind == SelectionKind.Initial) {
                 BindTarget(result.SelectedThread?.ThreadId, result.SelectedThread is null ? SelectionKind.Empty : SelectionKind.Explicit);
             }
@@ -302,7 +388,8 @@ public sealed class CollaborationWorkspaceSession(
         }
 
         var request = CollaborationService.CreateLocalReplyRequest(target.ThreadId, origin.Model) with {
-            SubmissionId = origin.SubmissionId, ReadObservation = CollaborationReadObservation.From(selected)
+            SubmissionId = origin.SubmissionId,
+            ReadObservation = selected.HasOlder || selected.HasNewer ? null : CollaborationReadObservation.From(selected)
         };
         changed();
         Result result;
@@ -348,7 +435,8 @@ public sealed class CollaborationWorkspaceSession(
             ReferenceEquals(retainedReplies.GetValueOrDefault(threadId), origin));
 
     public async Task MarkReadAsync(CollaborationTarget target) {
-        if (!IsCurrentTarget(target) || target.IsMarkingRead || target.OutcomeUnknown || Workspace?.SelectedThread is not { IsUnread: true } selected) {
+        if (!IsCurrentTarget(target) || target.IsMarkingRead || target.OutcomeUnknown ||
+            Workspace?.SelectedThread is not { IsUnread: true, HasNewer: false } selected) {
             return;
         }
 
@@ -455,6 +543,7 @@ public sealed class CollaborationWorkspaceSession(
 
     public void Dispose() {
         disposed = true;
+        CancelHistory();
         ++readGeneration;
         readCancellation?.Cancel();
         readCancellation = null;

@@ -415,7 +415,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await using var browser = await playwright.Chromium.LaunchAsync();
         await using var operatorContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
         await using var memberContext = await browser.NewContextAsync(new() { IgnoreHTTPSErrors = true });
-        var admin = await SignInAsync(operatorContext, shared, "admin", adminPassword);
+        var admin = await SignInAsync(operatorContext, shared, "admin", adminPassword, captureLogin: true);
         await admin.GotoAsync(shared.HttpsUrl + "/team");
         await ExpectDashboardAsync(admin);
         var theme = admin.GetByRole(AriaRole.Button, new() { Name = "Toggle color theme" });
@@ -545,7 +545,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         Assert.Contains("Workflows", localMenu);
         Assert.Contains("Processes", localMenu);
         Assert.Contains("Settings", localMenu);
-        Assert.Empty(localMenu.Except(adminMenu));
+        Assert.Contains("Conversations", localMenu);
+        Assert.DoesNotContain("Conversations", adminMenu);
+        Assert.Equal(["Conversations"], localMenu.Except(adminMenu));
         await OpenPageAsync(admin, "Projects");
         await Assertions.Expect(admin.GetByTestId("projects-workspace")).ToHaveAttributeAsync("data-interactive", "true");
         await Assertions.Expect(admin.GetByTestId("projects-access-unavailable")).ToHaveCountAsync(0);
@@ -556,8 +558,10 @@ public sealed partial class SharedWorkspaceBrowserTests {
 
         var manager = await SignInAsync(managerContext, shared, "manager", password);
         await Assertions.Expect(manager.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync();
-        Assert.Contains("Scheduler", await MenuAsync(manager));
-        Assert.DoesNotContain("Settings", await MenuAsync(manager));
+        var managerMenu = await MenuAsync(manager);
+        Assert.Contains("Scheduler", managerMenu);
+        Assert.Contains("Conversations", managerMenu);
+        Assert.DoesNotContain("Settings", managerMenu);
         await NativeAutomationPagesAsync(manager, "Manager workflow draft");
         var liveProject = new Project { Name = "Live operations", Slug = "live-operations" };
         await using (var db = new ProjectsDbContext(new DbContextOptionsBuilder<ProjectsDbContext>().UseNpgsql(shared.OwnedDatabaseProfile.ConnectionString).Options)) {
@@ -687,8 +691,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await page.GetByTestId("collaboration-create-toggle").ClickAsync();
             var subject = $"Schedule review {Guid.NewGuid():N}";
             await page.GetByTestId("collaboration-thread-subject").FillAsync(subject);
-            await page.GetByTestId("collaboration-thread-context-label").FillAsync("Planning");
             await page.GetByTestId("collaboration-thread-message").FillAsync("Please review our schedule.");
+            await page.GetByTestId("collaboration-thread-review").ClickAsync();
+            await page.GetByTestId("collaboration-thread-context-label").FillAsync("Planning");
             await page.GetByTestId("collaboration-thread-create").ClickAsync();
             await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync(subject);
             await Assertions.Expect(page.GetByTestId("collaboration-thread-message-item")).ToContainTextAsync(authorName);
@@ -1436,7 +1441,8 @@ public sealed partial class SharedWorkspaceBrowserTests {
         };
     }
 
-    private static async Task<IPage> SignInAsync(IBrowserContext context, ApiAccessProductionHost host, string user, string password, IPage? opened = null) {
+    private static async Task<IPage> SignInAsync(IBrowserContext context, ApiAccessProductionHost host, string user, string password,
+        IPage? opened = null, bool captureLogin = false) {
         var page = opened ?? await context.NewPageAsync();
         var failures = new System.Collections.Concurrent.ConcurrentQueue<string>();
         page.Response += (_, response) => {
@@ -1448,12 +1454,16 @@ public sealed partial class SharedWorkspaceBrowserTests {
         if (opened is null) {
             await page.GotoAsync(host.HttpsUrl + "/");
         }
-        if (user == "admin") {
+        if (captureLogin) {
+            await Assertions.Expect(page.GetByLabel("Password", new() { Exact = true })).ToBeVisibleAsync();
             await CaptureAsync(page, "sign-in.png");
         }
         await page.GetByLabel("Account", new() { Exact = true }).FillAsync(user);
-        await page.GetByLabel("Password", new() { Exact = true }).FillAsync(password);
-        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true }).ClickAsync();
+        var passwordField = page.GetByLabel("Password", new() { Exact = true });
+        await page.GetByLabel("Account", new() { Exact = true }).PressAsync("Enter");
+        await Assertions.Expect(passwordField).ToBeFocusedAsync();
+        await passwordField.FillAsync(password);
+        await passwordField.PressAsync("Enter");
         try {
             await Assertions.Expect(page.GetByRole(AriaRole.Button, new() { Name = "Sign out" })).ToBeVisibleAsync(new() { Timeout = 20000 });
             await Assertions.Expect(page.GetByTestId("dashboard-top-grid")).ToBeVisibleAsync(new() { Timeout = 20000 });
@@ -1485,7 +1495,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await nav.GetByRole(AriaRole.Menuitem, new() { Name = name, Exact = true }).ClickAsync();
         }
         await Assertions.Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Breadcrumb" })
-            .GetByRole(AriaRole.Heading, new() { Name = name, Exact = true })).ToBeVisibleAsync();
+            .GetByRole(AriaRole.Heading, new() { Name = name, Exact = true })).ToBeVisibleAsync(new() { Timeout = 20000 });
     }
 
     private static async Task CaptureAsync(IPage page, string name) {

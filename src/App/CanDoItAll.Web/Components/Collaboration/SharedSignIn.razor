@@ -36,7 +36,7 @@
             </SectionCard>
         } else {
         <SectionCard Title="Sign in to CanDoItAll" Description="Use your shared workspace account.">
-            <form method="post" action="@SharedWebAuthentication.LoginPath" class="shared-signin-form">
+            <form method="post" action="@SharedThreadRoute.SignIn(SharedWebAuthentication.LoginPath, Destination)" class="shared-signin-form">
                 <AntiforgeryToken />
                 <label>Account <input class="form-input ui-input ui-input--outlined" name="username" autocomplete="username" maxlength="64" required /></label>
                 <div>
@@ -56,7 +56,7 @@
             </form>
             <Button Href="@SharedWebAuthentication.RecoveryPath" Text="Forgot password?" Variant="Variant.Text" />
             @if (FederationEnabled) {
-                <Button Href="@SharedWebAuthentication.ExternalLoginPath" Text="Sign in with your organization" Variant="Variant.Outlined" />
+                <Button Href="@SharedThreadRoute.SignIn(SharedWebAuthentication.ExternalLoginPath, Destination)" Text="Sign in with your organization" Variant="Variant.Outlined" />
             }
         </SectionCard>
         }
@@ -65,6 +65,7 @@
 </html>
 
 @code {
+    [Parameter] public SharedThreadRoute? Destination { get; set; }
     [Parameter] public bool Failed { get; set; }
     [Parameter] public bool Recovery { get; set; }
     [Parameter] public bool Requested { get; set; }

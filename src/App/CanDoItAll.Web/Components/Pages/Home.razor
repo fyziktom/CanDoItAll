@@ -41,7 +41,7 @@
 
     private DashboardProjectItem[]? memberProjects;
     private IReadOnlyDictionary<Guid, Guid> lifetimes = new Dictionary<Guid, Guid>();
-    private string MemberLink(Guid id) => $"{SharedWorkspaceNavigation.ProjectsPath}?project={id:D}&lifetime={lifetimes[id]:D}";
+    private string MemberLink(Guid id) => ConversationLinks.MemberLink(id, lifetimes[id]);
     private RenderFragment? QuickActions => SharedSession is { Account.IsAdministrator: false } shell ? @<text>
         @foreach (var item in shell.Items.Where(item => item.Route != SharedWorkspaceNavigation.HomePath)) {
             <QuickActionCard Href="@item.Route" Icon="@item.Icon" Label="@item.Title" />

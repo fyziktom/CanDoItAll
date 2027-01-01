@@ -1,5 +1,6 @@
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Modules.AgentFramework.Pages.Navigation;
+using CanDoItAll.Modules.Collaboration.Pages;
 using CanDoItAll.Modules.Projects;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
@@ -11,7 +12,7 @@ namespace CanDoItAll.Web.Collaboration;
 internal enum SharedWorkspacePage { Unavailable, Native, Projects, ProjectStructure, ProjectCalendar, Resources, Directory, WorkforceAssignments, AssignedAgents, WorkflowCatalog, ProcessCatalog }
 
 internal sealed record SharedShellSession(ApiSessionIdentity Account, IReadOnlyList<ShellNavigationItem> Items,
-    SharedProjectPortfolio Projects) {
+    SharedProjectPortfolio Projects, Func<CancellationToken, Task<int>> ReadPrivateUnread) {
     public event Func<CancellationToken, Task>? Reviewing;
 
     public async Task ReviewAsync(CancellationToken token) {
@@ -52,6 +53,11 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
         }
         if (route == LegacyPath) {
             return SharedWorkspacePage.Unavailable;
+        }
+        if (route == PrivateConversationsPage.RoutePath || SharedThreadRoute.FromPath(route).HasValue ||
+            route.Split('/') is ["", "conversations", "transcript" or "contact" or "workflow-run" or "process-run", var grant] &&
+                Guid.TryParseExact(grant, "D", out _)) {
+            return SharedConversationAccounts.IsPerson(account) ? SharedWorkspacePage.Native : SharedWorkspacePage.Unavailable;
         }
         if (account.IsAdministrator) {
             return SharedWorkspacePage.Native;

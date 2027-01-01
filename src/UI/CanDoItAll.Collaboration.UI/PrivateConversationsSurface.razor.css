@@ -1,0 +1,178 @@
+.conversation-sections {
+    display: grid;
+    grid-template-columns: 1fr 1.55fr;
+    gap: .375rem;
+    width: 100%;
+    margin-bottom: .5rem;
+    padding-bottom: .625rem;
+    border-bottom: 1px solid var(--color-chrome-200);
+}
+
+.conversation-workspace:not([hidden]) {
+    display: contents;
+}
+
+.live-caption {
+    display: flex;
+    flex-direction: column-reverse;
+    max-height: 5.5rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    border-inline-start: 3px solid var(--tone-info-soft-fg);
+    background: var(--tone-info-soft-bg);
+    color: var(--tone-info-soft-fg);
+    padding: .5rem .75rem;
+}
+
+.private-layout {
+    display: contents;
+}
+
+.private-layout ::deep .private-detail {
+    overflow: clip;
+    overflow-anchor: none;
+}
+
+.private-heading, .private-person, .private-thread, .private-compose-line {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: .625rem;
+}
+
+.private-thread {
+    height: 100%;
+    min-height: 0;
+    overflow: clip;
+    align-items: stretch;
+    container-type: inline-size;
+}
+
+.private-person,
+[data-testid="private-conversation"] ::deep .private-contact,
+[data-testid="private-conversation"] ::deep .private-contact .ui-button__label {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+[data-testid="private-conversation"] ::deep .private-contact {
+    display: flex;
+    padding: .625rem;
+    border: 1px solid transparent;
+    border-radius: .85rem;
+    background: transparent;
+    text-align: left;
+    box-shadow: none;
+    color: inherit;
+}
+
+[data-testid="private-conversation"] ::deep .private-contact:hover {
+    background: var(--tone-surface);
+    border-color: var(--color-chrome-200);
+}
+
+[data-testid="private-conversation"] ::deep .private-contact[aria-current] {
+    background: color-mix(in srgb, var(--color-info-500) 12%, var(--tone-surface));
+    border-color: color-mix(in srgb, var(--color-info-500) 38%, transparent);
+}
+
+.private-avatar {
+    display: inline-grid;
+    flex: 0 0 2.375rem;
+    height: 2.375rem;
+    place-items: center;
+    background: var(--tone-info-soft-bg);
+    color: var(--tone-info-soft-fg);
+    font-weight: 650;
+    border-radius: 50%;
+}
+
+.private-name, .private-when {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: .125rem;
+}
+
+.private-name {
+    flex: 1;
+}
+
+.private-when {
+    align-self: stretch;
+    align-items: flex-end;
+    justify-content: space-between;
+}
+
+.private-name strong, .private-name small {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.private-name small, .private-when time {
+    font-size: .8125rem;
+    color: var(--tone-text-muted);
+    font-weight: 400;
+}
+
+.private-main {
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.private-editor {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    padding-top: .5rem;
+}
+
+.private-compose-line {
+    border: 1px solid var(--color-chrome-200);
+    border-radius: .95rem;
+    padding: .25rem .375rem;
+    background: var(--tone-surface);
+    gap: .375rem;
+}
+
+.private-compose-line:focus-within {
+    border-color: var(--color-info-500);
+}
+
+.private-compose-line ::deep button:not([data-testid="private-send"]) {
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    color: var(--tone-text-muted);
+}
+
+.private-compose-line ::deep button:not([data-testid="private-send"]):hover {
+    background: var(--tone-info-soft-bg);
+    color: var(--tone-info-soft-fg);
+}
+
+.private-compose-line ::deep textarea {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    flex: 1;
+    min-width: 0;
+    min-height: 2.6rem;
+    height: auto;
+    max-height: 8rem;
+    resize: none;
+    field-sizing: content;
+    overflow-y: auto;
+    line-height: 1.45;
+}
+
+.private-compose-line ::deep button {
+    flex-shrink: 0;
+}

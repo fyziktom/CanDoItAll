@@ -1,4 +1,5 @@
 using CanDoItAll.AppComponents.Navigation;
+using CanDoItAll.Collaboration.UI;
 using CanDoItAll.Components.BaseLib;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -15,8 +16,14 @@ public partial class CollaborationHomePage {
     [SupplyParameterFromQuery(Name = CollaborationUrlCodec.ThreadKey)]
     public string? ThreadIdQuery { get; set; }
 
+    [SupplyParameterFromQuery(Name = CollaborationUrlCodec.MessageKey)]
+    public string? MessageIdQuery { get; set; }
+
     [Inject]
     private ICollaborationWorkspaceOwner Owner { get; set; } = default!;
+
+    [Inject]
+    private IEnumerable<IConversationAccounts> Accounts { get; set; } = default!;
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
@@ -29,6 +36,8 @@ public partial class CollaborationHomePage {
 
     private UrlStateBinding<CollaborationUrlState> url = default!;
     private CollaborationWorkspaceSession session = default!;
+    private CollaborationChatLinks? chats;
+    private readonly CancellationTokenSource lifetime = new();
     private bool interactive;
 
     protected override void OnInitialized() {
@@ -41,10 +50,26 @@ public partial class CollaborationHomePage {
         return change.IsChanged ? session.ApplyRouteAsync(change.Current) : Task.CompletedTask;
     }
 
-    protected override void OnAfterRender(bool firstRender) {
-        if (firstRender) {
-            interactive = true;
-            StateHasChanged();
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!firstRender) {
+            return;
+        }
+        interactive = true;
+        StateHasChanged();
+        if (Accounts.SingleOrDefault() is not { } accounts) {
+            return;
+        }
+        try {
+            await accounts.RequireCurrentAsync(lifetime.Token);
+            if (!lifetime.IsCancellationRequested) {
+                chats = new(PrivateConversationsPage.RoutePath, PrivateConversationsPage.StartAgentChatPath);
+                StateHasChanged();
+            }
+        } catch (UnauthorizedAccessException) {
+            // Organizational access does not imply a personal conversation account.
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception exception) {
+            Logger.LogWarning("Could not verify conversation shortcuts for Collaboration ({Failure}).", exception.GetType().Name);
         }
     }
 
@@ -60,5 +85,9 @@ public partial class CollaborationHomePage {
         }
     }
 
-    public void Dispose() => session.Dispose();
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+        session.Dispose();
+    }
 }
