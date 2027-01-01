@@ -245,6 +245,30 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
     }
 
     [Fact]
+    public async Task Ask_preview_can_use_an_earlier_upload_without_including_recent_text() {
+        var view = Workspace.AgentChat();
+        var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-compose]").Input("Check batch."));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-ask]").ClickAsync(new MouseEventArgs()));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-ask-earlier]").ClickAsync(new MouseEventArgs()));
+        Assert.DoesNotContain("earlier.xlsx", cut.Find("[data-testid=private-ask-preview]").TextContent);
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-ask-file]").Change(true));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-ask-count]").Change("0"));
+        var preview = cut.Find("[data-testid=private-ask-preview]").TextContent;
+        Assert.Contains("Check batch.", preview);
+        Assert.Contains("earlier.xlsx", preview);
+        Assert.DoesNotContain("reply", preview);
+        Assert.Contains("Cells from the workbook", cut.Find("[data-testid=private-ask-extract]").OuterHtml);
+        Assert.Contains("0 quoted · 1 file", cut.Find("[data-testid=private-picker]").TextContent);
+        Assert.DoesNotContain("1 files", cut.Find("[data-testid=private-picker]").TextContent);
+        Assert.Single(view.Picker.Round!.ContextIds);
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-ask-file]").Change(false));
+        Assert.Equal("Check batch.", cut.Find("[data-testid=private-ask-preview]").TextContent);
+        Assert.Empty(view.Picker.Round!.ContextIds);
+        Assert.Null(view.Confirmed);
+    }
+
+    [Fact]
     public async Task Ask_preview_only_offers_my_agents_and_requires_confirmation_before_sharing_the_draft() {
         var view = Workspace.AgentChat();
         var cut = Render<PrivateConversationsSurface>(parameters => parameters.Add(surface => surface.View, view));
@@ -324,6 +348,22 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
             return view;
         }
 
+        public Task EarlierFilesAsync(ConversationPicker picker) {
+            picker.EarlierFiles.Add(new(Guid.NewGuid(), 1, "Pat", "earlier.xlsx"));
+            picker.FilesBefore = null;
+            return Task.CompletedTask;
+        }
+
+        public Task ReviewRoundAsync(ConversationPicker picker, int quoteLimit, Guid? toggleFile = null) {
+            if (toggleFile.HasValue) {
+                picker.Evidence = picker.Evidence.Count == 0
+                    ? [new(new(toggleFile.Value, "earlier.xlsx", "reviewed", null), "Cells from the workbook", null)] : [];
+            }
+            picker.Round = ConversationRound.Review(Detail, Composer.SubmissionId, Composer.Body!, quoteLimit,
+                picker.Evidence.Select(item => item.Asset).ToArray(), picker.EarlierFiles);
+            return Task.CompletedTask;
+        }
+
         public Task ConfirmAgentsAsync(ConversationPicker picker) {
             Confirmed = picker;
             return Task.CompletedTask;
@@ -344,6 +384,7 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
             if (panel == ConversationPanel.Ask) {
                 Picker.SelectedAgents.UnionWith(Detail.Agents.Where(agent => agent.SponsorId == Actor.UserId).Select(agent => agent.Id));
                 Picker.Round = ConversationRound.Review(Detail, Composer.SubmissionId, Composer.Body!);
+                Picker.FilesBefore = Detail.HasOlder ? Detail.Messages.First().Sequence : null;
             }
             return Task.CompletedTask;
         }

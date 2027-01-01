@@ -323,7 +323,9 @@ public sealed class PrivateConversationSession(
         var actor = Actor?.UserId;
         switch (picker.Panel) {
             case ConversationPanel.Ask when Detail is { } detail && Composer is { } composer:
-                picker.Round ??= ConversationRound.Review(detail, composer.SubmissionId, composer.Body ?? string.Empty);
+                picker.Round = ConversationRound.Review(detail, composer.SubmissionId, composer.Body ?? string.Empty);
+                picker.RoundSource = detail;
+                picker.FilesBefore = detail.HasOlder ? detail.Messages.FirstOrDefault()?.Sequence : null;
                 break;
             case ConversationPanel.Agents or ConversationPanel.Members:
             case ConversationPanel.New when picker.Step == AgentWizardStep.Choose:
@@ -377,6 +379,47 @@ public sealed class PrivateConversationSession(
                 return;
             }
             navigate(link.Route);
+        });
+    }
+
+    public Task EarlierFilesAsync(ConversationPicker picker) {
+        if (rounds is null || Picker != picker || Loading || Saving || picker.FilesBefore is not { } before ||
+            picker.Round is not { } round || round.Membership != Detail?.Summary.MembershipKey) {
+            return Task.CompletedTask;
+        }
+        commandError = null;
+        return QueryAsync(async token => {
+            var page = await rounds.EarlierFilesAsync(round.Membership, before, token);
+            token.ThrowIfCancellationRequested();
+            if (Picker == picker && round.Membership == Detail?.Summary.MembershipKey) {
+                picker.EarlierFiles.AddRange(page);
+                picker.FilesBefore = page.Length == CollaborationMessageWindow.Size ? page[^1].Sequence : null;
+            }
+        });
+    }
+
+    public Task ReviewRoundAsync(ConversationPicker picker, int quoteLimit, Guid? toggleFile = null) {
+        if (rounds is null || Picker != picker || Loading || Saving || picker.RoundSource is not { } source ||
+            picker.Round is not { } round || round.Membership != Detail?.Summary.MembershipKey) {
+            return Task.CompletedTask;
+        }
+        commandError = null;
+        return QueryAsync(async token => {
+            var files = picker.Evidence.ToList();
+            if (toggleFile is { } messageId && files.RemoveAll(file => file.Asset.MessageId == messageId) == 0) {
+                if (files.Count >= ConversationRound.MaximumFiles ||
+                    !source.Messages.Any(entry => entry.MessageId == messageId && entry.Attachment is not null) &&
+                    !picker.EarlierFiles.Any(file => file.MessageId == messageId)) {
+                    throw new ConversationRejectedException("Check the chat files selected for this question.");
+                }
+                files.Add(await rounds.ReviewFileAsync(round.Membership, messageId, token));
+            }
+            token.ThrowIfCancellationRequested();
+            if (Picker == picker && round.Membership == Detail?.Summary.MembershipKey) {
+                picker.Round = ConversationRound.Review(source, round.SubmissionId, round.Question, quoteLimit,
+                    files.Select(file => file.Asset).ToArray(), picker.EarlierFiles);
+                picker.Evidence = files;
+            }
         });
     }
 

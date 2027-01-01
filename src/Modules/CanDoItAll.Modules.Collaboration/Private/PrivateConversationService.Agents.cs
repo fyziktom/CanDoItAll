@@ -2,7 +2,72 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CanDoItAll.Modules.Collaboration;
 
+public sealed class ConversationRoundAudience {
+    internal Guid[] MembershipIds { get; }
+    internal Guid[] SourceIds { get; }
+
+    internal ConversationRoundAudience(Guid[] membershipIds, Guid[] sourceIds) {
+        MembershipIds = membershipIds;
+        SourceIds = sourceIds;
+    }
+}
+
 public sealed partial class PrivateConversationService {
+    private const string RoundChanged = "This conversation changed. Close the preview and review the latest messages and participants.";
+
+    public Task<ConversationRoundAudience> ReviewRoundAudienceAsync(ConversationMembershipKey membership, Guid[] expectedUserIds,
+        Guid[] sourceIds, CancellationToken token) {
+        var users = expectedUserIds.Order().ToArray();
+        var sources = sourceIds.ToArray();
+        return ReadAsync(async (db, actor) => {
+            var active = await RoundMembersAsync(db, membership.ConversationId, token);
+            if (membership.State != ConversationMembership.Active ||
+                !active.Any(row => row.UserId == actor && row.Id == membership.MembershipId) ||
+                !active.Select(row => row.UserId).SequenceEqual(users)) {
+                throw new ConversationRejectedException(RoundChanged, ConversationFailure.StateConflict);
+            }
+            await RequireCommonSourcesAsync(db, membership.ConversationId, active, sources, token);
+            return new ConversationRoundAudience(active.Select(row => row.Id).ToArray(), sources);
+        }, token);
+    }
+
+    private sealed record RoundMember(Guid Id, Guid UserId, long JoinedAfter);
+
+    private static Task<RoundMember[]> RoundMembersAsync(PrivateConversationDbContext db, Guid conversationId, CancellationToken token) =>
+        CurrentMembers(db).Where(row => row.ConversationId == conversationId && row.State == ConversationMembership.Active)
+            .OrderBy(row => row.UserId).Select(row => new RoundMember(row.Id, row.UserId, row.JoinedAfter)).ToArrayAsync(token);
+
+    private static async Task RequireCommonSourcesAsync(PrivateConversationDbContext db, Guid conversationId, RoundMember[] active,
+        Guid[] sources, CancellationToken token) {
+        if (sources.Length == 0) {
+            return;
+        }
+        var boundary = active.Max(row => row.JoinedAfter);
+        var visible = await db.Set<PrivateMessage>().Where(row => row.ConversationId == conversationId &&
+                row.Sequence > boundary && sources.Contains(row.Id))
+            .OrderBy(row => row.Sequence).Select(row => row.Id).ToArrayAsync(token);
+        if (!visible.SequenceEqual(sources)) {
+            throw new ConversationRejectedException("This conversation changed. Choose only messages and files visible to everyone in the group.",
+                ConversationFailure.StateConflict);
+        }
+    }
+
+    private static async Task RequireRoundAudienceAsync(PrivateConversationDbContext db, PrivateMembership member,
+        ConversationRoundAudience audience, bool question, Guid? expectedLastMessageId, CancellationToken token) {
+        var active = await RoundMembersAsync(db, member.ConversationId, token);
+        if (!active.Select(row => row.Id).SequenceEqual(audience.MembershipIds)) {
+            throw new ConversationRejectedException(RoundChanged, ConversationFailure.StateConflict);
+        }
+        if (question) {
+            var latest = await Visible(db, member).OrderByDescending(row => row.Sequence)
+                .Select(row => (Guid?)row.Id).FirstOrDefaultAsync(token);
+            if (latest != expectedLastMessageId) {
+                throw new ConversationRejectedException(RoundChanged, ConversationFailure.StateConflict);
+            }
+        }
+        await RequireCommonSourcesAsync(db, member.ConversationId, active, audience.SourceIds, token);
+    }
+
     private async Task<ConversationAgentCard[]> ResolveAgentsAsync(IReadOnlyList<Guid> ids, CancellationToken token) {
         if (ids.Count == 0) {
             return [];

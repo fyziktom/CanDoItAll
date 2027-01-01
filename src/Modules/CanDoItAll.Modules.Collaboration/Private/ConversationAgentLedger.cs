@@ -134,7 +134,8 @@ public sealed class ConversationAgentLedger(IDbContextFactory<PrivateConversatio
         AccessAsync<AgentActivityReceipt?>(membershipId, async (db, actor) => {
             var proposal = request.RequestDigest is null;
             if (request.AgentId == Guid.Empty || request.Id == Guid.Empty || request.BatchId == Guid.Empty ||
-                request.MessageIds.Length > (proposal ? 20 : ConversationRound.MaximumMessages) || request.RequestDigest is { Length: not 64 } ||
+                request.MessageIds.Length > (proposal ? 20 : ConversationRound.MaximumMessages + ConversationRound.MaximumFiles) ||
+                request.RequestDigest is { Length: not 64 } ||
                 proposal && (request.MessageIds.Length == 0 || !await db.Set<PrivateAgentParticipation>().AnyAsync(row =>
                     row.MembershipId == actor.Id && row.AgentId == request.AgentId, token))) {
                 throw new ConversationRejectedException("Invalid request. Review the selected agents and source.");

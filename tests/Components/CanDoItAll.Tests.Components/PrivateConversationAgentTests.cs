@@ -17,7 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace CanDoItAll.Tests.Components.Collaboration;
 
-public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime {
+public sealed partial class PrivateConversationAgentTests : BunitContext, IAsyncLifetime {
     private readonly Runtime runtime = new();
     private readonly ConversationAgentActions actions;
     private readonly List<string> draft = [];
@@ -25,7 +25,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
     public PrivateConversationAgentTests() {
         var contexts = new MemoryContexts();
         actions = new(runtime, runtime, new(contexts, runtime, TimeProvider.System));
-        seed = new(contexts, runtime, runtime, TimeProvider.System);
+        seed = new(contexts, runtime, runtime, TimeProvider.System, inspectFile: (_, _) => Task.FromResult<byte[]?>(null));
         Services.AddCanDoItAllBaseLib();
         Services.AddSingleton(actions);
         Services.AddSingleton<IConversationAgentRuntime>(runtime);
@@ -219,7 +219,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         var page = runtime.Detail with { Messages = [first, last], HasNewer = true };
         var review = ConversationReview.ForTask(page, 1);
         Assert.Equal(CollaborationMessageWindow.Before(last.Sequence + 1), Assert.Single(review.Windows(null)));
-        Assert.Equal("counts.csv", review.Text);
+        Assert.Empty(review.Text);
         Assert.Equal(last.MessageId, Assert.Single(review.MessageIds));
         var a = new ConversationTaskAsset(first.MessageId, "counts.csv", "first", null);
         var b = new ConversationTaskAsset(last.MessageId, "counts.csv", "last", null);
@@ -291,7 +291,8 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         Assert.Equal(last.Body, cut.FindComponent<TextAreaInput>().Instance.Value);
         Assert.False(cut.Find("[data-testid=private-task-generate]").HasAttribute("disabled"));
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-task-through]").Change(second.MessageId.ToString()));
-        Assert.Equal("counts.csv", cut.FindComponent<TextAreaInput>().Instance.Value);
+        Assert.Equal(string.Empty, cut.FindComponent<TextAreaInput>().Instance.Value);
+        Assert.True(cut.Find("[data-testid=private-task-generate]").HasAttribute("disabled"));
 
         var newer = last with { MessageId = Guid.NewGuid(), Body = "Another page", Sequence = 9 };
         runtime.Detail = runtime.Detail with { HasNewer = false, Messages = [newer] };
@@ -529,6 +530,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         public ConversationAgent Second { get; } = new(Guid.NewGuid(), "Reviewer");
         public ConversationExcerpt Answer { get; set; }
         public List<(Guid Agent, string Prompt, Guid Operation)> Calls { get; } = [];
+        public List<IReadOnlyList<CanDoItAll.AgentFramework.Llm.Abstractions.LlmAttachment>> Files { get; } = [];
         public int CatalogRequests { get; private set; }
         public int Posts { get; private set; }
         public SendConversationMessage? Post { get; private set; }
@@ -579,6 +581,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
             BeforeDispatch?.Invoke();
             await revalidate();
             Calls.Add((agentId, prompt, operationId));
+            Files.Add(attachments ?? []);
             if (agentId == Second.Id) {
                 if (RejectSecond) {
                     throw new ConversationRejectedException("Review unavailable.");

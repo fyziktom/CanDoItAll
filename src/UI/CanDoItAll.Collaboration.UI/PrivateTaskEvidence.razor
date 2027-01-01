@@ -1,27 +1,27 @@
-@using CanDoItAll.Components.Common
-@using CanDoItAll.Modules.Collaboration
-@using CanDoItAll.Web.Collaboration
+@{
+    var choices = Choices ?? Entries.Select(ConversationFileChoice.From).ToArray();
+}
 
-@if (Entries.Count > 0) {
-    <SmallText>Files on this page · @Selected.Count selected · limit @ConversationProjectFiles.MaximumTaskFiles</SmallText>
+@if (choices.Count > 0) {
+    <SmallText>Files available · @Selected.Count selected · limit @ConversationRound.MaximumFiles</SmallText>
     <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="max-height:19rem;overflow:auto">
-        @foreach (var entry in Entries) {
+        @foreach (var entry in choices) {
             var file = Selected.SingleOrDefault(item => item.Asset.MessageId == entry.MessageId);
-            var label = file?.Asset.Name ?? entry.Attachment?.Name ?? "Project file";
-            var source = $"{entry.Author.DisplayName} · #{entry.Sequence}";
+            var label = file?.Asset.Name ?? entry.Name;
+            var source = $"{entry.Author} · #{entry.Sequence}";
             <label @key="entry.MessageId" class="task-file-choice">
                 <CheckBox TValue="bool" Value="@(file is not null)" ValueChanged="@(_ => Toggle.InvokeAsync(entry.MessageId))"
-                          Disabled="@(Disabled || file is null && Selected.Count >= ConversationProjectFiles.MaximumTaskFiles)"
-                          aria-label="@($"Include {label} · {source}")" data-testid="private-task-file" />
-                <Icon Name="@PrivateConversationAttachment.FileIcon(label)" />
+                          Disabled="@(Disabled || file is null && Selected.Count >= ConversationRound.MaximumFiles)"
+                          aria-label="@($"Include {label} · {source}")" data-testid="@($"{TestIdPrefix}-file")" />
+                <Icon Name="@FileIcon(label)" />
                 <SmallText>@label</SmallText>
                 <SmallText Class="task-file-source">@source</SmallText>
             </label>
             @if (file?.Thumbnail is { } bytes) {
                 <img alt="@label" src="@($"data:image/jpeg;base64,{Convert.ToBase64String(bytes)}")"
-                     class="task-file-preview" data-testid="private-task-image" />
+                     class="task-file-preview" data-testid="@($"{TestIdPrefix}-image")" />
             } else if (file?.Text is { } text) {
-                <TextAreaInput Value="@text" rows="4" readonly aria-label="@($"Extract from {label}")" data-testid="private-task-extract" />
+                <TextAreaInput Value="@text" rows="4" readonly aria-label="@($"Extract from {label}")" data-testid="@($"{TestIdPrefix}-extract")" />
             } else if (file is not null) {
                 <SmallText>The full document will be sent. Check that your agent supports this format.</SmallText>
             }
@@ -43,6 +43,20 @@
 }
 
 @code {
+    public static string FileIcon(string name) => System.IO.Path.GetExtension(name).ToLowerInvariant() switch {
+        ".xlsx" or ".xls" or ".csv" => "table_chart",
+        ".doc" or ".docx" => "description",
+        ".ppt" or ".pptx" => "slideshow",
+        ".pdf" => "picture_as_pdf",
+        ".png" or ".jpg" or ".jpeg" or ".webp" => "image",
+        ".json" => "data_object",
+        ".mmd" or ".mermaid" => "account_tree",
+        ".txt" or ".log" or ".md" => "article",
+        _ => "attach_file"
+    };
+
+    [Parameter] public IReadOnlyList<ConversationFileChoice>? Choices { get; set; }
+    [Parameter] public string TestIdPrefix { get; set; } = "private-task";
     [Parameter] public IReadOnlyList<ConversationEntry> Entries { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<ConversationEvidence> Selected { get; set; } = [];
     [Parameter] public EventCallback<Guid> Toggle { get; set; }

@@ -454,6 +454,13 @@ and retirement of earlier read-only links.
 The scanner fixture checks the expected bytes. To forward them to a real local ClamAV daemon,
 set `CANDOITALL_TESTS_CLAMD_PORT` to its loopback port for this test process.
 
+For shared **Ask AI**, run `FullyQualifiedName~PrivateAgentLedgerTests` to check that
+each active member can read the quoted messages and selected uploads, including
+after a rejoin without history. For the private **Agents** panel, run
+`FullyQualifiedName~PrivateConversationAgentTests` in the host component project.
+Check same-name versions, retained selections after paging, attachments without
+message text and failure of one agent without posting another agent’s reply.
+
 For paid text-provider qualification use the filters
 `FullyQualifiedName~SharedWorkspaceBrowserTests.Live_private_chat_across` and
 `FullyQualifiedName~SharedWorkspaceBrowserTests.Live_private_summary` separately.
@@ -471,10 +478,18 @@ With the same explicit provider opt-in, run these Playwright filters separately 
 | Filter after `FullyQualifiedName~` | Verify |
 | --- | --- |
 | `SharedWorkspaceBrowserTests.Live_private_project_discussion` | Two accounts, two providers, a 57-message discussion, approved sections and the saved project block |
+| `SharedWorkspaceBrowserTests.Live_private_group_evidence_survives_paging_and_reaches_only_the_reviewed_agents` | Two signed-in browser contexts, selective transfer into a group, stale preview rejection, two OpenAI agents comparing PNG and XLSX, then Ollama reading the earlier workbook without recent messages |
 | `PersonalAgentSummaryLiveBrowserTests` | Single-user selection and saved project content |
 | `SharedWorkspaceBrowserTests.Live_private_task_draft` | Two senders and an invited third account, different values in a PNG and XLSX copied into the group, excluded message and unsent draft, Gantt assignment, one task and two verified child assets |
 | `SharedWorkspaceBrowserTests.Live_private_voice` | Real OpenAI read-aloud with synthetic text, replay as Chromium microphone input, declined consent, interim captions and reviewed draft without posting |
 | `SharedWorkspaceBrowserTests.Live_private_tag` | Chosen range, existing label, invalidated preview and explicit save of an edited proposal |
+
+The group evidence test provisions synthetic accounts and signs them in on the isolated host.
+Verify that both users see the replies after reload, the original direct chat remains
+separate and the unchecked team file is absent from the request preview.
+Check the current run’s `output/playwright/collaboration-review/private-group-evidence.json`
+for the transfer count and one usage record per agent. The test checks the preview,
+reported provider usage and reply content. It does not capture raw provider traffic.
 
 Use `--list-tests` and compare source-derived counts before each new filter, then execute
 the same filter on current assemblies. The existing `CollaborationDbContextTests` is the

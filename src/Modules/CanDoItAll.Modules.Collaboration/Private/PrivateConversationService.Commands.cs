@@ -146,10 +146,22 @@ public sealed partial class PrivateConversationService {
     public Task<Guid> SendAsync(SendConversationMessage request, CancellationToken token = default) =>
         SendCoreAsync(request, null, token);
 
-    public Task<Guid> PublishAgentReplyAsync(ConversationMembershipKey membership, Guid operation, Guid agentId, string text,
-        CancellationToken token) => SendCoreAsync(new(membership.ConversationId, operation, text, MembershipId: membership.MembershipId), agentId, token);
+    public Task<Guid> SendAgentQuestionAsync(ConversationMembershipKey membership, Guid submissionId, string question,
+        Guid? expectedLastMessageId, ConversationRoundAudience audience, CancellationToken token) {
+        ArgumentNullException.ThrowIfNull(audience);
+        return SendCoreAsync(new(membership.ConversationId, submissionId, question, MembershipId: membership.MembershipId),
+            null, token, audience: audience, expectedLastMessageId: expectedLastMessageId);
+    }
 
-    private async Task<Guid> SendCoreAsync(SendConversationMessage request, Guid? agentId, CancellationToken token, ConversationFile? file = null, byte[]? thumbnail = null) {
+    public Task<Guid> PublishAgentReplyAsync(ConversationMembershipKey membership, Guid operation, Guid agentId, string text,
+        ConversationRoundAudience audience, CancellationToken token) {
+        ArgumentNullException.ThrowIfNull(audience);
+        return SendCoreAsync(new(membership.ConversationId, operation, text, MembershipId: membership.MembershipId),
+            agentId, token, audience: audience);
+    }
+
+    private async Task<Guid> SendCoreAsync(SendConversationMessage request, Guid? agentId, CancellationToken token,
+        ConversationFile? file = null, byte[]? thumbnail = null, ConversationRoundAudience? audience = null, Guid? expectedLastMessageId = null) {
         var actor = await ActorAsync(token);
         var body = request.Body.Trim();
         var reference = request.Reference;
@@ -163,6 +175,9 @@ public sealed partial class PrivateConversationService {
                 if (member is null || (request.MembershipId.HasValue && request.MembershipId != member.Id)) {
                     throw new ConversationRejectedException(Unavailable, ConversationFailure.Unavailable);
                 }
+                if (audience is not null) {
+                    await RequireRoundAudienceAsync(db, member, audience, !agentId.HasValue, expectedLastMessageId, token);
+                }
                 if (reference is { Kind: ConversationTargetKind.AgentTranscript } &&
                     (agentLedger is null || !await agentLedger.CanNotifyAsync(request.ConversationId, request.MembershipId, reference.Id, token))) {
                     throw new ConversationRejectedException("That transcript cannot be shared here.");
@@ -172,13 +187,17 @@ public sealed partial class PrivateConversationService {
                 }
                 var author = actor.DisplayName;
                 if (agentId.HasValue) {
-                    author = await (from assignment in db.Set<PrivateChatAgent>()
+                    var reply = await (from assignment in db.Set<PrivateChatAgent>()
                                     join activity in db.Set<PrivateAgentActivity>() on assignment.MembershipId equals activity.MembershipId
                                     where assignment.MembershipId == member.Id && assignment.AgentId == agentId &&
                                         activity.AgentId == agentId && activity.Id == request.SubmissionId &&
                                         activity.Stage == ConversationAgentStage.Completed && activity.Answer == request.Body
-                                    select assignment.Name).SingleOrDefaultAsync(token)
+                                    select new { assignment.Name, activity.MessageIds }).SingleOrDefaultAsync(token)
                         ?? throw new ConversationRejectedException("This answer is unavailable or the agent has left the conversation.");
+                    if (audience is null || !reply.MessageIds.SequenceEqual(audience.SourceIds)) {
+                        throw new ConversationRejectedException(RoundChanged, ConversationFailure.StateConflict);
+                    }
+                    author = reply.Name;
                 }
                 var messages = db.Set<PrivateMessage>();
                 var replay = await messages.SingleOrDefaultAsync(

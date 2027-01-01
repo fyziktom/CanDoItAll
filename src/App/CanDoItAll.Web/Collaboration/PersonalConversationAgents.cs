@@ -106,9 +106,8 @@ internal sealed class PersonalConversationAgents(PersonalConversationAccounts ac
                 messages.Add(new(LlmMessageRole.User, AgentPromptFile.TextPart(text.Name, text.Bytes.AsSpan())));
             }
             attachments = attachments.Where(file => file.ContentType != AgentPromptFile.Text).ToArray();
-            if (provider is { Kind: ProviderKind.OpenAi, Transport: ProviderTransportKind.ChatCompletions } &&
-                attachments.Any(file => file.ContentType is AgentPromptFile.Word or AgentPromptFile.Presentation)) {
-                throw new ConversationRejectedException("Use an OpenAI Responses agent for Word or PowerPoint documents.");
+            if (ConversationProjectFiles.UnsupportedDocuments(provider, attachments) is { } reason) {
+                throw new ConversationRejectedException(reason);
             }
         }
         messages.Add(new(LlmMessageRole.User, prompt));

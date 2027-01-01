@@ -1,3 +1,4 @@
+@using CanDoItAll.Collaboration.UI
 @using CanDoItAll.Modules.Projects
 @using CanDoItAll.Components.Common
 @using CanDoItAll.Modules.Collaboration
@@ -331,25 +332,42 @@
                             </FormField>
                             @if (purpose == ConversationPurpose.Question) {
                                 <FormField Text="Question">
-                                    <TextAreaInput @bind-Value="question" maxlength="2000" disabled="@busy" />
+                                    <TextAreaInput @bind-Value="question" maxlength="2000" disabled="@busy" data-testid="private-agent-question" />
                                 </FormField>
                             }
                             <FormField Text="Conversation text to send">
-                                <SelectInput @bind-Value="count" @bind-Value:after="Capture" disabled="@busy" data-testid="private-agent-history">
-                                    <option value="0">No history</option>
-                                    @if (!Context.Detail.HasNewer) {
-                                        @foreach (var n in new[] { 1, 2, 3, 5 }.Where(n => n <= Context.Detail.Messages.Count)) {
-                                            <option value="@n">Last @n</option>
-                                        }
+                                <SelectInput @bind-Value="count" @bind-Value:after="Capture" disabled="@(busy || AgentPageChanged)" data-testid="private-agent-history">
+                                    <option value="0">No message text</option>
+                                    @foreach (var n in Enumerable.Range(1, MessageLimit(agentPage, agentThrough))) {
+                                        <option value="@n">@n @(n == 1 ? "message" : "messages")</option>
                                     }
                                 </SelectInput>
                             </FormField>
-                            @if (review is { Text.Length: > 0 }) {
-                                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@review.Text</SmallText>
+                            @if (count > 0 && agentPage is { Messages.Count: > 1 } page) {
+                                <FormField Text="Text ending at">
+                                    <SelectInput @bind-Value="agentThrough" @bind-Value:after="Capture" disabled="@(busy || AgentPageChanged)" data-testid="private-agent-through">
+                                        @foreach (var entry in page.Messages.Reverse()) {
+                                            <option value="@entry.MessageId">#@entry.Sequence · @entry.Author.DisplayName · @entry.CreatedAtUtc.ToLocalTime().ToString("g")</option>
+                                        }
+                                    </SelectInput>
+                                </FormField>
                             }
-                            <SmallText>@selected.Count provider requests, one per selected agent. Charges may apply. Suggestions stay private until you send a message.</SmallText>
-                            <Button Text="Send request to selected agents" Disabled="@(busy || review is null ||
-                                    (purpose == ConversationPurpose.Question ? string.IsNullOrWhiteSpace(question) : count == 0))"
+                            @if (AgentPageChanged) {
+                                <SmallText role="status">Messages changed. Refresh to review the current page. Checked files still on this page stay selected.</SmallText>
+                                <Button Text="Refresh sources" Icon="refresh" Size="ButtonSize.Small" Disabled="busy" Click="RefreshAgentSource" data-testid="private-agent-refresh" />
+                            } else if (agentPage?.HasNewer == true) {
+                                <SmallText>Reviewing an older page. Newer messages are excluded.</SmallText>
+                            }
+                            @if (review is { Text.Length: > 0 }) {
+                                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere" data-testid="private-agent-source">@review.Text</SmallText>
+                            }
+                            @if (review is { TaskFiles.Count: > 0 }) {
+                                <PrivateTaskEvidence Entries="review.TaskFiles" Selected="agentEvidence" Toggle="ToggleAgentFileAsync"
+                                                     TestIdPrefix="private-agent" Disabled="@(busy || AgentPageChanged)" />
+                                <SmallText>Each selected agent receives the text above and only the checked files. Chat uploads are excluded from quoted text.</SmallText>
+                            }
+                            <SmallText>@(selected.Count == 1 ? "1 provider request" : $"{selected.Count} provider requests") · @(string.Join(", ", selected.Select(agent => agent.Name))). Charges may apply. Suggestions stay private until you send a message.</SmallText>
+                            <Button Text="Send request to selected agents" Disabled="@(!CanAsk)"
                                     Click="@(() => RunAsync(AskAsync))" data-testid="private-agent-confirm" />
                         }
                         @foreach (var result in results) {

@@ -89,6 +89,23 @@ public sealed partial class PrivateConversationService {
             return await Active(db, user).AnyAsync(item => item.Id == membership, token) ? detail : null;
         });
 
+    public Task<ConversationFileChoice[]> EarlierFilesAsync(ConversationMembershipKey membership, long before, CancellationToken token) =>
+        ReadAsync(async (db, actor) => {
+            var member = await Active(db, actor).SingleOrDefaultAsync(row =>
+                row.ConversationId == membership.ConversationId && row.Id == membership.MembershipId, token);
+            if (membership.State != ConversationMembership.Active || member is null || before < 1) {
+                throw new ConversationRejectedException(Unavailable);
+            }
+            return await (from entry in Visible(db, member)
+                          join file in db.Set<PrivateAttachment>() on entry.Id equals file.MessageId
+                          where entry.Sequence < before
+                          orderby entry.Sequence descending
+                          select new ConversationFileChoice(entry.Id, entry.Sequence, entry.AuthorName, file.Name))
+                .Take(PageSize).ToArrayAsync(token);
+        }, token, async (db, actor, choices) =>
+            await Active(db, actor).AnyAsync(row => row.Id == membership.MembershipId, token)
+                ? choices : throw new ConversationRejectedException(Unavailable));
+
     private async Task<ConversationEntry[]?> ReadPageAsync(PrivateConversationDbContext db, PrivateMembership member,
         long tail, CollaborationMessageWindow window, CancellationToken token) {
         var source = Visible(db, member);

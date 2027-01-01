@@ -142,14 +142,15 @@ public sealed class PrivateAgentLedgerTests {
         Assert.Single((await peer.OpenAsync(id))!.Agents);
         var operation = Guid.NewGuid();
         var request = new AgentActivityRequest(operation, agent, Guid.NewGuid(), [], new string('A', 64));
+        var audience = await owner.ReviewRoundAudienceAsync(membership, [anna.UserId, ben.UserId], [], default);
         Assert.Null(await ledger.ReserveAsync(membership.MembershipId, request, default));
         const string answer = "Ready for dispatch";
-        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.PublishAgentReplyAsync(membership, operation, agent, answer, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.PublishAgentReplyAsync(membership, operation, agent, answer, audience, default));
         await ledger.FinishAsync(membership.MembershipId, operation, answer, 12, null, default);
-        await Assert.ThrowsAsync<ConversationRejectedException>(() => peer.PublishAgentReplyAsync(reader.Summary.MembershipKey, operation, agent, answer, default));
-        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.PublishAgentReplyAsync(membership, operation, agent, "Forged", default));
-        var posted = await owner.PublishAgentReplyAsync(membership, operation, agent, answer, default);
-        Assert.Equal(posted, await owner.PublishAgentReplyAsync(membership, operation, agent, answer, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => peer.PublishAgentReplyAsync(reader.Summary.MembershipKey, operation, agent, answer, audience, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.PublishAgentReplyAsync(membership, operation, agent, "Forged", audience, default));
+        var posted = await owner.PublishAgentReplyAsync(membership, operation, agent, answer, audience, default);
+        Assert.Equal(posted, await owner.PublishAgentReplyAsync(membership, operation, agent, answer, audience, default));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.SendAsync(new(id, operation, answer)));
         await owner.SetAgentsAsync(membership, [], default);
         var after = (await peer.OpenAsync(id))!;
@@ -157,7 +158,69 @@ public sealed class PrivateAgentLedgerTests {
         Assert.Equal(agent, Assert.Single(after.Messages).AgentId);
         Assert.Equal(1, after.Summary.UnreadCount);
         Assert.Single(await ledger.ParticipantsAsync(membership.MembershipId, default));
-        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.PublishAgentReplyAsync(membership, operation, agent, answer, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => owner.PublishAgentReplyAsync(membership, operation, agent, answer, audience, default));
+    }
+
+    [Fact]
+    public async Task Group_agent_questions_and_answers_recheck_the_reviewed_memberships_and_transferred_sources_before_posting() {
+        await using var app = await TestApplication.CreateAsync();
+        var db = app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>();
+        var access = new Access(anna, [anna, ben, cara]);
+        var ledger = new ConversationAgentLedger(db, access, TimeProvider.System);
+        var agent = Guid.NewGuid();
+        var owner = new PrivateConversationService(db, access, access, TimeProvider.System, ledger, new Directory(agent, Guid.NewGuid()),
+            (_, _) => Task.FromResult<byte[]?>(null));
+        var (peer, _) = Connect(app, ben);
+        var (late, _) = Connect(app, cara);
+        var direct = await owner.StartAsync(new(Guid.NewGuid(), ConversationKind.Direct, "", [ben.UserId]));
+        var source = (await owner.OpenAsync(direct))!.Summary.MembershipKey;
+        var file = await owner.SendFileAsync(source, Guid.NewGuid(), new("report.txt", "42 packages"u8.ToArray()), default);
+        var id = await owner.ContinueInGroupAsync(new(source, Guid.NewGuid(), 1, "Dispatch", Agent: agent, FileMessageIds: [file]));
+        var chat = (await owner.OpenAsync(id))!;
+        var key = chat.Summary.MembershipKey;
+        var copy = Assert.Single(chat.Messages).MessageId;
+        var beforeJoin = await owner.ReviewRoundAudienceAsync(key, [anna.UserId], [copy], default);
+        await AcceptAsync(peer);
+        const string question = "How many packages?";
+        var batch = Guid.NewGuid();
+        await ChangedAsync(() => owner.SendAgentQuestionAsync(key, batch, question, copy, beforeJoin, default));
+
+        Guid[] pair = [anna.UserId, ben.UserId];
+        var review = await owner.ReviewRoundAudienceAsync(key, pair, [copy], default);
+        var note = await peer.SendAsync(new(id, Guid.NewGuid(), "Please check the report."));
+        await ChangedAsync(() => owner.SendAgentQuestionAsync(key, batch, question, copy, review, default));
+        await owner.SendAgentQuestionAsync(key, batch, question, note, review, default);
+        var request = new AgentActivityRequest(Guid.NewGuid(), agent, batch, [copy], new string('A', 64));
+        Assert.Null(await ledger.ReserveAsync(key.MembershipId, request, default));
+        const string answer = "42 packages";
+        await ledger.FinishAsync(key.MembershipId, request.Id, answer, 12, null, default);
+        var otherReview = await owner.ReviewRoundAudienceAsync(key, pair, [note], default);
+        await ChangedAsync(() => owner.PublishAgentReplyAsync(key, request.Id, agent, answer, otherReview, default));
+
+        await peer.ChangeMembershipAsync((await peer.OpenAsync(id))!.Summary.MembershipKey, ConversationMembershipChange.Leave);
+        await owner.InviteWithHistoryAsync(key, ben.UserId);
+        await AcceptAsync(peer);
+        await ChangedAsync(() => owner.PublishAgentReplyAsync(key, request.Id, agent, answer, review, default));
+        var rejoined = await owner.ReviewRoundAudienceAsync(key, pair, [copy], default);
+        await owner.ChangeMembershipAsync(key, ConversationMembershipChange.Invite, cara.UserId);
+        await AcceptAsync(late);
+        await ChangedAsync(() => owner.PublishAgentReplyAsync(key, request.Id, agent, answer, rejoined, default));
+        await ChangedAsync(() => owner.ReviewRoundAudienceAsync(key, [.. pair, cara.UserId], [copy], default));
+        var latePage = (await late.OpenAsync(id))!;
+        Assert.Empty(latePage.Messages);
+        Assert.Equal(3, (await owner.OpenAsync(id))!.Messages.Count);
+        await owner.SendAsync(new(id, Guid.NewGuid(), "Welcome to the group."));
+        Assert.Equal("Welcome to the group.", Assert.Single((await late.OpenAsync(id))!.Messages).Body);
+
+        async Task AcceptAsync(PrivateConversationService recipient) {
+            var invitation = Assert.Single(await recipient.ListAsync(), item => item.ConversationId == id);
+            await recipient.ChangeMembershipAsync(invitation.MembershipKey, ConversationMembershipChange.Accept);
+        }
+
+        static async Task ChangedAsync(Func<Task> action) {
+            var error = await Assert.ThrowsAsync<ConversationRejectedException>(action);
+            Assert.Contains("This conversation changed", error.Message);
+        }
     }
 
     private sealed class Directory(Guid first, Guid second) : IConversationAgentDirectory {

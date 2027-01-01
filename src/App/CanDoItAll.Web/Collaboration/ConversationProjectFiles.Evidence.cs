@@ -10,12 +10,21 @@ using CanDoItAll.Modules.Workbench;
 
 namespace CanDoItAll.Web.Collaboration;
 
-public sealed record ConversationTaskAsset(Guid MessageId, string Name, string Revision, ConversationReference? Reference);
-public sealed record ConversationEvidence(ConversationTaskAsset Asset, string? Text, byte[]? Thumbnail);
-
 public sealed partial class ConversationProjectFiles {
-    internal const int MaximumTaskFiles = 5;
+    internal const int MaximumTaskFiles = ConversationRound.MaximumFiles;
     private const int MaximumEvidenceCharacters = 24000;
+
+    internal static string? UnsupportedDocuments(ProviderProfile provider, IReadOnlyList<LlmAttachment> files) {
+        if (provider.Kind == ProviderKind.Ollama && files.Any(file => file.ContentType is
+            AgentPromptFile.Pdf or AgentPromptFile.Word or AgentPromptFile.Sheet or AgentPromptFile.Presentation)) {
+            return "This Ollama agent cannot read the original document. Select a text extract or choose a document-capable agent.";
+        }
+        if (provider is { Kind: ProviderKind.OpenAi, Transport: ProviderTransportKind.ChatCompletions } &&
+            files.Any(file => file.ContentType is AgentPromptFile.Word or AgentPromptFile.Sheet or AgentPromptFile.Presentation)) {
+            return "For Office documents, use an agent configured for OpenAI Responses or attach a PDF instead.";
+        }
+        return null;
+    }
 
     private static void CheckSelection(IReadOnlyList<ConversationTaskAsset> selected) {
         if (selected.Count is < 1 or > MaximumTaskFiles || selected.DistinctBy(file => file.MessageId).Count() != selected.Count) {
@@ -55,7 +64,7 @@ public sealed partial class ConversationProjectFiles {
         }
         var asset = new ConversationTaskAsset(messageId, file.Name, Convert.ToHexString(SHA256.HashData(file.Content)), reference);
         if (expected is not null && asset != expected) {
-            throw new ConversationRejectedException("A file changed. Review the files and generate a new task draft.", ConversationFailure.Unavailable);
+            throw new ConversationRejectedException("A file changed. Review the files and confirm a new request.", ConversationFailure.Unavailable);
         }
         return (asset, file.Content);
     }

@@ -67,6 +67,34 @@ Bez historie jsou dostupné pouze zprávy a soubory odeslané po přijetí.
 Přijetím zaniknou dosavadní čtecí odkazy tohoto příjemce do stejné skupiny.
 Odchod ani nové přijetí jejich platnost neobnoví. Odmítnutí pozvánky je ponechá v platnosti.
 
+### Kdo uvidí odpověď agenta
+
+**Ask AI** vedle zprávy slouží ke společné diskusi. Vyberte jednoho až tři své agenty,
+rozsah 0 až 10 posledních zpráv a samostatně zaškrtněte až pět příloh chatu.
+Kopírování přílohy do skupiny samo o sobě nedává pokyn odeslat ji modelu.
+Volbou **Find earlier chat files** najdete i starší soubory před načtenou historií.
+Při **No recent messages** zůstanou vybrané soubory součástí žádosti.
+Zkontrolujte náhled včetně autorů a čísel zpráv. **Post and ask** vloží otázku
+a následné odpovědi do skupiny. Každý vybraný agent dostane stejné podklady.
+
+Všichni aktivní členové musí mít přístup ke zdrojovým zprávám. Přijal-li někdo
+pozvánku bez historie, vynechte při společném dotazu starší přílohy i citace,
+které nevidí. Pokud se před potvrzením změní diskuse nebo členství, otevřete
+náhled znovu a zkontrolujte aktuální výběr.
+
+V dialogu **Share → Agent** přidá volba **Add to conversation** agenta
+mezi účastníky. Volbou **Ask privately** se můžete jednorázově poradit
+s jedním agentem bez jeho přidání. Vyberte úsek zpráv a v náhledu zaškrtněte
+přílohy z tohoto úseku, které má agent přečíst. Odpověď uvidíte jen vy.
+
+Pro soukromou konzultaci otevřete v postranním panelu **Agents → Add to request**.
+Můžete vybrat až tři agenty, úsek až pěti zpráv a samostatně až pět souborů
+z načtené historie. Automatické názvy příloh se do citací nevkládají.
+Názvy, které někdo napsal přímo do textu zprávy, v citacích zůstávají. Po načtení další
+historie použijte **Refresh sources**. Soubory, které jsou nadále na stránce,
+zůstanou zaškrtnuté. Výsledek se do skupiny automaticky nevloží.
+**Add suggestion to draft** vloží odpověď do konceptu, který před odesláním můžete upravit.
+
 ## Odpovědnost modulů
 
 Modul Collaboration vlastní členství, pořadí zpráv, potvrzení operací a tagy.
@@ -82,8 +110,8 @@ Web připojuje adresář, ověřenou identitu, cílové moduly, předání agent
 | E4 Tagy | Ikona štítku otevře výběr posledních 1, 2, 3 nebo 5 zpráv končících právě touto zprávou. Vlastní počet může být až 50. Napište vlastní tag, vyberte dříve použitý nebo si vyžádejte návrh přes **Suggest with AI**. Kliknutím na uložený tag se otevřou výsledky v přístupné historii. Výsledek otevírá okolí přesné zprávy. |
 | E4 Úkoly | **Draft with AI** vychází z kontrolovaného výběru posledních zpráv. Neposlaný koncept vyžaduje samostatnou volbu. **Assign details** otevře stejný editor jako v Ganttu. Až potvrzení úkolu provede kontrolu oprávnění a zápis. Pokud selže odkaz, opakujte jen vložení odkazu. Při nejistém výsledku ověřte projekt. |
 | E7 Hlas | Mikrofon vedle vstupního pole spustí diktování podle nastavení pracovního prostoru. Zastavení připojí přepis ke konceptu, zrušení ponechá koncept beze změny. Reproduktor u zprávy spouští a zastavuje čtení jejího textu. Skrytí stránky a opuštění konverzace uvolní zvukové prostředky. |
-| E8 Agenti v chatu | Zvolte **New agent chat** nebo **New conversation → Chat with agents**. Každý aktivní člen skupiny spravuje až tři vlastní agenty přes počet účastníků. **Send** pouze uloží zprávu. **Ask AI** zobrazí otázku a posledních nejvýše deset celých zpráv do limitu 4 000 znaků. Po potvrzení dostanou vybraní agenti stejný text. Nové odpovědi se zobrazí všem oprávněným členům s označením AI. |
-| E7 a E8 Návrhy | Uživatel vybírá jednoho až tři agenty, účel a případně poslední zprávy. Výchozí rozsah je prázdný, maximum je pět zpráv. Celá žádost včetně instrukcí smí mít 4 000 znaků. Každý agent má vlastní výsledek a vykázané využití. Odeslání další žádosti vyžaduje nový výběr. |
+| E8 Agenti v chatu | Zvolte **New agent chat** nebo **New conversation → Chat with agents**. Každý aktivní člen skupiny spravuje až tři vlastní agenty přes počet účastníků. **Send** pouze uloží zprávu. U **Ask AI** se do 4 000 znaků počítá otázka, seznam zaškrtnutých souborů a celé citované zprávy včetně instrukcí. Odpovědi se zobrazí ve skupině s označením AI. |
+| E7 a E8 Návrhy | V panelu **Agents** vybíráte soukromý dotaz, souhrn, tagy nebo název úkolu. Výchozí výběr zpráv i souborů je prázdný. Text žádosti včetně instrukcí smí mít 4 000 znaků. Každý agent má vlastní výsledek a vykázané využití. Další žádost vyžaduje nový výběr agentů. |
 | E3 Přílohy | **This chat** odešle po kontrole samostatnou zprávu s přílohou. Koncept ponechá beze změny. **Save to project** uloží soubor do Workbenche a přidá do konceptu odkaz. Příjemce odkazu potřebuje oprávnění k souboru v projektu. |
 | E3 Katalog | V dialogu odkazu vyberte zdroj v poli Look in. Přímé hledání podporuje také předpony `contact:`, `account:`, `opportunity:`, `interaction:`, `workflow:`, `process:`, `workflow-run:` a `process-run:`. Adresář nabízí necitlivé osoby. Další karty CRM vyžadují oprávnění operátora. Odkazy na běhy respektují přístup k definici a časové okno aktivit 30 dní. Prohlížení samo nespouští běh. |
 | E5 Procesy | Žádost o přepracování nese identitu běhu, kroku, pokusu a dvojice operátorů. Žadatel si může v aktivním požadavku zobrazit posledních 20 doporučení. Změna pokusu či ztráta přístupu uzavře předchozí vazbu. Rozhodnutí zůstává v Processes. |

@@ -70,7 +70,13 @@ public partial class PrivateConversationTools {
     private ConversationPurpose purpose;
     private string question = string.Empty;
     private int count;
+    private Guid agentThrough;
+    private ConversationDetail? agentPage;
+    private readonly List<ConversationEvidence> agentEvidence = [];
     private ConversationReview? review;
+    private bool AgentPageChanged => SourcesChanged(agentPage);
+    private bool CanAsk => !busy && review is not null && !AgentPageChanged && selected.Count is >= 1 and <= 3 &&
+        (purpose == ConversationPurpose.Question ? !string.IsNullOrWhiteSpace(question) : review.Text.Length > 0 || agentEvidence.Count > 0);
 
     private async Task RunAsync(Func<Task> operation) {
         if (busy || lifetime.IsCancellationRequested) {
@@ -98,14 +104,38 @@ public partial class PrivateConversationTools {
         choices = await Agents.AvailableAsync(lifetime.Token);
         participants = (await Actions.Ledger.ParticipantsAsync(Context.Detail.Summary.MembershipId, lifetime.Token)).ToHashSet();
         agentId = choices.FirstOrDefault()?.Id ?? Guid.Empty;
-        Capture();
+        RefreshAgentSource();
         ObserveTopic();
     }
 
+    private void RefreshAgentSource() {
+        var page = Context.Detail;
+        if (agentPage is not null && agentPage.Summary.MembershipKey != page.Summary.MembershipKey) {
+            Close();
+            status = "Conversation access changed. Reopen agent tools.";
+            return;
+        }
+        var removed = agentEvidence.RemoveAll(item => !page.Messages.Any(entry =>
+            entry.MessageId == item.Asset.MessageId && entry.Reference == item.Asset.Reference &&
+            (entry.Attachment?.Name == item.Asset.Name || item.Asset.Reference is not null)));
+        agentPage = page;
+        agentThrough = page.Messages.LastOrDefault()?.MessageId ?? Guid.Empty;
+        Capture();
+        if (removed > 0 && review is not null) {
+            status = "Some selected files are outside this page. Review the file selection before sending.";
+        }
+    }
+
+    private Task ToggleAgentFileAsync(Guid messageId) => ToggleEvidenceAsync(messageId, agentPage, review, agentEvidence);
+
     private void Capture() {
         review = null;
+        if (agentPage is null) {
+            return;
+        }
         try {
-            review = ConversationReview.From(Context.Detail, count);
+            count = Math.Min(count, MessageLimit(agentPage, agentThrough));
+            review = ConversationReview.ForTask(agentPage, count, count == 0 ? null : agentThrough);
             status = null;
         } catch (ConversationRejectedException error) {
             status = error.Message;
@@ -155,9 +185,13 @@ public partial class PrivateConversationTools {
         if (review is not { } source || selected.Count is < 1 or > 3) {
             return;
         }
+        if (AgentPageChanged) {
+            throw new ConversationRejectedException("The conversation changed. Review the messages and files again.");
+        }
         var batch = Guid.NewGuid();
         var kind = purpose;
         var instruction = question;
+        var evidence = agentEvidence.Select(item => item.Asset).ToArray();
         var responses = selected.Select(agent => new Response(agent)).ToArray();
         results = results.Where(item => item.Reply is not null).TakeLast(7).Concat(responses).ToArray();
         selected.Clear();
@@ -167,7 +201,7 @@ public partial class PrivateConversationTools {
             result.Status = "Working";
             StateHasChanged();
             try {
-                var reply = await Actions.AskAsync(source, kind, instruction, result.Agent.Id, result.Operation, token, batch);
+                var reply = await Actions.AskAsync(source, kind, instruction, result.Agent.Id, result.Operation, token, batch, evidence);
                 result.Reply = reply;
                 result.Status = Cost(reply);
             } catch (ConversationRejectedException error) {
@@ -198,6 +232,8 @@ public partial class PrivateConversationTools {
         results = [];
         selected.Clear();
         count = 0;
+        agentPage = null;
+        agentEvidence.Clear();
         review = null;
         status = null;
     }

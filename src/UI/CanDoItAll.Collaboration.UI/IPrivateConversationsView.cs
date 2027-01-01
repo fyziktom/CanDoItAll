@@ -24,6 +24,10 @@ public sealed class ConversationPicker(ConversationPanel panel, ConversationEntr
     public IReadOnlyList<ConversationAgentCard> Agents { get; set; } = [];
     public HashSet<Guid> SelectedAgents { get; } = [];
     public ConversationRound? Round { get; set; }
+    public ConversationDetail? RoundSource { get; set; }
+    public List<ConversationFileChoice> EarlierFiles { get; } = [];
+    public long? FilesBefore { get; set; }
+    public IReadOnlyList<ConversationEvidence> Evidence { get; set; } = [];
     public ConversationKind Kind { get; set; }
     public string? Title { get; set; }
     public string? Query { get; set; }
@@ -43,6 +47,8 @@ public sealed class ConversationPicker(ConversationPanel panel, ConversationEntr
 public interface IPrivateConversationsView {
     bool IsPersonal { get; }
     Task ConfirmAgentsAsync(ConversationPicker picker);
+    Task ReviewRoundAsync(ConversationPicker picker, int quoteLimit, Guid? toggleFile = null);
+    Task EarlierFilesAsync(ConversationPicker picker);
     ConversationPerson? Actor { get; }
     IReadOnlyList<ConversationSummary> Items { get; }
     ConversationSummary? Invitation { get; }

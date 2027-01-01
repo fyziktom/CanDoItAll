@@ -77,12 +77,9 @@
             }
         }
         else if (picker.Panel == ConversationPanel.Ask && picker.Round is { } review && View.Detail is { } conversation) {
-            <SmallText>@(review.ContextIds.Length switch {
-                0 => "Question only",
-                1 => "Question and the last message",
-                var count => $"Question and {count} recent messages"
-            }) · @(review.Audience.Length == 1 ? "Only you can see the replies" : $"{review.Audience.Length} people can see the replies")</SmallText>
-            <pre class="private-preview" data-testid="private-ask-preview">@review.Prompt</pre>
+            var source = picker.RoundSource ?? conversation;
+            var choices = source.Messages.Where(message => message.Attachment is not null).Reverse()
+                .Select(ConversationFileChoice.From).Concat(picker.EarlierFiles).ToArray();
             <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                 @foreach (var agent in conversation.Agents.Where(agent => agent.SponsorId == View.Actor?.UserId)) {
                     var selected = picker.SelectedAgents.Contains(agent.Id);
@@ -90,7 +87,31 @@
                             aria-pressed="@selected.ToString().ToLowerInvariant()" Disabled="locked" Click="@(() => ToggleAgent(picker, agent.Id))" />
                 }
             </Cluster>
-            <SmallText>Each selected agent receives the same text through its configured provider. Requests may incur charges. Your question and replies will be posted here.</SmallText>
+            <Split AlignItems="AlignItems.Center" Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+                <SelectInput TValue="int" Value="review.QuoteLimit" ValueChanged="@((int count) => View.ReviewRoundAsync(picker, count))"
+                             disabled="@(busy || locked)" aria-label="Recent messages to quote" data-testid="private-ask-count">
+                    <option value="0">No recent messages</option>
+                    @for (var count = 1; count <= ConversationRound.MaximumMessages; count++) {
+                        <option value="@count">@(count == 1 ? "Last message" : $"Last {count} messages")</option>
+                    }
+                </SelectInput>
+                <SmallText style="white-space:nowrap">
+                    @(review.ContextIds.Length - review.Files.Length) quoted · @(review.Files.Length == 1 ? "1 file" : $"{review.Files.Length} files")
+                    · @(review.Audience.Length == 1 ? "Only you" : $"{review.Audience.Length} people")
+                </SmallText>
+            </Split>
+            <pre class="private-preview" data-testid="private-ask-preview">@review.Prompt</pre>
+            @if (choices.Length > 0) {
+                <PrivateTaskEvidence Choices="choices" Selected="picker.Evidence" TestIdPrefix="private-ask" Disabled="@(busy || locked)"
+                                     Toggle="@(id => View.ReviewRoundAsync(picker, review.QuoteLimit, id))" />
+            }
+            @if (picker.FilesBefore.HasValue) {
+                <Button Text="Find earlier chat files" Icon="attach_file" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                        Disabled="@(busy || locked)" Click="@(() => View.EarlierFilesAsync(picker))" data-testid="private-ask-earlier" />
+            } else if (source.HasOlder && picker.EarlierFiles.Count == 0) {
+                <SmallText>No earlier chat files.</SmallText>
+            }
+            <SmallText>Each selected agent receives the preview and checked files through its provider. Charges may apply. The question and replies will be posted to this chat.</SmallText>
             <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
                 <Button Text="Cancel" Tone="ButtonTone.Default" Click="CloseAsync" Disabled="View.Saving" data-testid="private-ask-cancel" />
                 <Button Text="@(View.Saving ? "Waiting for replies…" : $"Post and ask ({picker.SelectedAgents.Count})")" Icon="auto_awesome"

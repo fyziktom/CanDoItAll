@@ -58,7 +58,8 @@
 }
 
 .private-preview {
-    max-height: 38vh;
+    max-height: 23vh;
+    margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     overflow: auto;

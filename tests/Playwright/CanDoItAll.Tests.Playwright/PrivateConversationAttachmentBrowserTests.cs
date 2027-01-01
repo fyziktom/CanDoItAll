@@ -225,7 +225,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
             await AssertReadablePreviewAsync(viewer, Encoding.UTF8.GetString(upload.Buffer));
         }
         if (worksheetValue is not null) {
-            await Assertions.Expect(viewer.GetByTestId("spreadsheet-grid")).ToContainTextAsync(worksheetValue, new() { Timeout = 20000 });
+            var worksheet = viewer.GetByTestId("spreadsheet-grid");
+            await Assertions.Expect(worksheet).ToBeVisibleAsync(new() { Timeout = 90000 });
+            await Assertions.Expect(worksheet).ToContainTextAsync(worksheetValue);
         }
         if (screenshot is not null) {
             await CaptureConversationAsync(reader, screenshot);

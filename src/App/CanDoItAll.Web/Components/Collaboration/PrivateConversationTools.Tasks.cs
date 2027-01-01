@@ -17,7 +17,8 @@ public partial class PrivateConversationTools {
     private IReadOnlyList<ConversationEvidence> proposedEvidence = [];
     private bool publishTaskFiles;
     private ConversationDetail? taskPage;
-    private bool TaskPageChanged => taskPage is { } page &&
+    private bool TaskPageChanged => SourcesChanged(taskPage);
+    private bool SourcesChanged(ConversationDetail? snapshot) => snapshot is { } page &&
         (page.Summary.MembershipKey != Context.Detail.Summary.MembershipKey ||
          !page.Messages.Select(SourceIdentity).SequenceEqual(Context.Detail.Messages.Select(SourceIdentity)));
 
@@ -45,8 +46,9 @@ public partial class PrivateConversationTools {
     private ProjectStructureTaskResourceOption? taskResource;
 
     private static DateTime NextStart() => DateTime.UtcNow.Date.AddDays(1).AddHours(9);
-    private int TaskMessageLimit => taskPage is { Messages.Count: > 0 } page
-        ? Math.Min(5, 1 + page.Messages.TakeWhile(entry => entry.MessageId != taskThrough).Count()) : 0;
+    private int TaskMessageLimit => MessageLimit(taskPage, taskThrough);
+    private static int MessageLimit(ConversationDetail? page, Guid through) => page is { Messages.Count: > 0 }
+        ? Math.Min(5, 1 + page.Messages.TakeWhile(entry => entry.MessageId != through).Count()) : 0;
     private string TaskSourceText => string.Join("\n\n", new[] { includeTaskDraft ? taskDraft : null, taskSource?.Text }
         .Where(item => !string.IsNullOrWhiteSpace(item)));
     private string TaskEstimateLabel => string.Join(" · ", new[] {
@@ -121,16 +123,24 @@ public partial class PrivateConversationTools {
         }
     }
 
-    private Task ToggleTaskFileAsync(Guid messageId) => RunAsync(async () => {
-        if (taskEvidence.RemoveAll(item => item.Asset.MessageId == messageId) > 0) {
+    private Task ToggleTaskFileAsync(Guid messageId) => ToggleEvidenceAsync(messageId, taskPage, taskSource, taskEvidence);
+
+    private Task ToggleEvidenceAsync(Guid messageId, ConversationDetail? page, ConversationReview? source,
+        List<ConversationEvidence> evidence) => RunAsync(async () => {
+        if (evidence.RemoveAll(item => item.Asset.MessageId == messageId) > 0) {
             return;
         }
-        if (TaskPageChanged || taskSource?.MembershipId != Context.Detail.Summary.MembershipId ||
-            !taskSource.TaskFiles.Any(file => file.MessageId == messageId) || taskEvidence.Count >= ConversationProjectFiles.MaximumTaskFiles) {
+        if (SourcesChanged(page) || source?.MembershipId != Context.Detail.Summary.MembershipId ||
+            !source.TaskFiles.Any(file => file.MessageId == messageId) || evidence.Count >= ConversationProjectFiles.MaximumTaskFiles) {
             throw new ConversationRejectedException("The file selection changed. Review the messages again.");
         }
-        var file = await Actions.ReviewFileAsync(Context.Detail.Summary.MembershipKey, messageId, lifetime.Token);
-        taskEvidence.Add(file);
+        var token = lifetime.Token;
+        var file = await Actions.ReviewFileAsync(Context.Detail.Summary.MembershipKey, messageId, token);
+        token.ThrowIfCancellationRequested();
+        if (SourcesChanged(page)) {
+            throw new ConversationRejectedException("The messages changed. Refresh sources before selecting this file.");
+        }
+        evidence.Add(file);
     });
 
     private async Task GenerateTaskAsync() {

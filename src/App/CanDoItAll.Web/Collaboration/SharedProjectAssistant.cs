@@ -471,9 +471,8 @@ internal sealed class SharedProjectAssistant(SharedResourceAuthorization resourc
                 }
             }
             images = images.Where(item => item.ContentType != AgentPromptFile.Text).ToArray();
-            if (provider is { Kind: ProviderKind.OpenAi, Transport: ProviderTransportKind.ChatCompletions } &&
-                images.Any(item => item.ContentType is AgentPromptFile.Word or AgentPromptFile.Sheet or AgentPromptFile.Presentation)) {
-                throw new PromptRejectedException("For Office documents, use an agent configured for OpenAI Responses or attach a PDF instead.");
+            if (ConversationProjectFiles.UnsupportedDocuments(provider, images) is { } reason) {
+                throw new PromptRejectedException(reason);
             }
         }
         messages.Add(new(LlmMessageRole.User, question.Trim()));

@@ -1,3 +1,4 @@
+@using CanDoItAll.Collaboration.UI
 @using CanDoItAll.Components.Common
 @using CanDoItAll.Modules.Collaboration
 @using CanDoItAll.Modules.Collaboration.Pages
@@ -104,7 +105,13 @@
                     }
                 }
             } else if (mode == Mode.Agent) {
-                <SmallText>Ask an agent privately or add one to the conversation. Adding an agent does not send any messages to a model.</SmallText>
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    <Button Text="Add to conversation" Icon="group_add" Size="ButtonSize.Small" Tone="@(privateRequest ? ButtonTone.Default : ButtonTone.Info)"
+                            Disabled="busy" Click="@(() => ChoosePurpose(false))" data-testid="share-add-purpose" />
+                    <Button Text="Ask privately" Icon="lock" Size="ButtonSize.Small" Tone="@(privateRequest ? ButtonTone.Info : ButtonTone.Default)"
+                            Disabled="busy" Click="@(() => ChoosePurpose(true))" data-testid="share-private-purpose" />
+                </Cluster>
+                <SmallText>@(privateRequest ? "Only you see the reply. The agent will not join the chat." : "Adding an agent does not send files or messages to a model. Use Ask AI to choose what to send.")</SmallText>
                 @if (!busy && agents.Count == 0 && failure is null) {
                     <SmallText>No agents are available for this account.</SmallText>
                 } else if (agents.Count > 0) {
@@ -116,16 +123,21 @@
                         </SelectInput>
                     </FormField>
                     @if (review is { } selection) {
-                        <SmallText>Private review · #@selection.First through #@selection.Last. The provider will receive this text and may charge you. Files stay private.</SmallText>
+                        <SmallText>Private review · #@selection.First through #@selection.Last. The provider receives this text and checked files. Charges may apply.</SmallText>
                         <TextAreaInput Value="@selection.Prompt" readonly rows="6" data-testid="share-agent-source" />
+                        <PrivateTaskEvidence Entries="privateFiles" Selected="privateEvidence" Toggle="TogglePrivateFileAsync"
+                                             TestIdPrefix="share-private" Disabled="@(busy || answer is not null)" />
                         @if (answer is { } reply) {
                             <TextBlock Value="@reply.Text" Style="white-space:pre-wrap;overflow-wrap:anywhere" data-testid="share-agent-reply" />
                             <SmallText>@reply.Tokens tokens · @(reply.CostUsd is { } cost ? $"{cost:0.######} USD" : "Cost unavailable") · Private reply</SmallText>
                         } else {
-                            <Button Text="Send to agent privately" Disabled="busy" Click="ReviewAsync" data-testid="share-agent-send" />
+                            @if (!HasPrivateSource) {
+                                <SmallText>Choose a file or go back and include a text message.</SmallText>
+                            }
+                            <Button Text="Send to agent privately" Disabled="@(busy || !HasPrivateSource)" Click="ReviewAsync" data-testid="share-agent-send" />
                         }
                         <Button Text="Back" Tone="ButtonTone.Default" Disabled="busy" Click="ClearAgentReview" />
-                    } else {
+                    } else if (privateRequest) {
                         @if (agentView is { Messages.Count: > 0 } view) {
                             <SmallText>Choose up to @ConversationRound.MaximumMessages messages on this page. Only you will see the reply here.</SmallText>
                             <FormField Text="From message">
@@ -146,8 +158,11 @@
                                 <TextAreaInput @bind-Value="question" Immediate="true" rows="2" maxlength="2000" disabled="@busy"
                                     placeholder="Leave empty for a summary" data-testid="share-agent-question" />
                             </FormField>
-                            <Button Text="Preview private request" Tone="ButtonTone.Default" Disabled="busy" Click="PreviewAsync" data-testid="share-agent-preview" />
+                            <Button Text="Review text and choose files" Tone="ButtonTone.Default" Disabled="busy" Click="PreviewAsync" data-testid="share-agent-preview" />
+                        } else {
+                            <SmallText>Send a message or attach a file before requesting a private review.</SmallText>
                         }
+                    } else {
                         @if (Direct) {
                             @GroupDetails
                         }

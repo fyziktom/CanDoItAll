@@ -41,6 +41,10 @@ public partial class PrivateConversationSharing {
     private Guid agent;
     private Guid actor;
     private SharedThreadAgentReview? review;
+    private bool privateRequest;
+    private ConversationEntry[] privateFiles = [];
+    private readonly List<ConversationEvidence> privateEvidence = [];
+    private bool HasPrivateSource => review?.HasText == true || privateEvidence.Count > 0;
     private ConversationDetail? agentView;
     private Guid firstMessage;
     private Guid lastMessage;
@@ -84,6 +88,9 @@ public partial class PrivateConversationSharing {
     }
 
     private void Clear() {
+        privateRequest = false;
+        privateFiles = [];
+        privateEvidence.Clear();
         operation = Guid.NewGuid();
         completed = null;
         failure = null;
@@ -214,7 +221,16 @@ public partial class PrivateConversationSharing {
         }
     });
 
+    private void ChoosePurpose(bool ask) {
+        if (privateRequest != ask) {
+            privateRequest = ask;
+            ClearAgentReview();
+        }
+    }
+
     private void ClearAgentReview() {
+        privateFiles = [];
+        privateEvidence.Clear();
         review = null;
         answer = null;
         failure = null;
@@ -229,14 +245,34 @@ public partial class PrivateConversationSharing {
             var selection = SharedThreadAgentReview.Capture(view, firstMessage, lastMessage, question);
             await Reviews.RequireAsync(selection.Source, token);
             await Actions.RequireAgentAsync(view.Summary, agent, token);
+            privateFiles = view.Messages.Where(row => row.Attachment is not null && selection.Source.Messages.Contains(row.MessageId)).ToArray();
             review = selection;
         }
     });
 
+    private Task TogglePrivateFileAsync(Guid id) => RunAsync(async token => {
+        if (!privateRequest || review is null || answer is not null || !privateFiles.Any(row => row.MessageId == id)) {
+            return;
+        }
+        if (privateEvidence.RemoveAll(item => item.Asset.MessageId == id) > 0) {
+            operation = Guid.NewGuid();
+            return;
+        }
+        if (privateEvidence.Count >= ConversationRound.MaximumFiles) {
+            throw new ConversationRejectedException("Select up to five files.");
+        }
+        var evidence = await Actions.ReviewFileAsync(Summary.MembershipKey, id, token);
+        token.ThrowIfCancellationRequested();
+        privateEvidence.Add(evidence);
+        operation = Guid.NewGuid();
+    });
+
     private Task ReviewAsync() => RunAsync(async token => {
-        if (review is { } selection && agentView is { } view && answer is null) {
+        if (review is { } selection && agentView is { } view && answer is null && HasPrivateSource) {
             await Reviews.RequireAsync(selection.Source, token);
-            var reply = await Actions.RequestAsync(view.Summary, selection.Source.Messages, selection.Prompt, agent, operation, operation, token);
+            var chosen = privateEvidence.OrderBy(file => Array.IndexOf(selection.Source.Messages, file.Asset.MessageId))
+                .Select(file => file.Asset).ToArray();
+            var reply = await Actions.RequestAsync(view.Summary, selection.Source.Messages, selection.Prompt, agent, operation, operation, token, chosen);
             await Reviews.RequireAsync(selection.Source, token);
             answer = reply;
         }
@@ -250,7 +286,7 @@ public partial class PrivateConversationSharing {
                 $"Group created with {FileCount(selectedFiles.Count)}. The original direct conversation remains private.";
         } else if (mode == Mode.Agent) {
             await Conversations.AddAgentAsync(Summary.MembershipKey, agent, token);
-            completed = "Agent added. Use Ask AI to review the text before sending it to the agent.";
+            completed = "Agent added. Use Ask AI to choose the messages and files to send.";
         } else if (mode == Mode.Person && recipient is { } person) {
             var change = includeHistory ? ConversationMembershipChange.InviteWithHistory : ConversationMembershipChange.Invite;
             await Conversations.ChangeMembershipAsync(Summary.MembershipKey, change, person.UserId, token: token);

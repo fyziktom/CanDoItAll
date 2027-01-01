@@ -39,17 +39,7 @@
 }
 
 @code {
-    internal static string FileIcon(string name) => System.IO.Path.GetExtension(name).ToLowerInvariant() switch {
-        ".xlsx" or ".xls" or ".csv" => "table_chart",
-        ".doc" or ".docx" => "description",
-        ".ppt" or ".pptx" => "slideshow",
-        ".pdf" => "picture_as_pdf",
-        ".png" or ".jpg" or ".jpeg" or ".webp" => "image",
-        ".json" => "data_object",
-        ".mmd" or ".mermaid" => "account_tree",
-        ".txt" or ".log" or ".md" => "article",
-        _ => "attach_file"
-    };
+    internal static string FileIcon(string name) => CanDoItAll.Collaboration.UI.PrivateTaskEvidence.FileIcon(name);
 
     [Parameter, EditorRequired] public ConversationMembershipKey Source { get; set; }
     [Parameter, EditorRequired] public ConversationEntry Entry { get; set; } = default!;
