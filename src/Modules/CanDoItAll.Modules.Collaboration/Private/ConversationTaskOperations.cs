@@ -14,6 +14,7 @@ public sealed record ConversationTaskResult(Guid TaskId, bool Linked);
 public interface IConversationTaskDestination {
     ValueTask AuthorizeAsync(Guid userId, CancellationToken token);
     Task<string> CreateAsync(ConversationPerson actor, Func<CancellationToken, ValueTask> authorizeCommit, CancellationToken token);
+    Task AttachAsync(string node, Guid taskId, Func<CancellationToken, ValueTask> authorize, CancellationToken token);
     Task<Guid?> ResolveAsync(string taskNodeId, CancellationToken token);
 }
 
@@ -71,6 +72,13 @@ public sealed class ConversationTaskOperations(
         }
         await AuthorizeAsync(token);
         if (receipt.LinkMessageId is null) {
+            try {
+                await destination.AttachAsync(task, taskId.Value, AuthorizeAsync, token);
+            } catch (Exception error) when (error is not UnauthorizedAccessException and not OperationCanceledException) {
+                LogFailure(request.OperationId, "files", error);
+                throw new ConversationRejectedException("Task saved. Check file access and retry to finish the attachments and link.");
+            }
+            await AuthorizeAsync(token);
             try {
                 var target = new ConversationReference(ConversationTargetKind.Task, taskId.Value, request.ProjectId, request.LifetimeId);
                 receipt.LinkMessageId = await conversations.SendAsync(new(request.ConversationId, receipt.LinkSubmissionId,

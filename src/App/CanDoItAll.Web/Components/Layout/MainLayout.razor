@@ -133,10 +133,14 @@
                                 <CascadingValue Value="SharedWorkspaceLayout.Attachment" IsFixed="true">
                                     <CascadingValue Value="SharedWorkspaceLayout.ConversationTools" IsFixed="true">
                                         <CascadingValue Name="ConversationArchive" Value="SharedWorkspaceLayout.ConversationArchive" IsFixed="true">
+                                            <CascadingValue Name="WorkUnread" Value="collaborationUnreadCount">
+                                            <CascadingValue Name="ConversationSettings" Value="SharedWorkspaceLayout.SettingsDialog" IsFixed="true">
                                             <CascadingValue Name="FloatingHistory" Value="FloatingHistory" IsFixed="true">
                                                 <CascadingValue Value="@(SharedWorkspaceLayout.TagTools(ChatDefaults.Value))" IsFixed="true">
                                                     @Body
                                                 </CascadingValue>
+                                            </CascadingValue>
+                                            </CascadingValue>
                                             </CascadingValue>
                                         </CascadingValue>
                                     </CascadingValue>
@@ -177,8 +181,8 @@
 </div>
 
 @code {
-    private RenderFragment<EventCallback<string>> FloatingHistory =>
-        append => @<PersonalFloatingChats AppendDraft="append" />;
+    private RenderFragment<(EventCallback<string> Append, EventCallback Return)> FloatingHistory =>
+        slot => @<PersonalFloatingChats AppendDraft="slot.Append" Return="slot.Return" />;
 
     [CascadingParameter] private SharedShellSession? SharedSession { get; set; }
 

@@ -34,9 +34,9 @@ public sealed partial class PrivateConversationService {
             var prior = await (from receipt in db.Set<PrivateStartReceipt>()
                                join chat in chats on receipt.ConversationId equals chat.Id
                                where receipt.UserId == actor.UserId && receipt.SubmissionId == request.SubmissionId
-                               select new { Chat = chat, receipt.Recipients, receipt.AgentIds }).SingleOrDefaultAsync(token);
+                               select new { Chat = chat, receipt.Recipients, receipt.AgentIds, receipt.SourceMembershipId }).SingleOrDefaultAsync(token);
             if (prior is not null) {
-                if (prior.Chat.Kind != request.Kind || prior.Chat.Title != title || !prior.Recipients.SequenceEqual(recipients) ||
+                if (prior.SourceMembershipId.HasValue || prior.Chat.Kind != request.Kind || prior.Chat.Title != title || !prior.Recipients.SequenceEqual(recipients) ||
                     !(prior.AgentIds ?? []).SequenceEqual(agentIds)) {
                     throw new ConversationRejectedException(ReplayConflict, ConversationFailure.SubmissionConflict);
                 }
@@ -76,6 +76,13 @@ public sealed partial class PrivateConversationService {
 
     public Task ChangeMembershipAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId = null,
         Guid? targetMembershipId = null, CancellationToken token = default) =>
+        ChangeMembershipCoreAsync(expected, change, userId, targetMembershipId, false, token);
+
+    public Task InviteWithHistoryAsync(ConversationMembershipKey expected, Guid recipientId, CancellationToken token = default) =>
+        ChangeMembershipCoreAsync(expected, ConversationMembershipChange.Invite, recipientId, null, true, token);
+
+    private Task ChangeMembershipCoreAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId,
+        Guid? targetMembershipId, bool includeHistory, CancellationToken token) =>
         ChangeAsync(expected.ConversationId, token, async (db, chat, member, actor) => {
             if (chat.Kind != ConversationKind.Group) {
                 throw new ConversationRejectedException("Membership changes are available only in a group.");
@@ -90,14 +97,22 @@ public sealed partial class PrivateConversationService {
                         await current.AnyAsync(item => item.UserId == invitee, token)) {
                         throw new ConversationRejectedException("The group is full or this account already has a membership.");
                     }
-                    db.Add(NewMember(await RecipientAsync(invitee, token), expected.ConversationId, now, active: false));
+                    var invitation = NewMember(await RecipientAsync(invitee, token), expected.ConversationId, now, active: false);
+                    if (includeHistory) {
+                        invitation.IncludeHistory = true;
+                        invitation.JoinedAfter = member.JoinedAfter;
+                        invitation.LastRead = member.JoinedAfter;
+                    }
+                    db.Add(invitation);
                     break;
                 case ConversationMembershipChange.Accept when self && member.State == ConversationMembership.Invited:
                     member.State = ConversationMembership.Active;
                     member.DisplayName = actor.DisplayName;
                     member.AcceptedAtUtc = now;
-                    member.JoinedAfter = chat.LastSequence;
-                    member.LastRead = chat.LastSequence;
+                    if (!member.IncludeHistory) {
+                        member.JoinedAfter = chat.LastSequence;
+                        member.LastRead = chat.LastSequence;
+                    }
                     break;
                 case ConversationMembershipChange.Leave when !owner && self:
                     member.EndedAtUtc = now;

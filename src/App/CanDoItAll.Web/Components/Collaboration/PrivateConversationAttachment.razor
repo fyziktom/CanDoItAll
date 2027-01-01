@@ -10,7 +10,7 @@
 @implements IDisposable
 
 @if (Entry.Attachment is { } attachment) {
-    <Button Icon="@(attachment.Thumbnail is null ? "description" : null)" Click="OpenAsync" Disabled="busy"
+    <Button Icon="@(attachment.Thumbnail is null ? FileIcon(attachment.Name) : null)" Click="OpenAsync" Disabled="busy"
             Tone="ButtonTone.Default" Variant="Variant.Text" title="Open file" aria-haspopup="dialog"
             data-testid="private-attachment">
         <Stack GapScale="LayoutGap.Small">
@@ -39,6 +39,18 @@
 }
 
 @code {
+    internal static string FileIcon(string name) => System.IO.Path.GetExtension(name).ToLowerInvariant() switch {
+        ".xlsx" or ".xls" or ".csv" => "table_chart",
+        ".doc" or ".docx" => "description",
+        ".ppt" or ".pptx" => "slideshow",
+        ".pdf" => "picture_as_pdf",
+        ".png" or ".jpg" or ".jpeg" or ".webp" => "image",
+        ".json" => "data_object",
+        ".mmd" or ".mermaid" => "account_tree",
+        ".txt" or ".log" or ".md" => "article",
+        _ => "attach_file"
+    };
+
     [Parameter, EditorRequired] public ConversationMembershipKey Source { get; set; }
     [Parameter, EditorRequired] public ConversationEntry Entry { get; set; } = default!;
     private readonly CancellationTokenSource lifetime = new();

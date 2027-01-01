@@ -106,7 +106,7 @@ internal static class Program {
             var host = existing ?? started!;
             try {
                 await WaitForHostAsync(http, host);
-                var voiceMarker = Path.Combine(Root, "voice-initialized.json");
+                var voiceMarker = Path.Combine(Root, "realtime-voice-initialized.json");
                 if (initial || started is not null && !File.Exists(voiceMarker)) {
                     phase = "opening the isolated profile";
                     await using var owner = await TestApplicationBootstrap.BuildServiceProviderAsync(profile,
@@ -126,7 +126,8 @@ internal static class Program {
                         Write(SeedFile, new Seed(data.Project.Id, data.SummaryDefinition, data.CloudAgent, data.LocalAgent));
                     }
                     phase = "checking the shared workspace voice defaults";
-                    await ConfigureVoiceAsync(scope.ServiceProvider, Read<Seed>(SeedFile));
+                    await ConfigureVoiceAsync(scope.ServiceProvider, Read<Seed>(SeedFile),
+                        initial || !File.Exists(Path.Combine(Root, "voice-initialized.json")));
                     Write(voiceMarker, instance);
                 }
                 Console.WriteLine($"Shared conversations ready at {Address}/conversations");
@@ -151,35 +152,22 @@ internal static class Program {
         }
     }
 
-    private static async Task ConfigureVoiceAsync(IServiceProvider services, Seed seed) {
-        var voice = services.GetRequiredService<IAgentVoiceService>();
-        var settings = await voice.GetSettingsAsync();
-        var microphone = settings.SpeechToText;
-        var speech = settings.TextToSpeech;
-        var addInput = settings.MicrophoneMode == AgentVoiceMicrophoneMode.AfterStop && !microphone.IsEnabled &&
-            microphone.ProviderProfileId is null && microphone.DriverKind == AgentVoiceDriverKind.OpenAi;
-        var addOutput = !speech.IsEnabled && speech.ProviderProfileId is null && speech.DriverKind == AgentVoiceDriverKind.OpenAi;
-        if (!addInput && !addOutput) {
-            return;
-        }
+    private static async Task ConfigureVoiceAsync(IServiceProvider services, Seed seed, bool initialize) {
         var catalog = services.GetRequiredService<IAgentFrameworkWorkspaceService>();
         var agent = (await catalog.ListAgentsAsync(includeTemplates: false)).SingleOrDefault(item => item.Id == seed.CloudAgent);
-        if (agent?.ProviderProfileId is not { } providerId || !(await catalog.ListProvidersAsync()).Any(profile =>
-                profile.Id == providerId && profile.Kind == ProviderKind.OpenAi && profile.IsEnabled &&
-                profile.BaseUrl == "https://api.openai.com/v1" && profile.Name == SharedConversationScenario.CloudProviderName)) {
+        var provider = (await catalog.ListProvidersAsync()).SingleOrDefault(profile =>
+            profile.Id == agent?.ProviderProfileId && profile.Kind == ProviderKind.OpenAi && profile.IsEnabled &&
+            profile.BaseUrl == "https://api.openai.com/v1" && profile.Name == SharedConversationScenario.CloudProviderName);
+        if (provider is null) {
             Console.WriteLine("No matching demo voice provider. Configure voice in workspace settings.");
             return;
         }
-        if (addInput) {
-            microphone.ProviderProfileId = providerId;
-            microphone.IsEnabled = true;
+        var voice = services.GetRequiredService<IAgentVoiceService>();
+        var settings = await voice.GetSettingsAsync();
+        if (SharedConversationScenario.ApplyVoiceDefaults(settings, provider, initialize)) {
+            await voice.SaveSettingsAsync(settings);
+            Console.WriteLine("Updated demo OpenAI Realtime voice routes. Voice requests may incur charges.");
         }
-        if (addOutput) {
-            speech.ProviderProfileId = providerId;
-            speech.IsEnabled = true;
-        }
-        await voice.SaveSettingsAsync(settings);
-        Console.WriteLine("Missing workspace voice routes now use the demo OpenAI provider. Voice requests may incur charges.");
     }
 
     private static Dictionary<string, string?> Configuration(Guid instance, Guid profile, string certificate, string password) {

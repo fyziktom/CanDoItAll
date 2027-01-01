@@ -131,7 +131,7 @@ public sealed class PersonalAgentSummaryLiveBrowserTests {
         Assert.DoesNotContain(Excluded, selection);
         await page.GetByTestId("private-review-draft").FillAsync(answer);
         await page.GetByTestId("private-review-publish").ClickAsync();
-        await page.GetByTestId("private-review-project").SelectOptionAsync(scenario.Project.Id.ToString("D"));
+        await SharedWorkspaceBrowserTests.ChooseConversationProjectAsync(page, "private-review-project", scenario.Project.Id);
         const string title = "Dispatch handover";
         await page.GetByTestId("private-review-title").FillAsync(title);
         await using var db = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>()

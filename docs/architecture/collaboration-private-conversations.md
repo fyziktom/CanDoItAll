@@ -18,15 +18,31 @@ Původní přispěvatelé se při migraci nestávají členy konverzací.
 - Pro dvojici účtů vznikne jediná přímá konverzace. Oba účty v ní mohou číst hned.
 - Skupina pojme nejvýše 50 lidí včetně vlastníka a dosud nepřijatých pozvánek.
   Vlastník zve a odebírá členy. Příjemce pozvánky může přijmout nebo odmítnout.
-  Po přijetí vidí jen zprávy následující po aktuálním konci historie.
+  Bez výslovného zahrnutí historie vidí zprávy až od přijetí. Přístup k předchozím zprávám může nabídnout vlastník při pozvání.
 - Opuštění i odebrání ukončí konkrétní členství. Nové přijetí založí nový rozsah
   čtení. Ověření identifikátoru a stavu členství chrání také změny ze staré karty.
 - Každý člen má vlastní hranici přečtení a archiv. Tlačítko pro přečtení potvrzuje
   konkrétní poslední zprávu. Nová zpráva vrátí archivovanou diskusi do schránky.
-  Soukromé počty v navigaci jsou oddělené od organizačního přehledu.
+  Lokální ikona Conversations shrnuje oba počty, tlačítko Work inbox ukazuje organizační část.
 - Stránka kontroluje změny po pěti sekundách. Historii čte po 50 zprávách
   a podporuje přímý odkaz na zprávu. Rozpracovaný text i pozice při přepínání
   zůstávají v paměti stránky pro konkrétní členství. Obnovení celé stránky je zahodí.
+
+## Sdílení bez změny členství
+
+V nabídce **Share** zvolte podle toho, co příjemce potřebuje udělat.
+
+| Potřeba | Postup | Hranice přístupu |
+| --- | --- | --- |
+| Předat text ke čtení | **Read-only link**, vybrat účet, zkontrolovat kód účtu a dobu 1, 7 či 30 dnů. Odkaz předejte sami. | Odkaz vyžaduje přihlášení vybraného uživatele. V původním vlákně nevznikne zpráva, pozvánka ani záznam nového účastníka. |
+| Zpřístupnit pokračování | Před vytvořením odkazu zapnout **Include new messages**. | Standardně je poslední zpráva pevně určena při vytvoření. Volba přidá i další příspěvky do expirace či odvolání. |
+| Zkontrolovat čtenáře | **My links** ukazuje platnost a první otevření. Přístup lze odvolat. | Znovu se kontroluje identita, platnost a členství autora. Odvolání nezabrání použití textu dříve zkopírovaného mimo aplikaci. |
+| Přizvat kolegu k odpovědi | **Invite person**, následně přijetí pozvánky. | U dvojice vzniká nová skupina s převzatým textem. Soukromá dvojice zůstává samostatná. Z původního chatu se dál automaticky nic nekopíruje. |
+| Soukromě požádat agenta | Vyberte agenta, poslední zprávu rozsahu, počet zpráv a otázku. Zkontrolujte náhled. | Agent dostane vybraný text v mezích 10 zpráv a 4 000 znaků. Pro běžné společné odpovědi jej přidejte jako účastníka skupiny. |
+
+Čtecí odkaz zahrnuje text dostupný sdílejícímu. Neuděluje přístup k původním souborům ani k cílům pracovních odkazů.
+**Excerpts** spravuje dřívější výřezy. Přidělení práva číst celé vlákno a odeslání kontextu modelu jsou dvě nezávislé operace.
+V osobní instanci není dostupné sdílení dalším účtům.
 
 ## Odpovědnost modulů
 
@@ -79,7 +95,25 @@ a ověřte stav v cílovém projektu nebo v Simple Chats. Nový požadavek můž
 vytvořit další blok nebo způsobit další účtování. Uživatelské rozhraní při
 neznámém výsledku automaticky neodesílá podklady znovu.
 
+## Projekty a výběr cíle
+
+Úkoly, publikace souhrnů a uložení souboru používají stejný seznam projektů. Filtr podle stavu a hledání názvu se uplatní před stránkováním.
+Karta zobrazuje stav, roli a fázi. Chybějící oprávnění se projeví už při výběru. Zápis znovu ověří oprávnění i identitu projektu.
+V panelu **Review** lze vybrat kořen nebo otevřít mapu vhodných fází a bloků. Vyhledávání zachovává cestu od kořene ke shodám.
+Jde o omezený pohled na dostupné cíle zápisu. Přesuny a změny struktury patří do editoru projektu.
+
 ## Návrh úkolu z konverzace
+
+Vyberte nejvýše pět souborů z různých zpráv. U každého souboru zkontrolujte jeho zařazení v náhledu. AI dostane obrazová data nebo obsah textu.
+U sešitu XLSX se připraví text s listy, údaji o pozici a hodnotami buněk.
+Pokud sešit přesáhne 20 listů, 500 řádků, 64 sloupců nebo celkový textový limit 24 000 znaků, připravte menší výřez.
+Návrh nepoužívá zkrácené čtení bez upozornění. Přístup k souboru projektu pro model se kontroluje zvlášť.
+Při změně obsahu mezi náhledem a odesláním se vyžaduje nová kontrola.
+
+Volba **Copy original files under this task** určuje publikaci originálů jako podřízených souborů úkolu.
+Projekt tak může poskytnout kopii dalším oprávněným čtenářům. Při výpadku ukládání pokračujte v témže návrhu.
+Potvrzený úkol a již uložené soubory se při opakování znovu nevytvářejí.
+
 
 Agent může navrhnout název, popis, kritéria dokončení, začátek v UTC, délku práce a jméno řešitele.
 Adresář pracovníků se modelu neposílá. Přiřazení vyžaduje jednoznačnou shodu s dostupným aktivním pracovníkem.
@@ -88,6 +122,9 @@ Při ručním zadání se model nevolá. V editoru **Assign details** použijte 
 Tím se změny přenesou do návrhu. **Create task and link** vytvoří úkol v hlavním backlogu a vloží odkaz do konverzace.
 
 ## Návrh tagu nad vybranými zprávami
+
+Nástroj **Tags** umožňuje změnit poslední zprávu, počet předcházejících zpráv ve výběru a použít rychlé značky.
+Například vlajku uloženou jako `marker:flag` najdete opět kliknutím na stejnou ikonu v hledání. Výsledek otevře a zvýrazní přesnou zprávu.
 
 **Find existing** dohledá dřívější tagy podle začátku názvu ve zprávách, které smíte číst.
 **Suggest with AI** připraví náhled instrukcí a vybraných zpráv do 12 000 znaků.
@@ -102,6 +139,17 @@ návrh do pole k úpravě. **Save tag** označí vybrané zprávy pro jejich čt
 Ručně lze přidat tag i bez oprávnění k modelu.
 
 ## Diktování a předčítání
+
+Nový profil OpenAI nabízí živý přepis `gpt-live-transcribe` a čtení `gpt-realtime-2.1-mini`.
+Přístup k poskytovateli a k hlasovým funkcím musí být povolen. Sdílený účet vyžaduje práva pro čtení i spouštění agentů. Bez nich zůstává dostupný textový chat. Mikrofon vedle editoru zobrazí průběžný text.
+Zastavení vloží výsledek do návrhu, zrušení ponechá původní text. Konverzace zprávu sama neodešle.
+Spouštěč sdílené ukázky jednorázově aktualizuje původní ukázkové volby, pokud stále odpovídají původní konfiguraci.
+Ručně vybraná lokální služba i vypnutý hlas zůstávají zachovány.
+
+V ozubeném kolečku **Conversation settings** spravujete hlasy lidí ze svých aktivních konverzací.
+**Notifications** nastavuje přesný počet nebo jen indikaci nepřečtených zpráv v seznamu. **Display** skrývá čas a tlačítka čtení.
+Zobrazení se ukládá pod identitou účtu v daném prohlížeči, hlas osoby v databázi pro dvojici posluchač a mluvčí.
+
 
 V rozhovoru mezi lidmi se používá hlasové nastavení pracovního prostoru.
 Diktování ani předčítání zprávy člověka nespouští agenta. Sdílený účet potřebuje
@@ -143,6 +191,9 @@ Migrace `20261231172347_ConversationContinuity` přidává sedm tabulek pro sdí
 agentní účast, přenosy a potvrzení operací. Nepřepisuje dosavadní zprávy.
 Migrace `20261231211334_ConversationAgentChats` přidává vazby mezi členstvím a agentem,
 původní výběr agentů u potvrzení založení a identitu agenta u odpovědi.
+Migrace `20270101052143_PrivateConversationReadGrants` přidává tabulku `Collaboration_ThreadShares` a volitelný rozsah historie členství.
+Stávajícím uživatelům sama nic nezpřístupňuje. Při nasazení použijte standardní migrace aplikace po záloze profilu.
+
 Migrace `20261231222809_ConversationExperience` přidává přílohy, osobní volby hlasu a kontrolní otisk detailů úkolu.
 Úplný návrhový model zůstává v projektu CanDoItAll.Migrations.PostgreSql.
 Na kopii databáze ověřte nejprve aktualizaci, opakovaný start a oprávnění účtů.

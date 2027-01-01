@@ -24,6 +24,8 @@ public sealed partial class PrivateConversationTests {
         var c = Connect(app, cara);
         var direct = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Direct, "", [ben.UserId]));
         var pair = (await a.OpenAsync(direct))!.Summary.MembershipKey;
+        Assert.True(await a.CanDictateAsync(pair, default));
+        Assert.False(await c.CanDictateAsync(pair, default));
         await a.SetVoicePreferenceAsync(pair, ben.UserId, "echo", default);
         Assert.Empty(await b.VoicePreferencesAsync((await b.OpenAsync(direct))!.Summary.MembershipKey, default));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => c.VoicePreferencesAsync(pair, default));
@@ -34,9 +36,19 @@ public sealed partial class PrivateConversationTests {
         Assert.Empty(await a.VoicePreferencesAsync(team, default));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => a.SetVoicePreferenceAsync(team, ben.UserId, "nova", default));
         var invitation = Assert.Single(await b.ListAsync(), row => row.ConversationId == group);
+        Assert.False(await b.CanDictateAsync(invitation.MembershipKey, default));
         await b.ChangeMembershipAsync(invitation.MembershipKey, ConversationMembershipChange.Accept);
+        Assert.False(await b.CanDictateAsync(invitation.MembershipKey, default));
         Assert.Equal("echo", (await Connect(app, anna).VoicePreferencesAsync(team, default))[ben.UserId]);
-        await a.SetVoicePreferenceAsync(team, ben.UserId, "nova", default);
+        var contacts = await a.VoiceContactsAsync(anna.UserId, ben.DisplayName.ToUpperInvariant(), 0, default);
+        Assert.Equal(ben, Assert.Single(contacts.People));
+        Assert.False(contacts.HasMore);
+        Assert.Equal("echo", contacts.Preferences[ben.UserId]);
+        Assert.Empty((await b.VoiceContactsAsync(ben.UserId, "", 0, default)).Preferences);
+        Assert.Empty((await a.VoiceContactsAsync(anna.UserId, "", 1, default)).People);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => b.VoiceContactsAsync(anna.UserId, "", 0, default));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.SetContactVoiceAsync(anna.UserId, cara.UserId, "nova", default));
+        await a.SetContactVoiceAsync(anna.UserId, ben.UserId, "nova", default);
         Assert.Equal("nova", (await a.VoicePreferencesAsync(pair, default))[ben.UserId]);
         await a.SetVoicePreferenceAsync(pair, ben.UserId, null, default);
         Assert.Empty(await a.VoicePreferencesAsync(team, default));
@@ -335,7 +347,7 @@ public sealed partial class PrivateConversationTests {
     }
 
     [Fact]
-    public async Task Task_receipt_retries_only_the_link_and_never_reissues_an_uncertain_create() {
+    public async Task Task_receipt_retries_files_and_link_and_never_reissues_an_uncertain_create() {
         await using var app = await TestApplication.CreateAsync();
         var links = new Links();
         var a = Connect(app, anna, links);
@@ -345,6 +357,12 @@ public sealed partial class PrivateConversationTests {
             Guid.NewGuid(), Guid.NewGuid(), "Confirm delivery", DateTimeOffset.UtcNow, TimeSpan.FromHours(1));
         ConversationTaskOperations Reopen() => new(app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>(),
             new Accounts(anna, [anna, ben]), Connect(app, anna, links), NullLogger<ConversationTaskOperations>.Instance);
+        destination.FileFailure = true;
+        var saved = await Assert.ThrowsAsync<ConversationRejectedException>(() => Reopen().CreateAsync(request, destination));
+        Assert.Contains("Task saved", saved.Message);
+        Assert.Equal(1, destination.Created);
+        Assert.Empty((await a.OpenAsync(id))!.Messages);
+        destination.FileFailure = false;
         var pending = await Reopen().CreateAsync(request, destination);
         Assert.Equal(destination.TaskId, pending.TaskId);
         Assert.False(pending.Linked);
@@ -373,6 +391,7 @@ public sealed partial class PrivateConversationTests {
     private sealed class Destination : IConversationTaskDestination {
         public Guid TaskId { get; } = Guid.NewGuid();
         public int Created { get; private set; }
+        public bool FileFailure { get; set; }
         public bool LoseConfirmation { get; set; }
         public bool RevokeDuringCreate { get; set; }
         private bool denied;
@@ -386,6 +405,13 @@ public sealed partial class PrivateConversationTests {
             await authorizeCommit(token);
             Created++;
             return LoseConfirmation ? throw new IOException("Lost confirmation") : TaskId.ToString("N");
+        }
+
+        public async Task AttachAsync(string node, Guid taskId, Func<CancellationToken, ValueTask> authorize, CancellationToken token) {
+            await authorize(token);
+            if (FileFailure) {
+                throw new IOException("File unavailable");
+            }
         }
 
         public Task<Guid?> ResolveAsync(string taskNodeId, CancellationToken token) =>

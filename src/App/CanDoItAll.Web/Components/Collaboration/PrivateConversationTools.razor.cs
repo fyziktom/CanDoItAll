@@ -9,6 +9,14 @@ public partial class PrivateConversationTools {
     [Parameter, EditorRequired] public PrivateConversationsPage.ToolContext Context { get; set; } = default!;
     [CascadingParameter] private SharedShellSession? Shell { get; set; }
 
+    private void SelectTaskProject(ConversationLink selected) {
+        if (TaskProject?.Reference != selected.Reference) {
+            projects = [selected];
+            projectId = selected.Reference.Id;
+            ProjectChanged();
+        }
+    }
+
     private enum Tool { None, Project, Agents, Voice, Links, Review, Advice }
 
     private bool CanRecommend => Context.Detail.Summary.Kind == ConversationKind.Direct && Shell?.Account.UserId is { } actor &&

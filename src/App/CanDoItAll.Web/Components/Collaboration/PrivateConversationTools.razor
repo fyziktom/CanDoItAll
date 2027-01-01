@@ -1,3 +1,4 @@
+@using CanDoItAll.Modules.Projects
 @using CanDoItAll.Components.Common
 @using CanDoItAll.Modules.Collaboration
 @using CanDoItAll.Modules.Collaboration.Pages
@@ -11,8 +12,10 @@
 
 <section class="private-tools" aria-label="Conversation tools" data-testid="private-tools">
     <PrivateConversationUpload @key="Context.ComposerId" Context="Context" />
-    <PrivateConversationVoice @key="(Context.ComposerId, Tool.Voice)" ComposerId="Context.ComposerId" Detail="Context.Detail" AppendDraft="Context.AppendDraft"
-                              Visible="@(panel == Tool.Voice)" Disabled="busy" ExpandedChanged="@(value => ChangePanel(value ? Tool.Voice : Tool.None))" />
+    @if (Shell is null || ConversationLinkRegistration.AllowsVoice(Shell.Account)) {
+        <PrivateConversationVoice @key="(Context.ComposerId, Tool.Voice)" ComposerId="Context.ComposerId" Detail="Context.Detail" AppendDraft="Context.AppendDraft"
+                                  Visible="@(panel == Tool.Voice)" Disabled="busy" ExpandedChanged="@(value => ChangePanel(value ? Tool.Voice : Tool.None))" />
+    }
     <Button Text="Task" Icon="add_task" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
             title="Create a project task" aria-expanded="@Expanded(Tool.Project)"
             Click="@(() => ToggleAsync(Tool.Project, ShowTaskAsync))" data-testid="private-task" />
@@ -21,8 +24,11 @@
     <Button Text="Agents" Icon="smart_toy" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
             title="Ask agents and review your history" aria-expanded="@Expanded(Tool.Agents)"
             Click="@(() => ToggleAsync(Tool.Agents, ShowAgentsAsync))" data-testid="private-tools-toggle" />
+    <Button Text="Tags" Icon="label" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(busy || Context.Detail.Messages.Count == 0)"
+            title="Mark a message or range" Click="@(() => Context.TagMessages.InvokeAsync())" data-testid="private-tags" />
+    <PrivateConversationSharing @key="(Context.Detail.Summary.MembershipId, typeof(PrivateConversationSharing))" Context="Context" Disabled="busy" />
     @if (!Context.IsPersonal) {
-        <Button Text="Shared" Icon="share" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+        <Button Text="Excerpts" Icon="share" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
                 title="Manage shared transcripts" aria-expanded="@Expanded(Tool.Links)"
                 Click="@(() => ToggleAsync(Tool.Links, () => ReadGrantsAsync(0)))" data-testid="private-shares" />
     }
@@ -83,43 +89,34 @@
                                     <SmallText>@(taskAgents.Count == 0 ? "No agent available. Enter details below." : "Or enter details below.")</SmallText>
                                 </Cluster>
                             }
-                            <FormField Text="Find project">
-                                <ChildContent>
-                                    <TextInput @bind-Value="search" Immediate="true" maxlength="100" disabled="@busy" data-testid="private-task-search" />
-                                </ChildContent>
-                                <End>
-                                    <Button Text="Find" Disabled="busy" Click="@(() => RunAsync(FindProjectsAsync))" />
-                                </End>
-                            </FormField>
                             <FormField Text="Project · Main backlog">
-                                <SelectInput @bind-Value="projectId" @bind-Value:after="ProjectChanged" disabled="@busy" data-testid="private-task-project">
-                                    <option value="@Guid.Empty">Select a project</option>
-                                    @foreach (var project in projects) {
-                                        <option value="@project.Reference.Id">@project.Label</option>
-                                    }
-                                </SelectInput>
+                                <ConversationProjectPicker TestId="private-task-project" Selected="TaskProject" Disabled="busy"
+                                    Required="@(ProjectWorkspaceFeatures.EditStructure | ProjectWorkspaceFeatures.EditSchedule)"
+                                    SelectedChanged="SelectTaskProject" />
                             </FormField>
                             @if (showTaskSource) {
                                 @if (taskDefaultUnavailable && taskAgent == Guid.Empty) {
                                     <SmallText>The default task agent is unavailable. Choose another authorized agent.</SmallText>
                                 }
-                                <FormField Text="Drafting agent">
-                                    <SelectInput @bind-Value="taskAgent" disabled="@busy" data-testid="private-task-agent">
-                                        @if (taskDefaultUnavailable) {
-                                            <option value="@Guid.Empty">Choose an agent</option>
-                                        }
-                                        @foreach (var agent in taskAgents) {
-                                            <option value="@agent.Id">@agent.Name</option>
-                                        }
-                                    </SelectInput>
-                                </FormField>
-                                <FormField Text="Latest messages">
-                                    <SelectInput @bind-Value="taskCount" @bind-Value:after="CaptureTaskSource" disabled="@busy" data-testid="private-task-count">
-                                        @foreach (var amount in Enumerable.Range(0, TaskMessageLimit + 1)) {
-                                            <option value="@amount">@amount</option>
-                                        }
-                                    </SelectInput>
-                                </FormField>
+                                <div class="task-source-options">
+                                    <FormField Text="Drafting agent">
+                                        <SelectInput @bind-Value="taskAgent" disabled="@busy" data-testid="private-task-agent">
+                                            @if (taskDefaultUnavailable) {
+                                                <option value="@Guid.Empty">Choose an agent</option>
+                                            }
+                                            @foreach (var agent in taskAgents) {
+                                                <option value="@agent.Id">@agent.Name</option>
+                                            }
+                                        </SelectInput>
+                                    </FormField>
+                                    <FormField Text="Latest messages">
+                                        <SelectInput @bind-Value="taskCount" @bind-Value:after="CaptureTaskSource" disabled="@busy" data-testid="private-task-count">
+                                            @foreach (var amount in Enumerable.Range(0, TaskMessageLimit + 1)) {
+                                                <option value="@amount">@amount</option>
+                                            }
+                                        </SelectInput>
+                                    </FormField>
+                                </div>
                                 @if (Context.Detail.HasNewer) {
                                     <SmallText>Return to the latest messages to use them as sources.</SmallText>
                                 }
@@ -133,10 +130,11 @@
                                 <FormField Text="Text sent to the agent">
                                     <TextAreaInput Value="@TaskSourceText" rows="5" readonly data-testid="private-task-source" />
                                 </FormField>
-                                <SmallText>Only this text and task instructions go to the agent. Generation can use credit. No task or message will be posted.</SmallText>
+                                <PrivateTaskEvidence Entries="TaskFiles" Selected="taskEvidence" Toggle="ToggleTaskFileAsync" Disabled="busy" />
+                                <SmallText>The agent receives the selected text, task instructions and any files you include. Generation can use credit. Nothing is posted yet.</SmallText>
                                 <Cluster Gap="LayoutGap.Small">
                                     <Button Text="@(busy ? "Preparing…" : "Generate draft")" Icon="auto_awesome"
-                                            Disabled="@(busy || taskSource is null || projectId == Guid.Empty || taskAgent == Guid.Empty || string.IsNullOrWhiteSpace(TaskSourceText))"
+                                            Disabled="@(busy || taskSource is null || projectId == Guid.Empty || taskAgent == Guid.Empty || (string.IsNullOrWhiteSpace(TaskSourceText) && taskEvidence.Count == 0))"
                                             Click="@(() => RunAsync(GenerateTaskAsync))" data-testid="private-task-generate" />
                                     <Button Text="Enter manually" Tone="ButtonTone.Default" Disabled="busy" Click="EndTaskSource" data-testid="private-task-manual" />
                                 </Cluster>
@@ -158,6 +156,7 @@
                                         <NumberInput TValue="decimal" @bind-Value="hours" min="0.25" max="8760" step="0.25" disabled="@busy" data-testid="private-task-hours" />
                                     </FormField>
                                 </Grid>
+                                <PrivateTaskEvidence Selected="proposedEvidence" @bind-Publish="publishTaskFiles" Disabled="busy" />
                                 <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                                     <Button Text="Assign details" Icon="person_add" Tone="ButtonTone.Default"
                                             Disabled="@(busy || !ValidSchedule)"
@@ -191,7 +190,7 @@
                             <SmallText style="white-space:pre-wrap">@taskNotes</SmallText>
                             <SmallText>Project members will see your confirmed task details. Only a link is posted here.</SmallText>
                             <Cluster Gap="LayoutGap.Small">
-                                <Button Text="@(submitted ? "Check task and retry link" : "Create task and link")" Disabled="busy"
+                                <Button Text="@(submitted ? (publishTaskFiles ? "Retry files and link" : "Check task and retry link") : "Create task and link")" Disabled="busy"
                                         Click="@(() => RunAsync(CommitTaskAsync))" data-testid="private-task-confirm" />
                                 @if (!submitted) {
                                     <Button Text="Edit" Tone="ButtonTone.Default" Click="@(() => request = null)" />

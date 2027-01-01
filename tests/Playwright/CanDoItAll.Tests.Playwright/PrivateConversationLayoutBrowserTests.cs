@@ -3,6 +3,19 @@ using Microsoft.Playwright;
 namespace CanDoItAll.Tests.Playwright;
 
 public sealed partial class SharedWorkspaceBrowserTests {
+    internal static async Task ChooseConversationProjectAsync(IPage page, string trigger, Guid id) {
+        var pick = page.GetByTestId(trigger);
+        await pick.ClickAsync();
+        var dialog = page.GetByTestId("conversation-project-picker");
+        await Assertions.Expect(dialog).ToBeVisibleAsync();
+        var card = dialog.Locator($"[data-testid='conversation-project-card'][data-project='{id:D}']");
+        await Assertions.Expect(card).ToBeEnabledAsync(new() { Timeout = 20000 });
+        await CaptureConversationAsync(page, trigger + "-cards");
+        await card.ClickAsync();
+        await Assertions.Expect(dialog).ToBeHiddenAsync(new() { Timeout = 30000 });
+        await Assertions.Expect(pick).ToHaveAttributeAsync("data-project", id.ToString("D"));
+    }
+
     private static async Task CaptureConversationAsync(IPage page, string state) {
         var directory = Path.Combine(PlaywrightTestHostPaths.RepositoryRoot, "output", "playwright", "collaboration-review");
         Directory.CreateDirectory(directory);

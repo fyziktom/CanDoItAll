@@ -25,18 +25,18 @@ public sealed class PersonalFloatingChatBrowserTests(PlaywrightAppFixture fixtur
         await page.GotoAsync($"{fixture.BaseUrl}/conversations");
         await PlaywrightAppFixture.CompleteDatabaseStartupAsync(page);
         await Assertions.Expect(page.GetByTestId("private-workspace")).ToHaveAttributeAsync("data-interactive", "true", new() { Timeout = 20000 });
+        await Assertions.Expect(page.GetByTestId("private-floating-section")).ToHaveCountAsync(0);
         await SeedAsync(agent, title, lastAnswer);
         await SearchAsync(agent.ToUpperInvariant());
         var rows = page.GetByTestId("private-floating-row");
         await Assertions.Expect(rows).ToHaveCountAsync(20);
         await Assertions.Expect(rows.Filter(new() { HasText = title })).ToHaveCountAsync(0);
         await page.GetByTestId("private-floating-older").ClickAsync();
-        await Assertions.Expect(rows).ToHaveCountAsync(1);
-        await Assertions.Expect(rows).ToContainTextAsync(title);
-        await page.GetByTestId("private-floating-newer").ClickAsync();
-        await Assertions.Expect(rows).ToHaveCountAsync(20);
-        await page.Keyboard.PressAsync("Escape");
-        await Assertions.Expect(page.GetByTestId("private-floating-dialog")).ToBeHiddenAsync();
+        await Assertions.Expect(rows).ToHaveCountAsync(21);
+        await Assertions.Expect(rows.Last).ToContainTextAsync(title);
+        await Assertions.Expect(page.GetByTestId("private-floating-older")).ToHaveCountAsync(0);
+        await page.GetByTestId("private-chats").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-floating-section")).ToHaveCountAsync(0);
 
         var start = await page.GetByTestId("private-title").IsVisibleAsync() ? "private-new" : "private-start-agents";
         await page.GetByTestId(start).ClickAsync();
@@ -58,7 +58,7 @@ public sealed class PersonalFloatingChatBrowserTests(PlaywrightAppFixture fixtur
         await page.GetByTestId("private-floating-before").ClickAsync();
         await Assertions.Expect(messages).ToHaveCountAsync(2);
         await Assertions.Expect(messages.First).ToContainTextAsync("Opening inspection");
-        await Assertions.Expect(page.GetByTestId("private-floating-dialog")).Not.ToContainTextAsync("Internal instruction");
+        await Assertions.Expect(page.GetByTestId("private-floating-section")).Not.ToContainTextAsync("Internal instruction");
         await page.GetByTestId("private-floating-latest").ClickAsync();
         await Assertions.Expect(messages.Last).ToContainTextAsync(lastAnswer);
         await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "personal-floating-history.png") });

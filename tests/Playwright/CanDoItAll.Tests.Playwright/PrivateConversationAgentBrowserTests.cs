@@ -7,6 +7,7 @@ using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Voice;
 using CanDoItAll.Modules.AgentFramework;
 using CanDoItAll.Modules.Security;
+using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.SharedKernel;
 using CanDoItAll.Tests.Support;
@@ -151,6 +152,16 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(page.GetByTestId("private-voice-feedback")).ToContainTextAsync("Voice saved");
         await page.GetByTestId("private-voice").ClickAsync();
         await Assertions.Expect(speaker).ToHaveCountAsync(0);
+        await page.GetByTestId("private-settings").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("private-settings-voice")).ToHaveValueAsync("nova");
+        await page.GetByTestId("private-settings-voice").SelectOptionAsync("");
+        await Assertions.Expect(page.GetByTestId("private-settings-confirmed")).ToContainTextAsync("default restored");
+        await Assertions.Expect(page.GetByTestId("private-settings-voice")).ToHaveValueAsync("");
+        await page.GetByTestId("private-settings-voice").SelectOptionAsync("nova");
+        await Assertions.Expect(page.GetByTestId("private-settings-confirmed")).ToContainTextAsync("Voice saved · nova");
+        await Assertions.Expect(page.GetByTestId("private-settings-voice")).ToHaveValueAsync("nova");
+        await page.Keyboard.PressAsync("Escape");
+        await Assertions.Expect(page.GetByTestId("private-settings-dialog")).ToBeHiddenAsync();
         await page.GetByTestId("private-voice").ClickAsync();
         await Assertions.Expect(speaker).ToHaveValueAsync("nova");
         await Assertions.Expect(page.GetByTestId("private-agent")).ToHaveCountAsync(0);
@@ -185,8 +196,11 @@ public sealed partial class SharedWorkspaceBrowserTests {
     }
 
     private static async Task<(Dictionary<string, string?> Settings, Guid Writer)> CreatePrivatePairAsync(ApiAccessProductionHost shared,
-        string password, bool simpleChat = false, bool projectDiscussion = false) {
+        string password, bool simpleChat = false, bool projectDiscussion = false, int? scannerPort = null) {
         var settings = SharedServiceSettings(shared);
+        if (scannerPort.HasValue) {
+            settings[SharedTransferOptions.SectionName + ":LocalClamAvPort"] = scannerPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         await shared.StartAsync(password, overrides: settings, readinessPath: "/health");
         using var login = await shared.Client.PostAsJsonAsync("/api/access/login", new ApiLoginRequest("admin", password));
         login.EnsureSuccessStatusCode();

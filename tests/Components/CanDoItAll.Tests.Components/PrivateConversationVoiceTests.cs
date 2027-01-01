@@ -52,7 +52,9 @@ public sealed class PrivateConversationVoiceTests : BunitContext {
         await cut.InvokeAsync(() => controls.Finish.InvokeAsync());
         Assert.Empty(appended);
         Assert.Equal(1, owner.Transcriptions);
-        Assert.Contains("Voice stopped", controls.Status);
+        Assert.Contains("Voice access changed", controls.Status);
+        Assert.False(controls.Active);
+        Assert.False(controls.Recording);
     }
 
     [Fact]
@@ -117,7 +119,13 @@ public sealed class PrivateConversationVoiceTests : BunitContext {
         public Task<ConversationVoices> OptionsAsync(ConversationSummary summary, CancellationToken token) =>
             Task.FromResult(new ConversationVoices(Listener, "echo", ["echo", "nova"], new Dictionary<Guid, string>(), "Microphone", "Speech"));
 
-        public Task SaveAsync(ConversationSummary summary, Guid speaker, string? voiceId, CancellationToken token) {
+        public Task<ConversationVoiceDirectory> DirectoryAsync(CancellationToken token, string query = "", int offset = 0) =>
+            throw new NotSupportedException();
+
+        public Task SaveAsync(ConversationSummary summary, Guid speaker, string? voiceId, CancellationToken token) =>
+            SaveAsync(speaker, voiceId, token);
+
+        public Task SaveAsync(Guid speaker, string? voiceId, CancellationToken token) {
             SavedSpeaker = speaker;
             SavedVoice = voiceId;
             return Task.CompletedTask;

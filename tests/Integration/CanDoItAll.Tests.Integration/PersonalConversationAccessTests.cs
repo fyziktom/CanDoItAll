@@ -6,6 +6,7 @@ using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Persistence;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Projects;
+using CanDoItAll.Modules.Workbench;
 using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Web;
 using CanDoItAll.Web.Api;
@@ -24,12 +25,14 @@ public sealed class PersonalConversationAccessTests {
     [Trait("Category", "HostPlatform")]
     public async Task Local_conversation_reopens_with_the_same_agent_and_only_authorized_project_writeback() {
         var circuit = new Circuit();
+        var scanner = new TaskScanner();
         await using var host = await AgentUiAdapterTestHost.CreateAsync(services => {
             services.AddCanDoItAllLlmChatsUi();
             services.AddScoped<IInteractiveAccessPrincipalProvider>(_ => circuit.Auth);
             services.AddScoped<AuthenticationStateProvider>(_ => circuit.Auth);
             services.AddPrivateConversations();
             services.AddPersonalConversationServices();
+            services.AddSingleton<ISharedTransferScanner>(scanner);
             services.AddScoped<IConversationAgentDirectory, ConversationAgentDirectory>();
         });
         await using var scope = host.App.Services.CreateAsyncScope();
@@ -71,10 +74,18 @@ public sealed class PersonalConversationAccessTests {
         var tasks = services.GetRequiredService<IConversationTaskActions>();
         var request = new ConversationTaskRequest(Guid.NewGuid(), id, chat.Summary.MembershipId, project.Value,
             destination.Reference.LifetimeId!.Value, "Verify delivery", DateTimeOffset.UtcNow, TimeSpan.FromHours(1));
-        var details = new ConversationTaskDetails("Reconcile the gate records.", null, null);
+        var details = await ReviewTaskFilesAsync(services, request, chat.Summary.MembershipKey);
+        scanner.BlockChecklist = true;
+        var pending = await Assert.ThrowsAsync<ConversationRejectedException>(() => tasks.CreateAsync(request, details: details));
+        Assert.Contains("Task saved", pending.Message);
+        Assert.DoesNotContain((await conversations.OpenAsync(id))!.Messages, row => row.Reference?.Kind == ConversationTargetKind.Task);
+        scanner.BlockChecklist = false;
         var receipt = await tasks.CreateAsync(request, details: details);
         Assert.True(receipt.Linked);
         Assert.Equal(receipt, await tasks.CreateAsync(request, details: details));
+        var reports = await links.SearchAsync("Operator project / Gate report.csv");
+        Assert.Equal(2, reports.Count(item => item.Reference.Kind == ConversationTargetKind.File));
+        Assert.Single(await links.SearchAsync("Operator project / Checklist.txt"));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => tasks.CreateAsync(request,
             details: details with { Notes = "Changed after approval" }));
         await using var next = host.App.Services.CreateAsyncScope();
@@ -92,6 +103,10 @@ public sealed class PersonalConversationAccessTests {
         var history = services.GetRequiredService<PersonalFloatingChatHistory>();
         var row = Assert.Single((await history.SearchAsync(original.Title, null, default)).Threads);
         Assert.Equal(original.Id, row.Id);
+        var byAgent = await history.SearchAsync("LOCAL reviewer", null, default);
+        Assert.Equal(row, Assert.Single(byAgent.Threads));
+        Assert.False(byAgent.HasOlder);
+        Assert.Empty((await history.SearchAsync("reviewer", row, default)).Threads);
         var visible = (await history.ReadAsync(row, null, default)).Messages;
         Assert.True(visible[0].Clipped);
         Assert.Equal(ConversationLimits.Body - 1, visible[0].Text.Length);
@@ -107,6 +122,33 @@ public sealed class PersonalConversationAccessTests {
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => reopened.OpenAsync(id));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => tasks.CreateAsync(request));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => links.SearchAsync("Operator project"));
+    }
+
+    private static async Task<ConversationTaskDetails> ReviewTaskFilesAsync(IServiceProvider services,
+        ConversationTaskRequest request, ConversationMembershipKey member) {
+        var conversations = services.GetRequiredService<PrivateConversationService>();
+        var files = services.GetRequiredService<ConversationProjectFiles>();
+        var reference = await files.AttachAsync(member, request.ProjectId, request.LifetimeId,
+            "Gate report.csv", "Dock,Count\nN7,383"u8.ToArray(), default);
+        var report = await conversations.SendAsync(new(member.ConversationId, Guid.NewGuid(), "Check this count.", reference, member.MembershipId));
+        var checklist = await conversations.SendFileAsync(member, Guid.NewGuid(), new("Checklist.txt", "N7: 481"u8.ToArray()), default);
+        var selected = await files.ReviewAsync(member, report, default);
+        var direct = await files.ReviewAsync(member, checklist, default);
+        Assert.Contains("383", selected.Text);
+        Assert.Contains("481", direct.Text);
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => files.ForAgentAsync(member,
+            [selected.Asset with { Revision = "Changed" }], default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => files.ForAgentAsync(member with { MembershipId = Guid.NewGuid() },
+            [direct.Asset], default));
+        return new("Reconcile the gate records.", null, null) { Assets = [selected.Asset, direct.Asset] };
+    }
+
+    private sealed class TaskScanner : ISharedTransferScanner {
+        public bool BlockChecklist { get; set; }
+
+        public Task<TransferScanVerdict> ScanAsync(ReadOnlyMemory<byte> archive, CancellationToken token) =>
+            Task.FromResult(BlockChecklist && archive.Span.SequenceEqual("N7: 481"u8)
+                ? TransferScanVerdict.Unavailable : TransferScanVerdict.Clean);
     }
 
     [Fact]

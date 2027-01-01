@@ -13,7 +13,12 @@ public partial class PrivateConversationTools {
     [Inject] private IOptions<ConversationDefaults> TaskDefaults { get; set; } = default!;
     [Inject] private DialogService Dialogs { get; set; } = default!;
 
-    private string search = string.Empty;
+    private readonly List<ConversationEvidence> taskEvidence = [];
+    private IReadOnlyList<ConversationEvidence> proposedEvidence = [];
+    private bool publishTaskFiles;
+    private ConversationEntry[] TaskFiles => Context.Detail.Messages.Where(entry =>
+        taskSource?.MessageIds.Contains(entry.MessageId) == true &&
+        (entry.Attachment is not null || entry.Reference?.Kind == ConversationTargetKind.File)).ToArray();
     private string title = string.Empty;
     private string taskNotes = string.Empty;
     private Guid projectId;
@@ -66,9 +71,6 @@ public partial class PrivateConversationTools {
         if (request is not null) {
             return;
         }
-        if (projects.Count == 0) {
-            await FindProjectsAsync();
-        }
         taskAgents = await Agents.AvailableAsync(lifetime.Token);
         var configured = TaskDefaults.Value.TaskAgentId;
         taskDefaultUnavailable = configured.HasValue && taskAgents.All(item => item.Id != configured);
@@ -78,17 +80,9 @@ public partial class PrivateConversationTools {
     }
 
     private void ProjectChanged() {
+        publishTaskFiles = false;
         taskResource = null;
         taskEstimate = null;
-    }
-
-    private async Task FindProjectsAsync() {
-        projectId = Guid.Empty;
-        ProjectChanged();
-        projects = (await Links.SearchAsync(search, lifetime.Token)).Where(hit => hit.Reference.Kind == ConversationTargetKind.Project).ToArray();
-        if (projects.Count == 1) {
-            projectId = projects[0].Reference.Id;
-        }
     }
 
     private void BeginTaskSource() {
@@ -100,6 +94,7 @@ public partial class PrivateConversationTools {
     }
 
     private void CaptureTaskSource() {
+        taskEvidence.Clear();
         taskSource = null;
         status = null;
         try {
@@ -108,6 +103,17 @@ public partial class PrivateConversationTools {
             status = error.Message;
         }
     }
+
+    private Task ToggleTaskFileAsync(Guid messageId) => RunAsync(async () => {
+        if (taskEvidence.RemoveAll(item => item.Asset.MessageId == messageId) > 0) {
+            return;
+        }
+        if (taskSource?.MembershipId != Context.Detail.Summary.MembershipId || !TaskFiles.Any(file => file.MessageId == messageId)) {
+            throw new ConversationRejectedException("The file selection changed. Review the messages again.");
+        }
+        var file = await Actions.ReviewFileAsync(Context.Detail.Summary.MembershipKey, messageId, lifetime.Token);
+        taskEvidence.Add(file);
+    });
 
     private async Task GenerateTaskAsync() {
         if (taskSource is not { } source || HasTaskInput || request is not null || source.MembershipId != Context.Detail.Summary.MembershipId) {
@@ -118,7 +124,7 @@ public partial class PrivateConversationTools {
             BeginTaskSource();
             throw new ConversationRejectedException("Your unsent draft changed. Review it before including it again.");
         }
-        if (string.IsNullOrWhiteSpace(source.Text) && string.IsNullOrWhiteSpace(draft)) {
+        if (string.IsNullOrWhiteSpace(source.Text) && string.IsNullOrWhiteSpace(draft) && taskEvidence.Count == 0) {
             throw new ConversationRejectedException("Select recent messages or explicitly include your draft.");
         }
         var instruction = ConversationTaskProposal.Instruction(draft);
@@ -128,9 +134,11 @@ public partial class PrivateConversationTools {
         var token = lifetime.Token;
         var options = await Tasks.OptionsAsync(projectId, TaskLifetime, token);
         var response = await Actions.AskAsync(source, ConversationPurpose.Question, instruction,
-            taskAgent, Guid.NewGuid(), token);
+            taskAgent, Guid.NewGuid(), token, evidence: taskEvidence.Select(file => file.Asset).ToArray());
         token.ThrowIfCancellationRequested();
         var proposal = ConversationTaskProposal.Parse(response.Text);
+        proposedEvidence = taskEvidence.ToArray();
+        publishTaskFiles = proposedEvidence.Count > 0;
         title = proposal.Title.Trim();
         taskNotes = proposal.Notes();
         start = proposal.Start() ?? NextStart();
@@ -147,6 +155,7 @@ public partial class PrivateConversationTools {
     }
 
     private void EndTaskSource() {
+        taskEvidence.Clear();
         showTaskSource = false;
         includeTaskDraft = false;
         taskDraft = string.Empty;
@@ -155,6 +164,7 @@ public partial class PrivateConversationTools {
     }
 
     private void ClearTask() {
+        proposedEvidence = [];
         title = string.Empty;
         taskNotes = string.Empty;
         start = NextStart();
@@ -224,8 +234,18 @@ public partial class PrivateConversationTools {
         if (request is null) {
             return;
         }
+        var retry = submitted;
         submitted = true;
-        var result = await Tasks.CreateAsync(request, lifetime.Token, new(taskNotes.Trim(), TaskSelection, taskEstimate));
+        ConversationTaskResult result;
+        try {
+            result = await Tasks.CreateAsync(request, lifetime.Token, new(taskNotes.Trim(), TaskSelection, taskEstimate) {
+                Assets = publishTaskFiles ? proposedEvidence.Select(file => file.Asset).ToArray() : null
+            });
+        } catch (ConversationRejectedException error) when (!retry && error.Failure == ConversationFailure.Unavailable) {
+            request = null;
+            submitted = false;
+            throw;
+        }
         if (!result.Linked) {
             status = "Task created. Retry the link without creating another task.";
             return;

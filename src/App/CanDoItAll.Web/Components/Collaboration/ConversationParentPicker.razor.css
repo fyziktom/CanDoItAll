@@ -1,0 +1,49 @@
+.mindmap {
+    max-height: 58vh;
+    min-height: 14rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 1.25rem;
+    border: 1px solid var(--color-chrome-200);
+    border-radius: .75rem;
+    background: radial-gradient(var(--color-chrome-200) 1px, transparent 1px) 0 0 / 1.125rem 1.125rem;
+}
+.branch, .node {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: max-content;
+}
+.node ::deep button {
+    max-width: 18rem;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+    height: auto;
+}
+.mindmap ::deep .origin {
+    padding: .7rem 1rem;
+    background: var(--tone-info-soft-bg);
+    color: var(--tone-info-soft-fg);
+    border-radius: .75rem;
+    max-width: 16rem;
+}
+.children { padding-left: 1.35rem; position: relative; }
+.children > .branch { padding: .4rem 0 .4rem 1.35rem; }
+.children::before, .children > .branch::before, .children > .branch::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 1.35rem;
+    border-top: 1px solid var(--color-chrome-400);
+}
+.children > .branch::after {
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-top: 0;
+    border-left: 1px solid var(--color-chrome-400);
+}
+.children > .branch:first-child::after { top: 50%; }
+.children > .branch:last-child::after { bottom: 50%; }

@@ -65,7 +65,6 @@ public partial class PrivateConversationSummaryTools {
     private LlmChatDefinitionListItem[] choices = [];
     private string text = "";
     private string search = "";
-    private string projectSearch = "";
     private string title = "";
     private string? status;
 
@@ -125,7 +124,7 @@ public partial class PrivateConversationSummaryTools {
         destinations = null;
         source = null;
         proposal = null;
-        text = title = search = projectSearch = "";
+        text = title = search = "";
     }
 
     private async Task RunAsync(Func<Task> action) {
@@ -260,14 +259,15 @@ public partial class PrivateConversationSummaryTools {
             await ReadParentsAsync();
             return;
         }
-        destinations = (await Links.SearchAsync(projectSearch, lifetime.Token))
-            .Where(hit => hit.Reference.Kind == ConversationTargetKind.Project).ToArray();
-        if (destinations.Length == 0) {
-            status = "No matching projects.";
-        }
+        destinations = [];
+        parent = Guid.Empty;
     }
 
-    private Task ProjectChangedAsync() => RunAsync(ReadParentsAsync);
+    private Task SelectProjectAsync(ConversationLink selected) => RunAsync(async () => {
+        destinations = [selected];
+        project = selected.Reference.Id;
+        await ReadParentsAsync();
+    });
 
     private async Task ReadParentsAsync() {
         ready = false;

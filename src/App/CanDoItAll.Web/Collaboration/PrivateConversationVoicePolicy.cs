@@ -8,10 +8,13 @@ namespace CanDoItAll.Web.Collaboration;
 
 public sealed record ConversationVoices(Guid Listener, string? DefaultVoice, IReadOnlyList<string> Choices,
     IReadOnlyDictionary<Guid, string> Preferences, string? Microphone, string? Speech);
+public sealed record ConversationVoiceDirectory(ConversationVoices Options, IReadOnlyList<ConversationPerson> People, bool HasMore);
 public sealed record PrivateVoiceAccess(Guid? AgentId, AgentVoiceAccessSettings Settings, HistoryCaller Caller,
     Guid? ChatProviderId, DateTimeOffset? AgentRevision, DateTimeOffset? VoiceRevision, string? Microphone, string? Speech, string? VoiceId = null);
 
 public interface IPrivateConversationVoicePolicy {
+    Task<ConversationVoiceDirectory> DirectoryAsync(CancellationToken token, string query = "", int offset = 0);
+    Task SaveAsync(Guid speaker, string? voiceId, CancellationToken token);
     Task<ConversationVoices> OptionsAsync(ConversationSummary summary, CancellationToken token);
     Task SaveAsync(ConversationSummary summary, Guid speaker, string? voiceId, CancellationToken token);
     Task<PrivateVoiceAccess> ResolveAsync(ConversationSummary summary, ConversationEntry? message, CancellationToken token);
@@ -26,7 +29,18 @@ internal delegate Task<(Guid Listener, HistoryCaller Caller)> ReadConversationVo
 
 internal sealed class PrivateConversationVoicePolicy(ReadConversationVoiceAccess readAccess, ReadConversationVoiceCaller readCaller,
     PrivateConversationService conversations, IAgentVoiceService voice, IProviderRuntimeProfileSource providers) : IPrivateConversationVoicePolicy {
+    public async Task<ConversationVoiceDirectory> DirectoryAsync(CancellationToken token, string query = "", int offset = 0) {
+        var options = await ReadOptionsAsync(token);
+        var (people, preferences, more) = await conversations.VoiceContactsAsync(options.Listener, query, offset, token);
+        return new(options with { Preferences = preferences }, people, more);
+    }
+
     public async Task<ConversationVoices> OptionsAsync(ConversationSummary summary, CancellationToken token) {
+        var options = await ReadOptionsAsync(token);
+        return options with { Preferences = await conversations.VoicePreferencesAsync(summary.MembershipKey, token) };
+    }
+
+    private async Task<ConversationVoices> ReadOptionsAsync(CancellationToken token) {
         var (listener, caller) = await readCaller(token);
         var settings = await voice.GetSettingsAsync(token);
         var profile = Profile(settings, new() { CanUseVoiceMode = true }, caller);
@@ -38,16 +52,24 @@ internal sealed class PrivateConversationVoicePolicy(ReadConversationVoiceAccess
             await providers.GetProviderAsync(id, token) is { IsEnabled: true } provider) {
             choices = InferenceServices.Voices(provider, operation, speech.Model);
         }
-        var preferences = await conversations.VoicePreferencesAsync(summary.MembershipKey, token);
-        return new(listener, speech.IsEnabled ? speech.VoiceId : null, choices, preferences, profile.Microphone, profile.Speech);
+        return new(listener, speech.IsEnabled ? speech.VoiceId : null, choices, new Dictionary<Guid, string>(), profile.Microphone, profile.Speech);
     }
 
     public async Task SaveAsync(ConversationSummary summary, Guid speaker, string? voiceId, CancellationToken token) {
-        var options = await OptionsAsync(summary, token);
+        ValidateChoice(await ReadOptionsAsync(token), voiceId);
+        await conversations.SetVoicePreferenceAsync(summary.MembershipKey, speaker, voiceId, token);
+    }
+
+    public async Task SaveAsync(Guid speaker, string? voiceId, CancellationToken token) {
+        var options = await ReadOptionsAsync(token);
+        ValidateChoice(options, voiceId);
+        await conversations.SetContactVoiceAsync(options.Listener, speaker, voiceId, token);
+    }
+
+    private static void ValidateChoice(ConversationVoices options, string? voiceId) {
         if (voiceId is not null && !options.Choices.Contains(voiceId, StringComparer.Ordinal)) {
             throw new ConversationRejectedException("This voice is no longer available. Reopen voice settings.");
         }
-        await conversations.SetVoicePreferenceAsync(summary.MembershipKey, speaker, voiceId, token);
     }
 
     public async Task<PrivateVoiceAccess> ResolveAsync(ConversationSummary summary, ConversationEntry? message, CancellationToken token) {
@@ -86,12 +108,17 @@ internal sealed class PrivateConversationVoicePolicy(ReadConversationVoiceAccess
     }
 
     public async ValueTask VerifyAsync(PrivateVoiceAccess access, ConversationSummary summary, ConversationEntry? message, CancellationToken token) {
-        var window = message is null ? CollaborationMessageWindow.Latest : CollaborationMessageWindow.Around(message.MessageId);
-        var current = await conversations.OpenAsync(summary.ConversationId, window, token);
-        if (current?.Summary.MembershipId != summary.MembershipId ||
-            message is not null && !current.Messages.Any(item => item.MessageId == message.MessageId && item.Body == message.Body &&
-                item.Author.UserId == message.Author.UserId && item.AgentId == message.AgentId)) {
-            throw new UnauthorizedAccessException();
+        if (message is null) {
+            if (!await conversations.CanDictateAsync(summary.MembershipKey, token)) {
+                throw new UnauthorizedAccessException();
+            }
+        } else {
+            var current = await conversations.OpenAsync(summary.ConversationId, CollaborationMessageWindow.Around(message.MessageId), token);
+            if (current?.Summary.MembershipId != summary.MembershipId ||
+                !current.Messages.Any(item => item.MessageId == message.MessageId && item.Body == message.Body &&
+                    item.Author.UserId == message.Author.UserId && item.AgentId == message.AgentId)) {
+                throw new UnauthorizedAccessException();
+            }
         }
         var permission = await ResolveAsync(summary, message, token);
         token.ThrowIfCancellationRequested();

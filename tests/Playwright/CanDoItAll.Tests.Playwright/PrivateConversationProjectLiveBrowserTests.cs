@@ -296,7 +296,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await Assertions.Expect(author.GetByTestId("private-review-draft")).ToHaveValueAsync(approved);
         const string title = "North depot operational handover";
         await author.GetByTestId("private-review-publish").ClickAsync();
-        await author.GetByTestId("private-review-project").SelectOptionAsync(scenario.Project.Id.ToString("D"));
+        await ChooseConversationProjectAsync(author, "private-review-project", scenario.Project.Id);
         await author.GetByTestId("private-review-title").FillAsync(title);
         await using var db = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>()
             .UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);

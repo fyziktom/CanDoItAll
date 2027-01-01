@@ -10,7 +10,7 @@ using CanDoItAll.SharedKernel;
 namespace CanDoItAll.Web.Collaboration;
 
 internal sealed record ConversationProposal(string Text, string Model, LlmChatUsage? Usage);
-internal sealed record ConversationBlockParent(Guid Id, string Key, string Title);
+public sealed record ConversationBlockParent(Guid Id, string Key, string Title, string? ParentKey = null);
 
 internal delegate Task<bool> CanGenerateConversationSummary(Guid userId, CancellationToken token);
 
@@ -112,13 +112,17 @@ internal sealed class ConversationSummaryService(ConversationReviewOperations re
         await conversations.TagAsync(source.ConversationId, source.Messages[^1], tag, source.Messages.Length, token);
     }
 
+    public Task<IReadOnlyList<SharedProjectSummary>> BrowseProjectsAsync(string query, ProjectStatus? status,
+        bool recent, int offset, int count, CancellationToken token) =>
+        projects.BrowseAsync(query, status, recent, offset, count, token);
+
     public async Task<ConversationBlockParent[]> ParentsAsync(ConversationReference target, CancellationToken token) {
         var graph = await structure.ReadAsync(target.Id, token);
         if (target.Kind != ConversationTargetKind.Project || graph.Project.LifetimeId != target.LifetimeId) {
             throw new UnauthorizedAccessException();
         }
         await projects.RequireStructureAsync(graph.Project, write: true, token);
-        return graph.Nodes.Where(IsContainer).Select(node => new ConversationBlockParent(node.RecordId, node.Id, node.Title)).ToArray();
+        return graph.Nodes.Where(IsContainer).Select(node => new ConversationBlockParent(node.RecordId, node.Id, node.Title, node.ParentId)).ToArray();
     }
 
     private static bool IsContainer(SharedStructureItem row) =>

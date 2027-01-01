@@ -98,10 +98,23 @@ internal sealed class PersonalConversationAgents(PersonalConversationAccounts ac
     }
 
     public async Task<ConversationSuggestion> AskAsync(Guid agentId, string prompt, Guid operationId, Func<Task> revalidate,
-        CancellationToken token) {
+        CancellationToken token, IReadOnlyList<LlmAttachment>? attachments = null) {
         var (agent, provider) = await RequireAsync(agentId, token);
+        var messages = new List<LlmMessage> { new(LlmMessageRole.System, agent.Instructions) };
+        if (attachments is { Count: > 0 }) {
+            foreach (var text in attachments.Where(file => file.ContentType == AgentPromptFile.Text)) {
+                messages.Add(new(LlmMessageRole.User, AgentPromptFile.TextPart(text.Name, text.Bytes.AsSpan())));
+            }
+            attachments = attachments.Where(file => file.ContentType != AgentPromptFile.Text).ToArray();
+            if (provider is { Kind: ProviderKind.OpenAi, Transport: ProviderTransportKind.ChatCompletions } &&
+                attachments.Any(file => file.ContentType is AgentPromptFile.Word or AgentPromptFile.Presentation)) {
+                throw new ConversationRejectedException("Use an OpenAI Responses agent for Word or PowerPoint documents.");
+            }
+        }
+        messages.Add(new(LlmMessageRole.User, prompt));
+        var inspection = string.Join("\n\n", messages.Select(message => message.Text));
         if (string.IsNullOrWhiteSpace(prompt) || operationId == Guid.Empty ||
-            (long)agent.Instructions.Length + prompt.Length + 2 > PromptInput.MaximumCharacters) {
+            inspection.Length > PromptInput.MaximumCharacters) {
             throw new ConversationRejectedException("Check the question and the length of the selected conversation.");
         }
         async ValueTask CheckAccessAsync(CancellationToken current) {
@@ -119,7 +132,7 @@ internal sealed class PersonalConversationAgents(PersonalConversationAccounts ac
 
         await CheckAccessAsync(token);
         var permission = await firewall.AuthorizeAsync(PromptChannel.AgentChat,
-            () => new(PromptChannel.AgentChat, $"{agent.Instructions}\n\n{prompt}", agentId) {
+            () => new(PromptChannel.AgentChat, inspection, agentId, HasAttachments: attachments is { Count: > 0 }) {
                 OperationId = operationId, RevalidateAsync = CheckAccessAsync
             }, token);
         if (!permission.Inspection.Allowed) {
@@ -130,7 +143,7 @@ internal sealed class PersonalConversationAgents(PersonalConversationAccounts ac
             await permission.RequireCurrentAsync(current);
         }
         var request = new LlmInvocationRequest(provider, agent.Model,
-            [new(LlmMessageRole.System, agent.Instructions), new(LlmMessageRole.User, prompt)],
+            messages, attachments: attachments,
             timeout: TimeSpan.FromMinutes(3), correlationId: operationId.ToString("N")) {
                 History = new(new(operationId), HistoryWorkload.Agent, Caller),
                 RevalidateAsync = VerifyAsync

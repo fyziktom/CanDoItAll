@@ -21,6 +21,49 @@ public sealed record SharedConversationScenario(Project Project, Guid SummaryDef
     public const string LocalModel = "qwen3:4b";
     public const string KeyVariable = "OPENAI_API_KEY";
 
+    public static bool ApplyVoiceDefaults(AgentVoiceSettings settings, ProviderProfile provider, bool initialize) {
+        if (!ProviderLifecycleRules.IsPublicOpenAi(provider) || !provider.IsEnabled) {
+            throw new InvalidOperationException("An enabled public OpenAI profile is required for the shared voice demo.");
+        }
+        var file = settings.SpeechToText;
+        var live = settings.LiveSpeechToText;
+        var output = settings.TextToSpeech;
+        var seedInput = initialize && !file.IsEnabled && file.ProviderProfileId is null;
+        var upgradeInput = file.IsEnabled && file.ProviderProfileId == provider.Id;
+        var changed = false;
+        if (settings.MicrophoneMode == AgentVoiceMicrophoneMode.AfterStop && !live.IsEnabled && live.ProviderProfileId is null &&
+            file.DriverKind == AgentVoiceDriverKind.OpenAi && file.Model == AgentVoiceDefaults.OpenAiTranscriptionModel &&
+            file.Prompt.Length == 0 && live.Prompt.Length == 0 && live.Language.Length == 0 &&
+            (seedInput || upgradeInput) &&
+            InferenceServices.Allows(provider, AgentProviderOperationKind.TranscribeRealtimeSpeech, AgentVoiceDefaults.OpenAiLiveTranscriptionModel)) {
+            if (seedInput && InferenceServices.Allows(provider, AgentProviderOperationKind.TranscribeSpeech, file.Model)) {
+                file.ProviderProfileId = provider.Id;
+                file.IsEnabled = true;
+            }
+            live.IsEnabled = true;
+            live.ProviderProfileId = provider.Id;
+            live.Model = AgentVoiceDefaults.OpenAiLiveTranscriptionModel;
+            live.Language = file.Language;
+            settings.MicrophoneMode = AgentVoiceMicrophoneMode.Live;
+            changed = true;
+        }
+        var seedOutput = initialize && !output.IsEnabled && output.ProviderProfileId is null &&
+            output.DriverKind is AgentVoiceDriverKind.OpenAi or AgentVoiceDriverKind.OpenAiRealtime;
+        var upgradeOutput = output.IsEnabled && output.ProviderProfileId == provider.Id &&
+            output.DriverKind == AgentVoiceDriverKind.OpenAi && output.Model == AgentVoiceDefaults.OpenAiSpeechModel;
+        if ((seedOutput || upgradeOutput) && output.Instructions.Length == 0 &&
+            InferenceServices.Voices(provider, AgentProviderOperationKind.SynthesizeRealtimeSpeech, AgentVoiceDefaults.OpenAiRealtimeSpeechModel)
+                .Contains(output.VoiceId)) {
+            output.IsEnabled = true;
+            output.DriverKind = AgentVoiceDriverKind.OpenAiRealtime;
+            output.ProviderProfileId = provider.Id;
+            output.Model = AgentVoiceDefaults.OpenAiRealtimeSpeechModel;
+            output.ResponseFormat = AgentVoiceDefaults.WaveFormat;
+            changed = true;
+        }
+        return changed;
+    }
+
     public static string[] EditorScopes => [
         ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects,
         ApiAccessScopeNames.ReadAgents, ApiAccessScopeNames.ExecuteAgents,

@@ -185,7 +185,7 @@ public sealed class AgentVoiceSettings : IJsonOnDeserializing, IJsonOnDeserializ
             }
             LiveSpeechToText ??= AgentVoiceDefaults.CreateLiveSpeechToTextSettings();
             SpeechToText ??= AgentVoiceDefaults.CreateSpeechToTextSettings();
-            TextToSpeech ??= AgentVoiceDefaults.CreateTextToSpeechSettings();
+            TextToSpeech ??= new AgentTextToSpeechSettings();
         }
         if (!IsCompatible() || SchemaVersion == CurrentSchemaVersion &&
             (!SpeechToText.HasExplicitRoute || !TextToSpeech.HasExplicitRoute || !LiveSpeechToText.HasExplicitRoute)) {
@@ -227,13 +227,7 @@ public sealed class AgentVoiceSettings : IJsonOnDeserializing, IJsonOnDeserializ
     /// </summary>
     public string DisclosureText { get; set; } = AgentVoiceDefaults.DisclosureText;
 
-    public static AgentVoiceSettings Default => new()
-    {
-        SpeechToText = AgentVoiceDefaults.CreateSpeechToTextSettings(),
-        TextToSpeech = AgentVoiceDefaults.CreateTextToSpeechSettings(),
-        SampleText = AgentVoiceDefaults.SampleText,
-        DisclosureText = AgentVoiceDefaults.DisclosureText
-    };
+    public static AgentVoiceSettings Default => new();
 }
 
 public static class AgentVoiceDefaults
@@ -313,19 +307,14 @@ public static class AgentVoiceDefaults
         };
     }
 
-    public static AgentTextToSpeechSettings CreateTextToSpeechSettings()
-    {
-        return new AgentTextToSpeechSettings
-        {
-            IsEnabled = false,
-            DriverKind = AgentVoiceDriverKind.OpenAi,
-            ProviderProfileId = null,
-            Model = OpenAiSpeechModel,
-            VoiceId = OpenAiVoiceId,
-            ResponseFormat = ResponseFormat,
-            Instructions = string.Empty
-        };
-    }
+    public static AgentTextToSpeechSettings CreateTextToSpeechSettings() => new() {
+        IsEnabled = false,
+        DriverKind = AgentVoiceDriverKind.OpenAiRealtime,
+        ProviderProfileId = null,
+        Model = OpenAiRealtimeSpeechModel,
+        VoiceId = OpenAiVoiceId,
+        ResponseFormat = WaveFormat
+    };
 }
 
 public static class AgentVoiceSettingsNormalizer

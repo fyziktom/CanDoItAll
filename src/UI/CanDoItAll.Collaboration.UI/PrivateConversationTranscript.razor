@@ -48,11 +48,13 @@ else {
                                 @if (entry.AgentId.HasValue) {
                                     <StatusBadge Tone="info" Text="AI" />
                                 }
-                                <time title="@sent.ToString("g")">@sent.ToString("t")</time>
+                                @if (Display.ShowTimes) {
+                                    <time title="@sent.ToString("g")">@sent.ToString("t")</time>
+                                }
                                 @if (linked) {
                                     <small>Linked message</small>
                                 }
-                                @if (Speech is { } speech && !string.IsNullOrWhiteSpace(entry.Body)) {
+                                @if (Speech is { } speech && (Display.ShowSpeakers || speech.Reading == entry.MessageId) && !string.IsNullOrWhiteSpace(entry.Body)) {
                                     var playing = speech.Reading == entry.MessageId;
                                     <Button Icon="@(playing ? "stop_circle" : "volume_up")" Size="ButtonSize.Small" Tone="ButtonTone.Default"
                                             Class="private-label private-read" Disabled="@(!playing && (busy || speech.Busy || speech.Active))"
@@ -77,8 +79,9 @@ else {
                                                 data-testid="private-open-link" />
                                     }
                                     @foreach (var tag in entry.Tags) {
-                                        <Button Text="@($"#{tag}")" Class="private-topic" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
-                                                Click="@(() => SearchAsync(tag))" title="Find messages with this tag" data-testid="private-topic" />
+                                        var marker = ConversationMarker.From(tag);
+                                        <Button Text="@(marker?.Label ?? $"#{tag}")" Icon="@marker?.Icon" Class="private-topic" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy"
+                                                Click="@(() => SearchAsync(tag))" title="@($"Find messages with #{tag}")" data-tag="@tag" data-testid="private-topic" />
                                     }
                                 </footer>
                             }
@@ -99,6 +102,7 @@ else {
     [CascadingParameter] public RenderFragment<(ConversationMembershipKey Source, ConversationEntry Entry)>? Attachment { get; set; }
     [Parameter, EditorRequired] public IPrivateConversationsView View { get; set; } = default!;
     [Parameter, EditorRequired] public ConversationDetail Detail { get; set; } = default!;
+    [Parameter] public ConversationDisplay Display { get; set; } = new();
     [Parameter] public ConversationVoiceControls? Speech { get; set; }
     private DotNetObjectReference<PrivateConversationTranscript>? receiver;
     private ElementReference viewport;

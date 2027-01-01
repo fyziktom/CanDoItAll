@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_utc": "2026-12-31T22:58:38.759486+00:00",
+  "generated_utc": "2027-01-01T05:42:16.400790+00:00",
   "review_gate": "CI portability-static executable-source baseline",
   "patterns_sha256": "a5aacd07eb879556dee2612ff830e67637d7f41adc0c3b245f2d7e44a439e02e",
   "policy_categories": [
@@ -41,7 +41,7 @@
     "docker-compose.yml",
     "global.json"
   ],
-  "allowance_count": 16821,
+  "allowance_count": 16837,
   "allowances": [
     {
       "path": ".github/copilot-instructions.md",
@@ -7808,6 +7808,12 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Collaboration/ConversationProjectFiles.Evidence.cs",
+      "category": "external-tool",
+      "source_fingerprint": "4c405b36843f8d4f196282073c8f426a4189ac90297c7a08ab38de6b49973cf1",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Collaboration/ConversationRounds.cs",
       "category": "case-policy",
       "source_fingerprint": "3d50e828db6939ec37b8e9e5a2c4cbffff75cc786573bd12efee3fc81e545838",
@@ -7847,12 +7853,6 @@
       "path": "src/App/CanDoItAll.Web/Collaboration/PersonalConversationAgents.cs",
       "category": "case-policy",
       "source_fingerprint": "9c64154c07a54f9f15733d650683a5f262061e5d9f14bda2775646ae650046c5",
-      "count": 1
-    },
-    {
-      "path": "src/App/CanDoItAll.Web/Collaboration/PersonalFloatingChatHistory.cs",
-      "category": "case-policy",
-      "source_fingerprint": "608e960cec3cfb51f1e941ba77d8fc2607be9d1715c39262b4dfb9786da26643",
       "count": 1
     },
     {
@@ -8060,6 +8060,18 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedThreadRoute.cs",
+      "category": "case-policy",
+      "source_fingerprint": "187dd45a9a0f9201f971cd89a9df74d32ca785fadf5841612c6bac4266d884a5",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Collaboration/SharedThreadRoute.cs",
+      "category": "case-policy",
+      "source_fingerprint": "8c746b0a671881a212d7247fd918393f545c8d0d7a71abbcb5133084c9afbcb7",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedWebAuthentication.cs",
       "category": "dataprotection",
       "source_fingerprint": "5ce1ccf9518f17b7375d48223ddbf84c61dcfa69812296278f0bec6ee5aee1c9",
@@ -8114,6 +8126,12 @@
       "count": 1
     },
     {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationParentPicker.razor",
+      "category": "case-policy",
+      "source_fingerprint": "28467e9128d86d91b0af6228bc8e492f28ec873e55d71a2a7a10378150fbec19",
+      "count": 1
+    },
+    {
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationAttachment.razor",
       "category": "external-tool",
       "source_fingerprint": "cda07b8508083163ee680a5b7b2f11c00430cb0394d8e38b50ae6706065806c8",
@@ -8123,6 +8141,12 @@
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationAttachment.razor",
       "category": "external-tool",
       "source_fingerprint": "d59fdf2dd8becc304b7128a7256387ffa584ff22a4b0ecdd66a979fffd224a4f",
+      "count": 1
+    },
+    {
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSharing.razor.cs",
+      "category": "case-policy",
+      "source_fingerprint": "31cc3acdd2ee56718c62feaa8c85b57525faf751ee848a0c4ccb10fc2f8bb783",
       "count": 1
     },
     {
@@ -8458,7 +8482,7 @@
     {
       "path": "src/App/CanDoItAll.Web/Composition/ShellNavigation.cs",
       "category": "process-domain",
-      "source_fingerprint": "96fad1b5bd42c391d3afa794723f84fe80bd275a294c642274588a0a3be9a7cd",
+      "source_fingerprint": "d2d18516a57a103febc0e09a2f901d92a42098b98e07b14063c851d9db421f22",
       "count": 1
     },
     {
@@ -15521,6 +15545,54 @@
       "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20261231222809_ConversationExperience.Designer.cs",
       "category": "process-domain",
       "source_fingerprint": "dbaa62af681571ccc162e546ccef5d45f3a49e3ec678273e43c1d3bc700c9b56",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20270101052143_PrivateConversationReadGrants.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "11dec33f9b77f5e5b1404862f4a82aeba24764960c93d2131a9c6f775f845a77",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20270101052143_PrivateConversationReadGrants.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "16db978ab183379d928435ebd65a2d9c6c8639e571fa915b939500cc8f1b3f7f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20270101052143_PrivateConversationReadGrants.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "31577fbe8df7957b318e99b48a0ed0201d0c91fbffe79727c9d0a9e91dbe3bd0",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20270101052143_PrivateConversationReadGrants.Designer.cs",
+      "category": "absolute-path-field",
+      "source_fingerprint": "d76c7261bc0213adfc9971773f336e55f8c5095bf4144bfba9562c9bfcf8299f",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20270101052143_PrivateConversationReadGrants.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "0810f2a38ac43675626551c3ecb00b460716e33ef66779dec9922a311ffa8b4b",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20270101052143_PrivateConversationReadGrants.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "088bd9f2844bb7b7ca1876605656f5c81224ac6e3d39c7d929950f1167dff9a1",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20270101052143_PrivateConversationReadGrants.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "13cee9476b85616883eb37815ba342b5e2875b07ce6ac97ab25fbc9c0576a8ba",
+      "count": 1
+    },
+    {
+      "path": "src/Foundation/CanDoItAll.Migrations.PostgreSql/Migrations/20270101052143_PrivateConversationReadGrants.Designer.cs",
+      "category": "process-domain",
+      "source_fingerprint": "6fcc2c963e4bafda13934f588663c858e701c5adc7bfd45020e1970dc359ca92",
       "count": 1
     },
     {
@@ -37786,13 +37858,13 @@
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Voice/AgentVoiceModels.cs",
       "category": "permissions",
-      "source_fingerprint": "8dfca3530f71d6bd5393b76c6900a995f83a22bbedc3d81b38e07e79c7477378",
+      "source_fingerprint": "a3ca9730a0a9f16087c07af09d8566c3152cd5933934cc984550272692833f6b",
       "count": 1
     },
     {
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Models/Voice/AgentVoiceModels.cs",
       "category": "permissions",
-      "source_fingerprint": "a3ca9730a0a9f16087c07af09d8566c3152cd5933934cc984550272692833f6b",
+      "source_fingerprint": "dd8be783050c44884eb01af2b0f83e0dfb7247ad55849fdca465832156c7e118",
       "count": 1
     },
     {
@@ -39923,6 +39995,12 @@
       "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Storage/FileSandboxWorkspaceChatProjectionStore.cs",
       "category": "case-policy",
       "source_fingerprint": "baf2ca1aaec8d0a3995c5751e2d85b59ef4b751a6e4ab3d7f62712b5d896d660",
+      "count": 1
+    },
+    {
+      "path": "src/MAF/Common/CanDoItAll.AgentFramework.Persistence/Storage/FileSandboxWorkspaceChatProjectionStore.cs",
+      "category": "case-policy",
+      "source_fingerprint": "e4ff76fb28b0bec4cb386f116605781e3e89cf9308cf3c542796b638831789f8",
       "count": 1
     },
     {
@@ -81184,7 +81262,7 @@
     {
       "path": "src/UI/CanDoItAll.AgentFramework.UI/Settings/VoiceSettingsPresentation.cs",
       "category": "permissions",
-      "source_fingerprint": "ef3f39605f6b1ce613c33235e24b7487c910b9306da0184a0703e39ba239a65f",
+      "source_fingerprint": "d7bcf3c228adb095ef4b585b806eb1743c95a55de1dad6f67df79089570b4680",
       "count": 1
     },
     {
@@ -82340,9 +82418,21 @@
       "count": 1
     },
     {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/ConversationMarker.cs",
+      "category": "case-policy",
+      "source_fingerprint": "639a8bbefe1820e8682eccfbcc46105ff281b374a9530446657510f198174185",
+      "count": 1
+    },
+    {
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
       "category": "case-policy",
       "source_fingerprint": "237b00518aa08bea357e63a4ffcaa630eb0cdc351a43d936f9036e776bc63e2b",
+      "count": 1
+    },
+    {
+      "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor",
+      "category": "process-domain",
+      "source_fingerprint": "04c7717e628768447e0aecfeff3a79c69f594ffaac634458a6ab7ff7ab8d19dc",
       "count": 1
     },
     {
@@ -86524,7 +86614,7 @@
     {
       "path": "tools/Collaboration/Program.cs",
       "category": "path-api",
-      "source_fingerprint": "056f3959b6eb02db1ebd72ad73273baf0345dc5122ee6a9a4e5db8c805451cdd",
+      "source_fingerprint": "04a062dac0d32d188dbbef9c53d61ec3b2a2321ad41834cd71acc1cf851ac1ac",
       "count": 1
     },
     {
@@ -86579,6 +86669,12 @@
       "path": "tools/Collaboration/Program.cs",
       "category": "path-api",
       "source_fingerprint": "682c20f3c102ff0ddd23cb6610b27f748e5e338b0581158ae87f71466b5ec241",
+      "count": 1
+    },
+    {
+      "path": "tools/Collaboration/Program.cs",
+      "category": "path-api",
+      "source_fingerprint": "8e0f86ead8c76dec9ea4e9fbb6fab8e8c2fb99bd3ad49e2d69aea866efb787c0",
       "count": 1
     },
     {

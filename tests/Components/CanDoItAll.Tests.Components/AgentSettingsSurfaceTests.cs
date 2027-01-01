@@ -110,7 +110,9 @@ public sealed class AgentSettingsSurfaceTests {
             IsShared = true,
             Services = [new(AgentProviderOperationKind.SynthesizeSpeech, ["remote-tts"], "remote-tts", ["remote-speaker"])]
         };
-        var initial = new VoiceSettingsValues { SynthesisProviderId = local.Id, SynthesisModel = "tts-1", VoiceId = "alloy" };
+        var initial = new VoiceSettingsValues {
+            SynthesisProviderId = local.Id, SynthesisDriver = AgentVoiceDriverKind.OpenAi, SynthesisModel = "tts-1", VoiceId = "alloy"
+        };
         var presentation = new VoiceSettingsPresentation(1, initial, [local, shared], VoiceSettingsStatus.Ready);
         var cut = context.Render<VoiceSettingsSurface>(p => p.Add(x => x.Presentation, presentation));
         const string picker = "[data-testid='agents-voice-default-voice']";
@@ -127,6 +129,9 @@ public sealed class AgentSettingsSurfaceTests {
         using var context = Context();
         var provider = new VoiceSettingsProvider(Guid.NewGuid(), "OpenAI", "chat") { IsPublicOpenAi = true, SupportsRealtime = true };
         var initial = new VoiceSettingsValues { SynthesisEnabled = true };
+        Assert.Equal(AgentVoiceDriverKind.OpenAiRealtime, initial.SynthesisDriver);
+        Assert.Equal(AgentVoiceDefaults.OpenAiRealtimeSpeechModel, initial.SynthesisModel);
+        Assert.Equal(AgentVoiceDefaults.WaveFormat, initial.ResponseFormat);
         var presentation = new VoiceSettingsPresentation(1, initial, [provider], VoiceSettingsStatus.Ready);
         var cut = context.Render<VoiceSettingsSurface>(p => p.Add(x => x.Presentation, presentation));
         Assert.DoesNotContain(AgentVoiceDefaults.OpenAiSpeechModel, cut.Markup);
@@ -153,7 +158,10 @@ public sealed class AgentSettingsSurfaceTests {
                     AgentVoiceDefaults.OpenAiRealtimeSpeechModel, ["cedar"])
             ]
         };
-        var initial = new VoiceSettingsValues { SynthesisEnabled = true, SynthesisProviderId = provider.Id, SynthesisModel = AgentVoiceDefaults.OpenAiSpeechModel };
+        var initial = new VoiceSettingsValues {
+            SynthesisEnabled = true, SynthesisProviderId = provider.Id, SynthesisDriver = AgentVoiceDriverKind.OpenAi,
+            SynthesisModel = AgentVoiceDefaults.OpenAiSpeechModel
+        };
         var presentation = new VoiceSettingsPresentation(1, initial, [provider], VoiceSettingsStatus.Ready);
         var cut = context.Render<VoiceSettingsSurface>(p => p.Add(x => x.Presentation, presentation));
         Assert.Equal(initial, presentation.Editor.Draft);

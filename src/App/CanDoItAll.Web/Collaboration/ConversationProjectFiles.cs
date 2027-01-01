@@ -4,18 +4,9 @@ using CanDoItAll.Modules.Workbench;
 
 namespace CanDoItAll.Web.Collaboration;
 
-internal sealed class ConversationProjectFiles(SharedProjectPortfolio projects, SharedProjectUploads uploads,
-    IConversationAccounts accounts, IPrivateConversations conversations) {
-    internal async Task<IReadOnlyList<SharedProjectSummary>> DestinationsAsync(string query, CancellationToken token) {
-        var actor = await accounts.RequireCurrentAsync(token);
-        var rows = await projects.SearchAsync(query.Trim(), token);
-        if ((await accounts.RequireCurrentAsync(token)).UserId != actor.UserId) {
-            throw new UnauthorizedAccessException();
-        }
-        return rows.Where(row => row.EffectiveFeatures.HasFlag(SharedProjectUploads.Required))
-            .Take(CollaborationListWindow.Size).ToArray();
-    }
-
+public sealed partial class ConversationProjectFiles(SharedProjectPortfolio projects, SharedProjectUploads uploads,
+    IConversationAccounts accounts, IPrivateConversations conversations, PrivateConversationService attachments,
+    SharedProjectFileAccess projectFiles, ISharedTransferScanner scanner) {
     internal async Task<ConversationReference> AttachAsync(ConversationMembershipKey source, Guid projectId, Guid lifetimeId,
         string name, byte[] content, CancellationToken token) {
         var actor = await accounts.RequireCurrentAsync(token);

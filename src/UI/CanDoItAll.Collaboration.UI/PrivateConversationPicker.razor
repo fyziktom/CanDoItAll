@@ -243,6 +243,7 @@
             <FormField Text="Tag">
                 <TextInput @bind-Value="picker.Query" Immediate="true" maxlength="@ConversationLimits.Tag" data-testid="private-search-query" />
             </FormField>
+            @Markers(picker, true)
             <Button Text="Search messages" Size="ButtonSize.Small" Disabled="@(busy || string.IsNullOrWhiteSpace(picker.Query))"
                     Click="@(() => View.FindAsync(picker))" data-testid="private-search-submit" />
             @foreach (var hit in picker.Hits) {
@@ -255,7 +256,17 @@
         else if (picker.Panel == ConversationPanel.Tag && picker.Entry is { } target) {
             var maximum = MaximumCount(target);
             var valid = picker.TagCount >= 1 && picker.TagCount <= maximum;
-            <SmallText>Through #@target.Sequence · @target.Author.DisplayName · @target.CreatedAtUtc.LocalDateTime.ToString("g")</SmallText>
+            @if (View.Detail is { } active) {
+                <FormField Text="End at this message">
+                    <SelectInput TValue="Guid" Value="@target.MessageId" disabled="@busy" data-testid="private-tag-end"
+                                 ValueChanged="@((Guid id) => View.ShowAsync(ConversationPanel.Tag, active.Messages.First(item => item.MessageId == id)))">
+                        @foreach (var item in active.Messages.Reverse()) {
+                            <option value="@item.MessageId">@MessageLabel(item)</option>
+                        }
+                    </SelectInput>
+                </FormField>
+            }
+            @Markers(picker, false)
             <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
                 <strong>Last messages</strong>
                 @foreach (var count in TagCounts) {
@@ -317,6 +328,26 @@
     [CascadingParameter] public ConversationTagTools? TagTools { get; set; }
     private static readonly int[] TagCounts = [1, 2, 3, 5];
     private bool tagging;
+
+    private static string MessageLabel(ConversationEntry item) {
+        var preview = item.Attachment?.Name ?? item.Body;
+        return $"#{item.Sequence} · {item.Author.DisplayName} · {(preview.Length > 56 ? preview[..56] + "…" : preview)}";
+    }
+
+    private RenderFragment Markers(ConversationPicker picker, bool search) => @<Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+        @foreach (var item in ConversationMarker.Presets) {
+            var active = ConversationMarker.From(picker.Query) == item;
+            <Button Icon="@item.Icon" Text="@(search ? null : item.Label)" title="@($"{item.Label} · #{item.Tag}")" aria-label="@item.Label" aria-pressed="@(active ? "true" : "false")"
+                    Tone="@(active ? ButtonTone.Info : ButtonTone.Default)" Size="ButtonSize.Small"
+                    Disabled="@(View.Loading || View.Saving || tagging)" data-testid="private-marker" data-tag="@item.Tag"
+                    Click="@(() => SelectMarkerAsync(picker, item, search))" />
+        }
+    </Cluster>;
+
+    private Task SelectMarkerAsync(ConversationPicker picker, ConversationMarker item, bool search) {
+        picker.Query = item.Tag;
+        return search ? View.FindAsync(picker) : Task.CompletedTask;
+    }
 
     protected override void OnInitialized() {
         if (TagTools is not null && View.Picker is { Panel: ConversationPanel.Tag, Entry: { } target } picker) {

@@ -23,40 +23,32 @@
                         Accept="@SharedProjectUploads.AcceptedExtensions" Disabled="@busy" Change="Choose"
                         InputTestHookId="private-upload-input" Compact="true" />
             @if (file is { } selected) {
-                <TextBlock Value="@selected.Name" />
+                <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                    <Icon Name="@PrivateConversationAttachment.FileIcon(selected.Name)" />
+                    <TextBlock Value="@selected.Name" />
+                </Cluster>
             }
             <Cluster Gap="LayoutGap.Small">
                 <Button Text="This chat" Icon="forum" Tone="@(projectMode ? ButtonTone.Default : ButtonTone.Info)"
                         Disabled="busy" aria-pressed="@(projectMode ? "false" : "true")" Click="@(() => projectMode = false)" data-testid="private-upload-chat" />
                 <Button Text="Save to project" Icon="folder" Tone="@(projectMode ? ButtonTone.Info : ButtonTone.Default)"
-                        Disabled="busy" aria-pressed="@(projectMode ? "true" : "false")" Click="SelectProjectAsync" data-testid="private-upload-to-project" />
+                        Disabled="busy" aria-pressed="@(projectMode ? "true" : "false")" Click="@(() => projectMode = true)" data-testid="private-upload-to-project" />
             </Cluster>
             @if (!projectMode) {
                 <SmallText>Only people who can read this message can open the file. Your message draft stays separate.</SmallText>
             } else {
                 <SmallText>Project readers may include people outside this chat. Saving adds a link to your draft.</SmallText>
-                <FormField Text="Project name">
-                    <TextInput @bind-Value="query" Immediate="true" Disabled="@busy" maxlength="100" />
-                </FormField>
-                <Button Text="Find projects" Size="ButtonSize.Small" Disabled="@busy" Click="FindAsync" />
                 <FormField Text="Destination">
-                    <SelectInput @bind-Value="destination" disabled="@busy" data-testid="private-upload-project">
-                        <option value="@Guid.Empty">Choose a project</option>
-                        @foreach (var item in choices) {
-                            <option value="@item.Id">@item.Name</option>
-                        }
-                    </SelectInput>
+                    <ConversationProjectPicker TestId="private-upload-project" @bind-Selected="destination"
+                        Required="SharedProjectUploads.Required" Disabled="busy" />
                 </FormField>
-                @if (!busy && choices.Count == 0) {
-                    <SmallText>No matching projects with file editing permission.</SmallText>
-                }
             }
         </Stack>
     </ChildContent>
     <Footer>
         <Cluster Gap="LayoutGap.Small">
             <Button Text="Close" Tone="ButtonTone.Default" Disabled="@busy" Click="Close" />
-            <Button Text="@(projectMode ? "Save file and attach link" : "Send file")" Disabled="@(busy || file is null || projectMode && destination == Guid.Empty)"
+            <Button Text="@(projectMode ? "Save file and attach link" : "Send file")" Disabled="@(busy || file is null || projectMode && destination is null)"
                     Click="SaveAsync" IsBusy="@busy" data-testid="private-upload-save" />
         </Cluster>
     </Footer>
@@ -65,9 +57,7 @@
 @code {
     [Parameter, EditorRequired] public PrivateConversationsPage.ToolContext Context { get; set; } = default!;
     private readonly CancellationTokenSource lifetime = new();
-    private IReadOnlyList<SharedProjectSummary> choices = [];
-    private string query = string.Empty;
-    private Guid destination;
+    private ConversationLink? destination;
     private IBrowserFile? file;
     private string? error;
     private bool busy;
@@ -77,11 +67,6 @@
     private Guid submission;
 
     private void Open() => open = true;
-
-    private Task SelectProjectAsync() {
-        projectMode = true;
-        return FindAsync();
-    }
 
     private void Close() {
         if (!busy) {
@@ -93,9 +78,7 @@
         open = false;
         projectMode = false;
         file = null;
-        choices = [];
-        destination = Guid.Empty;
-        query = string.Empty;
+        destination = null;
         error = null;
     }
 
@@ -108,12 +91,6 @@
             error = "Choose one nonempty file up to 8 MiB.";
         }
     }
-
-    private Task FindAsync() => RunAsync(async token => {
-        choices = [];
-        destination = Guid.Empty;
-        choices = await Files.DestinationsAsync(query, token);
-    });
 
     private Task SaveAsync() => RunAsync(async token => {
         if (file is not { } selected) {
@@ -129,10 +106,10 @@
             await context.Refresh.InvokeAsync();
             return;
         }
-        if (choices.SingleOrDefault(row => row.Id == destination) is not { } project) {
+        if (destination?.Reference is not { LifetimeId: { } lifetimeId } project) {
             throw new ConversationRejectedException("Choose an available project.");
         }
-        var link = await Files.AttachAsync(context.Detail.Summary.MembershipKey, project.Id, project.LifetimeId,
+        var link = await Files.AttachAsync(context.Detail.Summary.MembershipKey, project.Id, lifetimeId,
             selected.Name, content, token);
         file = null;
         if ((await Links.ResolveAsync(link, token))?.Reference != link) {
@@ -157,7 +134,7 @@
         } catch (SharedProjectUploads.RejectedException rejected) {
             error = rejected.Message;
         } catch (UnauthorizedAccessException) {
-            choices = [];
+            destination = null;
             file = null;
             error = "Access changed. Check the destination before trying again.";
         } catch (Exception failure) {

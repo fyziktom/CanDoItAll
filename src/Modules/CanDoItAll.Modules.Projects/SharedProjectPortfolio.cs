@@ -46,7 +46,14 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         return await Visible(context, actor).OrderBy(row => row.Name).ThenBy(row => row.Id).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<SharedProjectSummary>> SearchAsync(string name, CancellationToken token) {
+    public Task<IReadOnlyList<SharedProjectSummary>> SearchAsync(string name, CancellationToken token) =>
+        BrowseAsync(name, null, false, 0, 50, token);
+
+    public async Task<IReadOnlyList<SharedProjectSummary>> BrowseAsync(string name, ProjectStatus? status, bool recent,
+        int offset, int count, CancellationToken token) {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, 50);
         var actor = await session.RequireCurrentAsync(token);
         if (actor is SharedProjectActor.Member { CanReadProjects: false }) {
             return [];
@@ -57,7 +64,11 @@ public sealed class SharedProjectPortfolio(IDbContextFactory<ProjectsDbContext> 
         if (prefix.Length > 0) {
             query = query.Where(project => project.Name.ToUpper().Contains(prefix));
         }
-        var results = await query.OrderBy(project => project.Name).ThenBy(project => project.Id).Take(50).ToArrayAsync(token);
+        if (status.HasValue) {
+            query = query.Where(project => project.Status == status.Value);
+        }
+        var sorted = recent ? query.OrderByDescending(project => project.UpdatedAtUtc) : query.OrderBy(project => project.Name);
+        var results = await sorted.ThenBy(project => project.Id).Skip(offset).Take(count).ToArrayAsync(token);
         if (actor != await session.RequireCurrentAsync(token)) {
             throw new UnauthorizedAccessException();
         }

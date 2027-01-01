@@ -1,4 +1,5 @@
 using Bunit;
+using Bunit.TestDoubles;
 using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Collaboration.Pages;
@@ -31,6 +32,8 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         Services.AddSingleton<IConversationTaskActions>(runtime);
         Services.AddSingleton<IConversationLinks>(runtime);
         ComponentFactories.AddStub<PrivateConversationArchive>();
+        ComponentFactories.AddStub<PrivateConversationSharing>();
+        ComponentFactories.AddStub<ConversationProjectPicker>();
         ComponentFactories.AddStub<PrivateConversationUpload>();
         ComponentFactories.AddStub<PrivateConversationVoice>();
         ComponentFactories.AddStub<PrivateConversationSummaryTools>();
@@ -143,7 +146,7 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         Assert.NotNull(await actions.Ledger.FindAsync(link.Reference!.Id, default));
         await ClickAsync(cut, "Add to request");
         await cut.InvokeAsync(() => cut.Find("textarea").Change("Draft after sharing"));
-        await ClickAsync(cut, "Shared");
+        await ClickAsync(cut, "Excerpts");
         await ClickAsync(cut, "Revoke access");
         Assert.Null(await actions.Ledger.FindAsync(link.Reference.Id, default));
         await ClickAsync(cut, "Agents");
@@ -188,6 +191,48 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         };
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AskAsync(review));
         Assert.Empty(runtime.Calls);
+    }
+
+    [Fact]
+    public void Every_supported_chat_attachment_has_a_file_type_icon() {
+        foreach (var extension in SharedProjectUploads.AcceptedExtensions.Split(',')) {
+            var name = "Attachment" + extension.ToUpperInvariant();
+            Assert.NotEqual("attach_file", PrivateConversationAttachment.FileIcon(name));
+            Assert.NotEmpty(SharedProjectUploads.ContentType(name));
+        }
+    }
+
+    [Fact]
+    public async Task A_file_outside_the_reviewed_messages_is_never_sent() {
+        var review = ConversationReview.From(runtime.Detail, 1);
+        var foreign = new ConversationTaskAsset(runtime.Detail.Messages[0].MessageId, "ledger.xlsx", "untrusted", null);
+        var failure = await Assert.ThrowsAsync<ConversationRejectedException>(() => actions.AskAsync(review,
+            ConversationPurpose.Question, "Compare quantities", runtime.First.Id, Guid.NewGuid(), default, evidence: [foreign]));
+        Assert.Contains("selected files", failure.Message);
+        Assert.Empty(runtime.Calls);
+    }
+
+    [Fact]
+    public void Workbook_review_includes_sheet_names_offsets_and_values_and_rejects_truncated_ranges() {
+        var text = Extract(4);
+        Assert.Contains("Dispatch", text);
+        Assert.Contains("Units", text);
+        Assert.Contains("317", text);
+        Assert.Contains("SEAL84", text);
+        Assert.Contains("Inspection", text);
+        var rejection = Assert.Throws<ConversationRejectedException>(() => Extract(505));
+        Assert.Contains("smaller extract", rejection.Message);
+
+        static string Extract(int countRow) {
+            using var workbook = new ClosedXML.Excel.XLWorkbook();
+            var sheet = workbook.Worksheets.Add("Dispatch");
+            sheet.Cell(3, 2).Value = "Units";
+            sheet.Cell(countRow, 2).Value = 317;
+            workbook.Worksheets.Add("Inspection").Cell(2, 1).Value = "SEAL84";
+            using var stream = new MemoryStream();
+            workbook.SaveAs(stream);
+            return ConversationProjectFiles.ExtractWorkbook("ledger.xlsx", stream.ToArray(), default);
+        }
     }
 
     [Fact]
@@ -316,6 +361,9 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
         var cut = Tools();
         await ClickAsync(cut, "Task");
         await ClickAsync(cut, "Draft with AI");
+        var pick = cut.FindComponent<Stub<ConversationProjectPicker>>().Instance.Parameters.Get(item => item.SelectedChanged);
+        var project = Assert.Single(await ((IConversationLinks)runtime).SearchAsync(string.Empty));
+        await cut.InvokeAsync(() => pick.InvokeAsync(project));
         Assert.Empty(runtime.Calls);
         var pending = runtime.DelayFirst();
         var submit = FindButton(cut, "Generate draft");
@@ -432,7 +480,8 @@ public sealed class PrivateConversationAgentTests : BunitContext, IAsyncLifetime
 
         public Action? BeforeDispatch { get; set; }
 
-        public async Task<ConversationSuggestion> AskAsync(Guid agentId, string prompt, Guid operationId, Func<Task> revalidate, CancellationToken token) {
+        public async Task<ConversationSuggestion> AskAsync(Guid agentId, string prompt, Guid operationId, Func<Task> revalidate, CancellationToken token,
+            IReadOnlyList<CanDoItAll.AgentFramework.Llm.Abstractions.LlmAttachment>? attachments = null) {
             BeforeDispatch?.Invoke();
             await revalidate();
             Calls.Add((agentId, prompt, operationId));

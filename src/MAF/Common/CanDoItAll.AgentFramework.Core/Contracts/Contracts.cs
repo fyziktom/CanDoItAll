@@ -242,8 +242,17 @@ public sealed class AgentDeletionConflictException(
     public AgentDeletionConflictKind Kind { get; } = kind;
 }
 
+public readonly record struct ChatHistoryCursor(DateTimeOffset UpdatedAtUtc, Guid Id);
+public sealed record ChatHistoryQuery(IReadOnlyDictionary<Guid, string> VisibleAgentNames, string Search,
+    ChatHistoryCursor? Before, int Limit);
+public sealed record ChatHistorySession(Guid Id, Guid AgentId, string Title, DateTimeOffset UpdatedAtUtc, int MessageCount);
+
 public interface ISandboxWorkspaceChatQueryStore
 {
+    Task<IReadOnlyList<ChatHistorySession>> SearchChatHistoryAsync(
+        ChatHistoryQuery query,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<ChatSessionSummaryRecord>> ListChatSessionSummariesAsync(
         Guid? agentId = null,
         CancellationToken cancellationToken = default);

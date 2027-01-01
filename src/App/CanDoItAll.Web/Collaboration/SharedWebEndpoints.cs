@@ -55,7 +55,7 @@ internal static class SharedWebEndpoints {
         var authentication = await context.AuthenticateAsync(SharedWebAuthentication.Cookie);
         if (!authentication.Succeeded) {
             if (page || legacy) {
-                context.Response.Redirect(SharedWebAuthentication.LoginPath);
+                context.Response.Redirect(SharedThreadRoute.SignIn(SharedWebAuthentication.LoginPath, SharedThreadRoute.FromPath(path.Value)));
             } else {
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             }
@@ -151,7 +151,8 @@ internal static class SharedWebEndpoints {
                 ? Task.FromResult<IResult>(Results.BadRequest()) : SaveAsync(edit, portfolio, token))
                 .RequireAuthorization(ApiAccessScopeNames.ReadProjects, ApiAccessScopeNames.WriteProjects);
         }
-        app.MapGet(SharedWebAuthentication.LoginPath, () => new RazorComponentResult<SharedSignIn>());
+        app.MapGet(SharedWebAuthentication.LoginPath, (HttpRequest request) =>
+            new RazorComponentResult<SharedSignIn>(new { ThreadShare = SharedThreadRoute.FromRequest(request) }));
         app.MapPost(SharedWebAuthentication.LoginPath, SignInAsync);
         app.MapGet(SharedWebAuthentication.RecoveryPath, () => new RazorComponentResult<SharedSignIn>(new { Recovery = true }));
         app.MapPost(SharedWebAuthentication.RecoveryPath, RequestRecoveryAsync);
@@ -161,8 +162,8 @@ internal static class SharedWebEndpoints {
                 new Microsoft.AspNetCore.Authentication.OpenIdConnect.OpenIdConnectChallengeProperties {
                     Prompt = "login", RedirectUri = SharedWorkspaceNavigation.HomePath
                 }, [SharedWebAuthentication.Federation]));
-            app.MapGet(SharedWebAuthentication.ExternalLoginPath, () => Results.Challenge(
-                new AuthenticationProperties { RedirectUri = SharedWorkspaceNavigation.HomePath }, [SharedWebAuthentication.Federation]));
+            app.MapGet(SharedWebAuthentication.ExternalLoginPath, (HttpRequest request) => Results.Challenge(
+                new AuthenticationProperties { RedirectUri = SharedThreadRoute.AfterSignIn(request) }, [SharedWebAuthentication.Federation]));
         }
         app.MapRazorComponents<App>().AddAdditionalAssemblies(Composition.ModuleAssemblies.All).AddInteractiveServerRenderMode();
     }
@@ -211,19 +212,22 @@ internal static class SharedWebEndpoints {
             }
             var session = await sessions.OpenPasswordSessionAsync(credentials, context.RequestAborted);
             if (session is null) {
-                return Denied();
+                return Denied(context.Request);
             }
             await context.SignInAsync(SharedWebAuthentication.Cookie, SharedWebAuthentication.SessionTicket(session.Id),
                 new AuthenticationProperties { ExpiresUtc = session.ExpiresAtUtc, AllowRefresh = false });
-            return Results.LocalRedirect(SharedWorkspaceNavigation.HomePath);
+            return Results.LocalRedirect(SharedThreadRoute.AfterSignIn(context.Request));
         } catch (ArgumentException) {
-            return Denied();
+            return Denied(context.Request);
         } catch (ApiLoginBusyException) {
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         }
     }
 
-    private static IResult Denied() => new RazorComponentResult<SharedSignIn>(new { Failed = true }) { StatusCode = StatusCodes.Status401Unauthorized };
+    private static IResult Denied(HttpRequest request) =>
+        new RazorComponentResult<SharedSignIn>(new { Failed = true, ThreadShare = SharedThreadRoute.FromRequest(request) }) {
+            StatusCode = StatusCodes.Status401Unauthorized
+        };
 
     private static async Task<IResult> SignOutAsync(HttpContext context, IAntiforgery antiforgery, IApiTokenRegistry registry, TimeProvider clock) {
         if (!await antiforgery.IsRequestValidAsync(context)) {

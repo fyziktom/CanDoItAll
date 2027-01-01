@@ -1,3 +1,30 @@
+.conversation-sections {
+    display: grid;
+    grid-template-columns: 1fr 1.55fr;
+    gap: .375rem;
+    width: 100%;
+    margin-bottom: .5rem;
+    padding-bottom: .625rem;
+    border-bottom: 1px solid var(--color-chrome-200);
+}
+
+.conversation-workspace:not([hidden]) {
+    display: contents;
+}
+
+.live-caption {
+    display: flex;
+    flex-direction: column-reverse;
+    max-height: 5.5rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    border-inline-start: 3px solid var(--tone-info-soft-fg);
+    background: var(--tone-info-soft-bg);
+    color: var(--tone-info-soft-fg);
+    padding: .5rem .75rem;
+}
+
 .private-layout {
     display: contents;
 }

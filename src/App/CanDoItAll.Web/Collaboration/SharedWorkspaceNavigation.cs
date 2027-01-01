@@ -54,7 +54,7 @@ internal sealed class SharedWorkspaceNavigation : IShellNavigationContributor {
         if (route == LegacyPath) {
             return SharedWorkspacePage.Unavailable;
         }
-        if (route == PrivateConversationsPage.RoutePath ||
+        if (route == PrivateConversationsPage.RoutePath || SharedThreadRoute.FromPath(route).HasValue ||
             route.Split('/') is ["", "conversations", "transcript" or "contact" or "workflow-run" or "process-run", var grant] &&
                 Guid.TryParseExact(grant, "D", out _)) {
             return SharedConversationAccounts.IsPerson(account) ? SharedWorkspacePage.Native : SharedWorkspacePage.Unavailable;

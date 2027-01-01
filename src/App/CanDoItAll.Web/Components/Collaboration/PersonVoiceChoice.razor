@@ -1,0 +1,27 @@
+@using CanDoItAll.Web.Collaboration
+@using CanDoItAll.Modules.Collaboration
+@{
+    var chosen = Options.Preferences.GetValueOrDefault(Person.UserId);
+}
+<FormField Text="@Person.DisplayName">
+    <SelectInput @key="(Person.UserId, Options)" TValue="string" Value="@(chosen ?? string.Empty)"
+                 ValueChanged="@((string? id) => Changed.InvokeAsync(id))"
+                 disabled="@(Disabled || Options.Choices.Count == 0 && chosen is null)"
+                 aria-label="@($"Voice for {Person.DisplayName}")" data-testid="@TestId">
+        <option value="">Workspace default</option>
+        @if (chosen is not null && !Options.Choices.Contains(chosen)) {
+            <option value="@chosen" disabled>Unavailable · @chosen</option>
+        }
+        @foreach (var id in Options.Choices) {
+            <option value="@id">@id</option>
+        }
+    </SelectInput>
+</FormField>
+
+@code {
+    [Parameter, EditorRequired] public ConversationPerson Person { get; set; } = default!;
+    [Parameter, EditorRequired] public ConversationVoices Options { get; set; } = default!;
+    [Parameter, EditorRequired] public EventCallback<string?> Changed { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string TestId { get; set; } = "private-voice-person";
+}

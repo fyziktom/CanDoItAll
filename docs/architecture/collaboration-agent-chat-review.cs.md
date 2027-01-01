@@ -4,12 +4,17 @@ Kontrola [původních bodů M04 až M54](collaboration-conversations-plan.cs.md)
 
 ## Kudy vstoupit
 
-- **Collaboration** slouží ke schválení a eskalacím. **New item** otevře formulář a následnou kontrolu před uložením. Počet účastníků otevře karty přispěvatelů. Příspěvek ve společné frontě neposkytuje soukromí členského chatu.
-- **Conversations** nabízí zprávy, tagy a práci nad konkrétní diskusí. V záhlaví Collaboration otevře průvodce tlačítko **New AI chat**. Z nabídky Conversations vyberte v osobním profilu **New agent chat**, ve sdíleném **New conversation → Chat with agents**. V prvním kroku vyhledejte jednoho až tři agenty, ve druhém zvolte název. Ve sdílené instanci můžete přizvat další účty. Pozvaný vidí obsah až od přijetí.
+- V osobním profilu otevřete **Conversations**. Tlačítko **Floating chats** teprve při otevření načte posledních dvacet dostupných relací. **Load more** přidá další stránku. Do zprávy se přenese jen vybraný text. Při návratu zůstane zachován rozepsaný koncept.
+- **Work inbox** slouží ke schválení a eskalacím. **New item** otevře formulář a následnou kontrolu před uložením. Počet účastníků otevře karty přispěvatelů. Příspěvek ve společné frontě neposkytuje soukromí členského chatu.
+- **Conversations** nabízí zprávy, tagy a práci nad konkrétní diskusí. V záhlaví Work inbox otevře průvodce tlačítko **New AI chat**. Z nabídky Conversations vyberte v osobním profilu **New agent chat**, ve sdíleném **New conversation → Chat with agents**. V prvním kroku vyhledejte jednoho až tři agenty, ve druhém zvolte název. Ve sdílené instanci můžete přizvat další účty. Při pozvání lze výslovně zahrnout historii.
 - **Send** zveřejní běžnou zprávu. **Ask AI** ukazuje text posílaný vybraným agentům a počet lidí v diskusi. Žádost se spouští až po potvrzení. Odpověď rozlišuje jméno a označení AI. **Agents** na pravém okraji slouží také k soukromé práci s historií a návrhy.
 - **Review** připraví výběr pro souhrn. Po kontrole zdrojových částí a výsledného textu zvolte projekt a cílový blok. Čtenáři projektu mohou mít širší přístup než členové diskuse. Přenášejte pouze text určený jim.
 
 ## Co vyzkoušet při běžné práci
+
+- Předejte třetímu účtu odkaz pro čtení. Ověřte nesprávný účet, první otevření, hranici dalších zpráv a odvolání při otevřené stránce. [Rozhodování mezi odkazem, pozvánkou a agentem](collaboration-private-conversations.md#sdílení-bez-změny-členství) zahrnuje i viditelnost souborů.
+- Pošlete obrázek a sešit s rozdílnými počty ze dvou účtů. Před vytvořením návrhu zkontrolujte skutečné podklady. Po potvrzení ověřte hodnoty v popisu, řešitele a oba originály pod úkolem.
+- V **Review** vyhledejte cílový projekt přes kartu, najděte v mapě dříve uložený blok a ověřte umístění souhrnu. V **Tags** označte starší zprávu vlajkou a otevřete ji po obnovení stránky přes hledání.
 
 - V osobní instanci otevřete **Conversations**. Nejnovější dostupný aktivní chat se vybere bez označení za přečtený. Po výběru chatu jsou vpravo nástroje pro dané vlákno. **Floating chats** je dostupné i před založením první konverzace. Pokračování otevře původní relaci v aktuálním pracovním prostoru. **Add to draft** ponechá odeslání na vás.
 - V rozhovoru s Borisem zvolte **Voice**, vyberte jeho hlas a otevřete s ním další vlákno. Volba patří jen vašemu účtu. Vyzkoušejte také **Workspace default**. U agenta zkontrolujte jeho hlasový profil v nastavení agenta.

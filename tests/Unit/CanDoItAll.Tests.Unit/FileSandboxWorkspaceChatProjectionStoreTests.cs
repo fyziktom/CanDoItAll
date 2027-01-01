@@ -67,6 +67,51 @@ public sealed class FileSandboxWorkspaceChatProjectionStoreTests
     }
 
     [Fact]
+    public async Task Chat_history_pages_filter_before_limiting_respect_ties_and_never_load_previews_or_run_details() {
+        var root = TestFileSystem.CreateTemporaryRoot("agent-chat-title-search");
+        try {
+            var reads = new List<FileSandboxWorkspacePhysicalJsonRead>();
+            var layout = new FileSandboxWorkspaceStorageLayout(root);
+            var files = new FileSandboxWorkspaceJsonStore(new FileSandboxWorkspaceJsonReadDiagnostics(reads.Add));
+            var store = new FileSandboxWorkspaceChatProjectionStore(layout, files);
+            var owner = Guid.NewGuid();
+            var other = Guid.NewGuid();
+            var now = DateTimeOffset.UtcNow;
+            var older = CreateSessionSummary(owner, "Release report") with { MessageCount = 2, UpdatedAtUtc = now.AddDays(-1) };
+            var sameTime = CreateSessionSummary(owner, "Delivery") with { MessageCount = 1, UpdatedAtUtc = now };
+            var tied = new[] { sameTime, sameTime with { Id = Guid.NewGuid() } }.OrderBy(row => row.Id).ToArray();
+            var hidden = CreateSessionSummary(other, "Release report") with { MessageCount = 2, UpdatedAtUtc = now.AddDays(1) };
+            var empty = CreateSessionSummary(owner, "Empty") with { UpdatedAtUtc = now.AddDays(1) };
+            Task PublishAsync(params ChatSessionSummaryRecord[] rows) =>
+                files.WriteJsonAtomicallyAsync(layout.ExecutionChatIndexPath,
+                    new ExecutionChatIndex("1.0", 1, now, rows, [CreateRunSummary(other, hidden.Id)]), default);
+            await PublishAsync(older, hidden, tied[1], empty, tied[0]);
+            var query = new ChatHistoryQuery(new Dictionary<Guid, string> { [owner] = "Release manager" }, " MANAGER ", null, 1);
+            var first = Assert.Single(await store.SearchChatHistoryAsync(query, default));
+            Assert.Equal(tied[0].Id, first.Id);
+            var read = Assert.Single(reads);
+            Assert.Equal(layout.ExecutionChatIndexPath, read.FullPath);
+            Assert.NotEqual(typeof(ExecutionChatIndex), read.PayloadType);
+            reads.Clear();
+            var next = await store.SearchChatHistoryAsync(query with { Before = new(now, first.Id), Limit = 2 }, default);
+            Assert.Equal([tied[1].Id, older.Id], next.Select(row => row.Id));
+            var filtered = await store.SearchChatHistoryAsync(query with { Search = "RePoRt" }, default);
+            Assert.Equal(older.Id, Assert.Single(filtered).Id);
+            Assert.Empty(await store.SearchChatHistoryAsync(query with { Before = new(older.UpdatedAtUtc, older.Id) }, default));
+            var otherScope = query with { VisibleAgentNames = new Dictionary<Guid, string> { [other] = "Director" }, Search = "" };
+            Assert.Equal(hidden.Id, Assert.Single(await store.SearchChatHistoryAsync(otherScope, default)).Id);
+            Assert.Empty(reads);
+            await PublishAsync(older);
+            Assert.Equal(older.Id, Assert.Single(await store.SearchChatHistoryAsync(query, default)).Id);
+            Assert.Single(reads);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.SearchChatHistoryAsync(query with { Limit = 0 }, default));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.SearchChatHistoryAsync(query, new(true)));
+        } finally {
+            TestFileSystem.DeleteDirectoryWithRetry(root);
+        }
+    }
+
+    [Fact]
     public async Task Missing_chat_index_is_rebuilt_once_from_canonical_records_and_persisted()
     {
         var rootPath = TestFileSystem.CreateTemporaryRoot("agent-chat-index-recovery");

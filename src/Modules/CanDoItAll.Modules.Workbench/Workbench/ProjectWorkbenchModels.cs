@@ -276,6 +276,8 @@ public sealed record ProjectCalendarLoadResult(
     public bool IsSuccess => Surface is not null;
 }
 
+internal sealed record ProjectTaskAssetTarget(string ParentKey, Guid TaskId, Guid AssetId);
+
 public sealed record ProjectObjectCreateRequest(
     ProjectObjectType ObjectType,
     string Title,
@@ -298,6 +300,9 @@ public sealed record ProjectObjectCreateRequest(
         ProjectObjectTaskPricingInitialization.ClearAuthoritativePricing) {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProjectNodeInitialSignals? InitialSignals { get; init; }
+
+    [JsonIgnore]
+    internal ProjectTaskAssetTarget? TaskAsset { get; init; }
 
     [JsonIgnore]
     public IReadOnlyList<ProjectStructureNode> ExpectedParticipants { get; init; } = [];
@@ -802,6 +807,23 @@ public sealed partial class ProjectWorkbenchService(
         if (contribution is not null) {
             await ValidateWorkflowContributionTargetAsync(dbContext, projectId, normalizedParentNodeKey, contribution, request, cancellationToken);
         }
+        if (request.TaskAsset is { } asset) {
+            if (request.ObjectType != ProjectObjectType.File || request.Media is null || request.ExpectedProjectAdmission is null ||
+                normalizedParentNodeKey != asset.ParentKey || !existingNodes.Any(row => row.Id == asset.TaskId &&
+                    row.NodeKey == asset.ParentKey && row.ObjectType == ProjectObjectType.WorkItem && row.ProjectId == projectId)) {
+                throw new InvalidOperationException("The task is no longer available for attachments.");
+            }
+            if (existingNodes.SingleOrDefault(row => row.Id == asset.AssetId) is { } existing) {
+                if (existing.ProjectId != projectId || existing.ParentNodeKey != asset.ParentKey ||
+                    existing.ObjectType != ProjectObjectType.File || existing.Title != request.Title) {
+                    throw new InvalidOperationException("The saved attachment no longer matches the task.");
+                }
+                if (authorizeCommit is not null) {
+                    await authorizeCommit(cancellationToken);
+                }
+                return new(ProjectWorkbenchNodeMapper.MapStructureNode(existing), null, false, false);
+            }
+        }
         EnsureCanonicalTaskResourceChildAllowed(
             normalizedParentNodeKey,
             request.ObjectType,
@@ -851,7 +873,7 @@ public sealed partial class ProjectWorkbenchService(
 
         var record = new ProjectObjectRecord
         {
-            Id = processAsset?.Plan.NativeObjectId ?? Guid.NewGuid(),
+            Id = processAsset?.Plan.NativeObjectId ?? request.TaskAsset?.AssetId ?? Guid.NewGuid(),
             ProjectId = projectId,
             NodeKey = processAsset is null ? $"custom:{Guid.NewGuid():N}" : ProcessAssetNodeKey(processAsset.Plan.NativeObjectId),
             ObjectType = request.ObjectType,

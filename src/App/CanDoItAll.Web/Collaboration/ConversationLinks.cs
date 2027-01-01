@@ -9,6 +9,9 @@ using CanDoItAll.SharedKernel;
 namespace CanDoItAll.Web.Collaboration;
 
 internal static class ConversationLinkRegistration {
+    internal static bool AllowsVoice(ApiSessionIdentity account) =>
+        account.Scopes.Contains(ApiAccessScopeNames.ReadAgents) && account.Scopes.Contains(ApiAccessScopeNames.ExecuteAgents);
+
     public static IServiceCollection AddConversationLinks(this IServiceCollection services) {
         services.AddScoped<IConversationLinks, ConversationLinks>();
         services.AddScoped<SharedWorkLinks>();
@@ -24,8 +27,7 @@ internal static class ConversationLinkRegistration {
             return async token => {
                 var person = await accounts.RequireCurrentAsync(token);
                 var (account, caller) = await session.RequireAgentSessionAsync(token);
-                if (account.UserId != person.UserId || !account.Scopes.Contains(ApiAccessScopeNames.ReadAgents) ||
-                    !account.Scopes.Contains(ApiAccessScopeNames.ExecuteAgents)) {
+                if (account.UserId != person.UserId || !AllowsVoice(account)) {
                     throw new UnauthorizedAccessException();
                 }
                 return (person.UserId, caller);

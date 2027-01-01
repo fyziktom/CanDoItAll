@@ -6509,7 +6509,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs",
       "path": "src/App/CanDoItAll.Web/Collaboration/SharedWebEndpoints.cs",
-      "sha256_lf": "59b7df5d7ad9ae8d274df765230b5f422cb7b94370b90302f461d4e23e4bf555",
+      "sha256_lf": "ae34a4ca49112ffca894387963feaf9aded8dbdbfdb58dd9317960bc912e8fe5",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Collaboration.SharedWebEndpoints",
@@ -6693,7 +6693,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
-      "sha256_lf": "df229f7ea15b1a7346cda35f1404b5c605401fe17a7fff9223f6081843daff7b",
+      "sha256_lf": "eac458b446d0d003cc757089038607f93242d2d5e6498f09e9bfd14f0cdcd16a",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSummaryTools",
@@ -6713,7 +6713,9 @@
         "SmallText",
         "TextAreaInput",
         "Cluster",
-        "TextInput"
+        "TextInput",
+        "ConversationProjectPicker",
+        "ConversationParentPicker"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -6723,7 +6725,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor.cs",
-      "sha256_lf": "06aaf6ab9cd538d9dc98750d7c2a770137e6d3623f19eeb09c3c1506f6f54686",
+      "sha256_lf": "ee6408da3262037483713379c9bfaa2d03b90de64b3fed9f879c28669100cd65",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSummaryTools",
@@ -6761,9 +6763,29 @@
       "rationale": "Coordinates current agent access, read-only grants, result recovery and local suggestions for the active membership. Closing the panel cancels outstanding suggestion checks."
     },
     {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSharing.razor.cs",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSharing.razor.cs",
+      "sha256_lf": "b3973999f4637c2cb9d793afe2970271cef6dfd66be2ab6fd739bbdecbfa072f",
+      "kind": "CS_RENDER_OR_ACTIVATION",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSharing",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSharing.razor"
+      ],
+      "native_owner": "PrivateConversationService",
+      "visual_owner": "PrivateConversationSharing",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Issues and revokes read access and prepares explicit history and agent reviews."
+    },
+    {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.Tasks.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.Tasks.cs",
-      "sha256_lf": "fd9d4f6c5c1622051efd536a6bb5d5ed62bcd2e769b3e0e9d526c488f5f143e8",
+      "sha256_lf": "7def7d690037dce291fd046561ac5d845c815d38f28583512c53f37d783dad4c",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
@@ -6785,7 +6807,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
-      "sha256_lf": "4b46dd20e540d6830785cb5751f093a3125629b567fc3709e780f221dd248f49",
+      "sha256_lf": "cef0c9bb7e3379c49b8a937082917b24507e2451b1659d00eff57622a8197970",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
@@ -6813,7 +6835,10 @@
         "TextAreaInput",
         "CheckBox",
         "Grid",
-        "NumberInput"
+        "NumberInput",
+        "PrivateConversationSharing",
+        "ConversationProjectPicker",
+        "PrivateTaskEvidence"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -6823,7 +6848,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.css",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.css",
-      "sha256_lf": "bcbbc013a6deec432b05ad543ae3d700f63932aeda2cedeb5d92a444c17ef9ac",
+      "sha256_lf": "809817a8e7773d70bebc4a8cbc03ed1eb02875b4500dd6492c7f5e208ed5c00a",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -6843,7 +6868,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.cs",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor.cs",
-      "sha256_lf": "1d396f84a2eedf88edc7d71fd660d6b88d4f68518ca8a2aa0e61fd1fe9a5c23f",
+      "sha256_lf": "d4252ef23b487ce8f3d5a436fd88188a667c456a0c78771be4333538d1d90261",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationTools",
@@ -6863,7 +6888,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalFloatingChats.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalFloatingChats.razor",
-      "sha256_lf": "2609d2083ed58a642c514a59bd562318738b955f0476663ef90f9bffe40776a1",
+      "sha256_lf": "51059b667188eec24117f108f5168ae44dd0ec32a3f52d4e2e5cf8f9617a117e",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PersonalFloatingChats",
@@ -6893,7 +6918,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalFloatingChats.razor.css",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PersonalFloatingChats.razor.css",
-      "sha256_lf": "26ebaddb58d111c91569a0c92fafc806d16294b7c217b1ec21d387af1eea9bf8",
+      "sha256_lf": "e4ed573882328cbefb9bb75c9658b9d4eee8a8e41aa9215ae75e50cc74359bdc",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",
@@ -6913,7 +6938,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationAttachment.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationAttachment.razor",
-      "sha256_lf": "1b91446b7ec12989114a6808e12518f5129f391c6d89892f0ad151f9b1ddfec1",
+      "sha256_lf": "1341e3086f9aace078fc48bc37eb3589d1d823d67491582f11b8ae2564446c14",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationAttachment",
@@ -6964,9 +6989,315 @@
       "rationale": "Previews a bounded message range, then offers an editable Simple Chat proposal before explicit tagging."
     },
     {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationParentPicker.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationParentPicker.razor",
+      "sha256_lf": "a8f3403d55d72299ee201c3d6e1243488f7b098bf6197f7a3e059f8d5dbd5fd0",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.ConversationParentPicker",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor"
+      ],
+      "native_owner": "ConversationSummaryService",
+      "visual_owner": "ConversationParentPicker",
+      "descendants": [
+        "Button",
+        "Dialog",
+        "Stack",
+        "Split",
+        "TextInput",
+        "SmallText"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Traverses selectable parents and filters the visible structure before publication."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationParentPicker.razor.css",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationParentPicker.razor.css",
+      "sha256_lf": "d69b2eb06c7c7b347f9f9d9315f99f6edddfd3d219bebaee28b429d46ea3adc4",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/ConversationParentPicker.razor"
+      ],
+      "native_owner": "CanDoItAll.Web.Components.Collaboration.ConversationParentPicker",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Constrains data and controls within the dedicated conversation picker."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationProjectPicker.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationProjectPicker.razor",
+      "sha256_lf": "c0c4c14a23c753e8afb456ba7f38973c1eb0dfcb6e2510914ebb6ada30135a90",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.ConversationProjectPicker",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor",
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSummaryTools.razor",
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationUpload.razor"
+      ],
+      "native_owner": "SharedProjectPortfolio and authorized link resolver",
+      "visual_owner": "ConversationProjectPicker",
+      "descendants": [
+        "Button",
+        "Dialog",
+        "Stack",
+        "TextInput",
+        "SelectInput",
+        "Alert",
+        "SmallText",
+        "Icon",
+        "Split",
+        "Cluster"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Browses projects by recent activity or name, enforcing project feature permissions at selection and execution."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationProjectPicker.razor.css",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationProjectPicker.razor.css",
+      "sha256_lf": "a1cf4179cd45abd1a9620a847b6d0f969e20b03eb7ff15187eafe67aa3b13709",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/ConversationProjectPicker.razor"
+      ],
+      "native_owner": "CanDoItAll.Web.Components.Collaboration.ConversationProjectPicker",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Constrains data and controls within the dedicated conversation picker."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationSettingsDialog.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationSettingsDialog.razor",
+      "sha256_lf": "52a85940e3bfab9159f1b4cc6b6419ec3b77dc464d37431c50bc5a0ec2c80ea9",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.ConversationSettingsDialog",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor"
+      ],
+      "native_owner": "PrivateConversationVoicePolicy and listener display preferences",
+      "visual_owner": "ConversationSettingsDialog",
+      "descendants": [
+        "Button",
+        "Dialog",
+        "Stack",
+        "Cluster",
+        "Alert",
+        "SmallText",
+        "TextInput",
+        "PersonVoiceChoice",
+        "CheckBox"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Manages personal voice choices across conversations and local display preferences."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationSettingsDialog.razor.css",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/ConversationSettingsDialog.razor.css",
+      "sha256_lf": "3df01ead1df212170e7d1860a29da691c4d0295342709da518da23e9ebe5f62b",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/ConversationSettingsDialog.razor"
+      ],
+      "native_owner": "CanDoItAll.Web.Components.Collaboration.ConversationSettingsDialog",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Constrains data and controls within the dedicated conversation picker."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PersonVoiceChoice.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PersonVoiceChoice.razor",
+      "sha256_lf": "435d2ce4139b959bb2fc7caad6b9e5653bba8a78936f437d46e302a682cc8cba",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PersonVoiceChoice",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationVoice.razor",
+        "src/App/CanDoItAll.Web/Components/Collaboration/ConversationSettingsDialog.razor"
+      ],
+      "native_owner": "PrivateConversationVoicePolicy",
+      "visual_owner": "PersonVoiceChoice",
+      "descendants": [
+        "FormField",
+        "SelectInput"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Selects a workspace voice for a person with an explicit reset."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSharing.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationSharing.razor",
+      "sha256_lf": "861c898d94dde4b7cc3b093b544bd645b1e522c597e83138172cbaeeacadd33e",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationSharing",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor"
+      ],
+      "native_owner": "PrivateConversationService",
+      "visual_owner": "PrivateConversationSharing",
+      "descendants": [
+        "Button",
+        "Dialog",
+        "Stack",
+        "Cluster",
+        "Alert",
+        "SmallText",
+        "SurfaceCard",
+        "CopyButton",
+        "FormField",
+        "TextInput",
+        "SelectInput",
+        "TextAreaInput",
+        "TextBlock",
+        "CheckBox"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Grants named read access or starts a discussion with an explicit history boundary."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateTaskEvidence.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateTaskEvidence.razor",
+      "sha256_lf": "14877c85a98d07df960c793c3fe346272352dbf2c2d561af1536a7f4c172fc66",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.PrivateTaskEvidence",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationTools.razor"
+      ],
+      "native_owner": "ConversationTaskService",
+      "visual_owner": "PrivateTaskEvidence",
+      "descendants": [
+        "Stack",
+        "SmallText",
+        "CheckBox",
+        "Icon",
+        "TextAreaInput"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Reviews which attachments the user will submit to AI and publish with the task."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedConversationPage.razor",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedConversationPage.razor",
+      "sha256_lf": "aa3444b820f8c786d3c1a5f37c9a0d628a6e341686a599e44187defe9cffa68a",
+      "kind": "RAZOR",
+      "role": "PRODUCT",
+      "type": "CanDoItAll.Web.Components.Collaboration.SharedConversationPage",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NATIVE_HOST",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Routes.razor"
+      ],
+      "native_owner": "PrivateConversationService",
+      "visual_owner": "SharedConversationPage",
+      "descendants": [
+        "PageTitle",
+        "PageScaffold",
+        "PageHeader",
+        "Button",
+        "Stack",
+        "Cluster",
+        "StatusBadge",
+        "SmallText",
+        "TextBlock",
+        "Alert"
+      ],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Renders only the authorized transcript window for a named reader."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateTaskEvidence.razor.css",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateTaskEvidence.razor.css",
+      "sha256_lf": "f3240004a1d7d388ed77b245c6df51fff7dcb5156eefbaafffb9300385c44b22",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/PrivateTaskEvidence.razor"
+      ],
+      "native_owner": "CanDoItAll.Web.Components.Collaboration.PrivateTaskEvidence",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Constrains data and controls within the dedicated conversation picker."
+    },
+    {
+      "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedConversationPage.razor.css",
+      "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedConversationPage.razor.css",
+      "sha256_lf": "bd199359062a035d04f93a15a6f331582580630c34308eb4ca561fce1ab8661e",
+      "kind": "ASSET",
+      "role": "PRODUCT",
+      "type": "Not a component type",
+      "project": "src/App/CanDoItAll.Web/CanDoItAll.Web.csproj",
+      "classification": "NON_RENDERING",
+      "caller": [
+        "src/App/CanDoItAll.Web/Components/Collaboration/SharedConversationPage.razor"
+      ],
+      "native_owner": "CanDoItAll.Web.Components.Collaboration.SharedConversationPage",
+      "visual_owner": "No reusable rendering body",
+      "descendants": [],
+      "assets": "CanDoItAll.Web",
+      "scenario": "CanDoItAll.Web",
+      "evidence": "CanDoItAll.Web",
+      "rationale": "Constrains data and controls within the dedicated conversation picker."
+    },
+    {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationUpload.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationUpload.razor",
-      "sha256_lf": "19cf1da493403f36d606f9521e826a3d70f4a9de8f57a2e06f485c3af4d1588e",
+      "sha256_lf": "ec1d9cfe45deb27207db70437c410674c2338c0a46ba35e23fd26474e5f03670",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationUpload",
@@ -6988,7 +7319,9 @@
         "SelectInput",
         "FileUpload",
         "TextBlock",
-        "Cluster"
+        "Cluster",
+        "Icon",
+        "ConversationProjectPicker"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -6998,7 +7331,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationVoice.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/PrivateConversationVoice.razor",
-      "sha256_lf": "cd7264bf9dbf2cd91d3861e68a3f2b1a9c1c1033fb903d4fef6ee9a96b49dfd6",
+      "sha256_lf": "e8fdcb20b3e81a92e10e1a7fcf4c8c4ce0dccde02894cf8e864a888a547fb8d9",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.PrivateConversationVoice",
@@ -7015,7 +7348,8 @@
         "SmallText",
         "FormField",
         "SelectInput",
-        "Cluster"
+        "Cluster",
+        "PersonVoiceChoice"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -7485,7 +7819,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedSignIn.razor",
-      "sha256_lf": "590f82a4b7048659b981cd8303fd833ff587dc203ea4563c63f817010abbf822",
+      "sha256_lf": "7132bc44fe32426d3fc9347438c27774911ceac854ebeea84c434df3f6181426",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedSignIn",
@@ -7694,7 +8028,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
       "path": "src/App/CanDoItAll.Web/Components/Collaboration/SharedWorkspaceLayout.razor",
-      "sha256_lf": "3353e9b366dfe04be2ae62b7ff25667099264c41af495260251635b7a8370d2b",
+      "sha256_lf": "48b66d62cb8265f10f1bc0d51bed46cd7afe74ac273e4423161aa9e31e750a0b",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Collaboration.SharedWorkspaceLayout",
@@ -7723,7 +8057,8 @@
         "ProcessAdviceRequest",
         "PrivateConversationArchive",
         "PrivateConversationTagAssistant",
-        "PrivateConversationAttachment"
+        "PrivateConversationAttachment",
+        "ConversationSettingsDialog"
       ],
       "assets": "CanDoItAll.Web",
       "scenario": "CanDoItAll.Web",
@@ -7859,7 +8194,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.State.cs",
       "path": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.State.cs",
-      "sha256_lf": "58e8020d8c1094b8fb3169539a0b258ea8e1c5d7e55b473e4ec43008991851e5",
+      "sha256_lf": "9a99629d92686c9f6e94e9488768747319102f0d7df822ac564e2870bc4ade30",
       "kind": "CS_RENDER_OR_ACTIVATION",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Layout.MainLayout",
@@ -7899,7 +8234,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.razor",
       "path": "src/App/CanDoItAll.Web/Components/Layout/MainLayout.razor",
-      "sha256_lf": "fd284495a7bf2fec52c89485af31b34c8523a24c5a0aa496dd12d57171fd0494",
+      "sha256_lf": "cc492f476e80032a9bd7926fafa0de35686830f2c5c8c77048d85e4994fcb3f8",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Layout.MainLayout",
@@ -8102,7 +8437,7 @@
     {
       "identity": "src/App/CanDoItAll.Web/Components/Routes.razor",
       "path": "src/App/CanDoItAll.Web/Components/Routes.razor",
-      "sha256_lf": "2b03fdb618ae36cf7a42fa1720c1b264007aa72f9e33e1c19a688fe5d2f15836",
+      "sha256_lf": "1a4de192bd6426756006dd21990182a3e59676f2031f3d1b5128134503b99591",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Web.Components.Routes",
@@ -14121,7 +14456,7 @@
     {
       "identity": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/PrivateConversationsPage.razor",
       "path": "src/Modules/CanDoItAll.Modules.Collaboration/Pages/PrivateConversationsPage.razor",
-      "sha256_lf": "0e7cb87d2771a386cd1f2f3f317b873d5916312ba4e895a481a1425ca98259b0",
+      "sha256_lf": "29802e23903862d9436d617f6c4447757b1196bca2e02a96535e47f4ed9db2dc",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Modules.Collaboration.Pages.PrivateConversationsPage",
@@ -32075,7 +32410,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/CollaborationWorkspaceSurface.razor",
-      "sha256_lf": "59c4a8279bb0415fa2f111d859ed4b4878f4efcf72224523f535c700a9c9fd2e",
+      "sha256_lf": "f34fcc054fe2278c95e3923828dc6baea373b39d5d1cc5d2eccdc7e32a604c08",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.CollaborationWorkspaceSurface",
@@ -32188,7 +32523,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationPicker.razor",
-      "sha256_lf": "1dd8b88866830a13dd18bb179c40ea597934b86d84489eeeff6c51f657749034",
+      "sha256_lf": "700abf8726e2569ffc4a41078da1a66735d06d5546335fdab81b988d6fdc5d82",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.PrivateConversationPicker",
@@ -32245,7 +32580,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationTranscript.razor",
-      "sha256_lf": "3998416e32952f7ddfab058e872307027dc5a7040a1acdebffbc67cb8daf22da",
+      "sha256_lf": "8ee42412ed2d9c51da4fce8f405bb2955e0f3890e9cf59fc575859051d0dec4d",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.PrivateConversationTranscript",
@@ -32292,7 +32627,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor",
-      "sha256_lf": "0f29bdd965b20fb3a57d02f6e2fb15bbff2bf7407338300dd0ff4e0909164a50",
+      "sha256_lf": "e043da51737d2e2dd2bd3ad41a615e6687a2390069d62b4c59f81cb1ebfe0ea2",
       "kind": "RAZOR",
       "role": "PRODUCT",
       "type": "CanDoItAll.Collaboration.UI.PrivateConversationsSurface",
@@ -32330,7 +32665,7 @@
     {
       "identity": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor.css",
       "path": "src/UI/CanDoItAll.Collaboration.UI/PrivateConversationsSurface.razor.css",
-      "sha256_lf": "700ed9c6d986569dce0b332f809ec09de06a123985c22de60abd045fe826b24a",
+      "sha256_lf": "f81edb58d1d8168b2a7ecfbf65c238e49c20b0ac9c64f31e2aa56ddd5077e353",
       "kind": "ASSET",
       "role": "PRODUCT",
       "type": "Not a component type",

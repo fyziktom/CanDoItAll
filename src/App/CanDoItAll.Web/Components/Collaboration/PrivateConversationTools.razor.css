@@ -3,7 +3,7 @@
     min-height: 0;
     overflow-anchor: none;
     grid-template-columns: auto 4.25rem;
-    grid-template-rows: repeat(8, max-content) minmax(0, 1fr);
+    grid-template-rows: repeat(10, max-content) minmax(0, 1fr);
     align-items: start;
     flex: none;
     border-inline-start: 1px solid var(--color-chrome-200);
@@ -91,4 +91,10 @@
 
 .private-request summary {
     cursor: pointer;
+}
+
+.task-source-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(8.25rem, 36%);
+    gap: .5rem;
 }

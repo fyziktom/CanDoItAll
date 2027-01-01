@@ -7,6 +7,7 @@ public sealed class PrivateConversationDbContext(DbContextOptions<PrivateConvers
     protected override void OnModelCreating(ModelBuilder modelBuilder) {
         modelBuilder.ApplyConfiguration(new PrivateConversationConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateMembershipConfiguration());
+        modelBuilder.ApplyConfiguration(new PrivateThreadShareConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateMessageConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateAttachmentConfiguration());
         modelBuilder.ApplyConfiguration(new PrivateMessageTagConfiguration());
@@ -60,6 +61,7 @@ internal sealed class PrivateMembership {
     public DateTimeOffset InvitedAtUtc { get; init; }
     public DateTimeOffset? AcceptedAtUtc { get; set; }
     public DateTimeOffset? EndedAtUtc { get; set; }
+    public bool IncludeHistory { get; set; }
     public long JoinedAfter { get; set; }
     public long LastRead { get; set; }
     public bool Archived { get; set; }
@@ -139,6 +141,8 @@ internal sealed class PrivateStartReceipt {
     public Guid ConversationId { get; init; }
     public Guid[]? AgentIds { get; init; }
     public Guid[] Recipients { get; init; } = [];
+    public Guid? SourceMembershipId { get; init; }
+    public long? SourceThrough { get; init; }
 }
 
 internal sealed class PrivateStartReceiptConfiguration : IEntityTypeConfiguration<PrivateStartReceipt> {

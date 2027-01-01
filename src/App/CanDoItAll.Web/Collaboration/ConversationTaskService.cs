@@ -8,7 +8,10 @@ using CanDoItAll.SharedKernel;
 
 namespace CanDoItAll.Web.Collaboration;
 
-public sealed record ConversationTaskDetails(string Notes, ProjectStructureTaskResourceSelection? Resource, ProjectTaskEstimate? Estimate);
+public sealed record ConversationTaskDetails(string Notes, ProjectStructureTaskResourceSelection? Resource, ProjectTaskEstimate? Estimate) {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ConversationTaskAsset>? Assets { get; init; }
+}
 
 public sealed record ConversationTaskOptions(ProjectWriteAdmission Project, string CurrencyCode, IReadOnlyList<ProjectStructureTaskResourceOption> Resources);
 
@@ -26,6 +29,7 @@ internal sealed class ConversationTaskService(
     ProjectStructureTaskCreationService tasks,
     ProjectStructureTaskResourceService resources,
     ICurrencyFormatter currency,
+    ConversationProjectFiles files,
     SharedStructureReader? shared = null) : IConversationTaskActions {
     internal static async ValueTask RequireAuthorAsync(ISharedProjectSession session, Guid userId, CancellationToken token) {
         if (session is PersonalConversationAccounts local) {
@@ -73,16 +77,26 @@ internal sealed class ConversationTaskService(
             if (details.Notes.Length > 2000 || details.Notes.Contains('\0')) {
                 throw new ConversationRejectedException("Limit the task notes to 2,000 characters.");
             }
+            if (details.Assets is { Count: > 0 } assets) {
+                await files.RequireDestinationAsync(project, token);
+                await files.RevalidateAsync(new(request.ConversationId, request.MembershipId, ConversationMembership.Active), assets, token);
+            }
             request = request with { DetailsHash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(details))) };
         }
         return await operations.CreateAsync(request, new Destination(request, project, session, projects, structure, tasks,
-            resources, member, details), token);
+            resources, member, details, files), token);
     }
 
     private sealed class Destination(ConversationTaskRequest request, ProjectWriteAdmission project,
         ISharedProjectSession session, SharedProjectPortfolio projects, SharedProjectStructure structure,
         ProjectStructureTaskCreationService tasks, ProjectStructureTaskResourceService resources,
-        ProjectStructureMemberAccess? member, ConversationTaskDetails? details) : IConversationTaskDestination {
+        ProjectStructureMemberAccess? member, ConversationTaskDetails? details, ConversationProjectFiles files) : IConversationTaskDestination {
+        public Task AttachAsync(string node, Guid taskId, Func<CancellationToken, ValueTask> authorize, CancellationToken token) =>
+            details?.Assets is { Count: > 0 } assets
+                ? files.SaveAssetsAsync(new(request.ConversationId, request.MembershipId, ConversationMembership.Active),
+                    project, node, taskId, request.OperationId, assets, authorize, token)
+                : Task.CompletedTask;
+
         public async ValueTask AuthorizeAsync(Guid userId, CancellationToken token) {
             await RequireAuthorAsync(session, userId, token);
             await projects.RequireStructureAsync(project, write: true, token);

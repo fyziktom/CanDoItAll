@@ -4,12 +4,13 @@ using System.Text.Json;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.AgentFramework.Providers;
 using CanDoItAll.AgentFramework.Voice;
+using CanDoItAll.Tests.Support;
 
 namespace CanDoItAll.Tests.Unit.AgentFramework;
 
 public sealed partial class AgentVoiceTests {
     [Fact]
-    public void New_OpenAI_profile_exposes_current_services_and_does_not_stream_the_microphone_on_first_use() {
+    public void New_OpenAI_profile_prefers_realtime_and_requires_draft_review() {
         var endpoint = ManagedSeedProviderFallbacks.OpenAiBaseUrl;
         var model = ManagedSeedProviderFallbacks.OpenAiDefaultModel;
         var config = OpenAiStarterServices.Configure("{}", endpoint, model,
@@ -26,7 +27,11 @@ public sealed partial class AgentVoiceTests {
         Assert.Equal([OpenAiModelIds.DefaultImageModel], InferenceServices.Models(profile, AgentProviderOperationKind.EditImage));
         Assert.False(InferenceServices.Supports(profile, AgentProviderOperationKind.SynthesizeSpeech));
         var voice = Assert.IsType<AgentVoiceSettings>(OpenAiStarterServices.CreateVoiceDefaults(profile.Id, config));
-        Assert.Equal(AgentVoiceMicrophoneMode.AfterStop, voice.MicrophoneMode);
+        Assert.Equal(AgentVoiceMicrophoneMode.Live, voice.MicrophoneMode);
+        Assert.False(voice.AutoSendRecording);
+        Assert.Equal(AgentVoiceDefaults.OpenAiLiveTranscriptionModel, voice.LiveSpeechToText.Model);
+        Assert.Equal(AgentVoiceDefaults.OpenAiRealtimeSpeechModel, voice.TextToSpeech.Model);
+        Assert.Equal(AgentVoiceDefaults.WaveFormat, voice.TextToSpeech.ResponseFormat);
         Assert.True(voice.SpeechToText.IsEnabled && voice.LiveSpeechToText.IsEnabled && voice.TextToSpeech.IsEnabled);
         Assert.Equal(profile.Id, voice.SpeechToText.ProviderProfileId);
         Assert.Equal(profile.Id, voice.LiveSpeechToText.ProviderProfileId);
@@ -38,12 +43,47 @@ public sealed partial class AgentVoiceTests {
     }
 
     [Fact]
+    public void Shared_demo_upgrades_its_own_old_routes_once_and_preserves_manual_or_disabled_ones() {
+        var provider = CreateProvider(baseUrl: ManagedSeedProviderFallbacks.OpenAiBaseUrl);
+        var settings = new AgentVoiceSettings {
+            SpeechToText = new() { IsEnabled = true, ProviderProfileId = provider.Id, Language = "cs" },
+            TextToSpeech = new() { IsEnabled = true, ProviderProfileId = provider.Id, VoiceId = "alloy" }
+        };
+        Assert.True(SharedConversationScenario.ApplyVoiceDefaults(settings, provider, initialize: false));
+        Assert.Equal(AgentVoiceMicrophoneMode.Live, settings.MicrophoneMode);
+        Assert.Equal(provider.Id, settings.LiveSpeechToText.ProviderProfileId);
+        Assert.Equal("cs", settings.LiveSpeechToText.Language);
+        Assert.Equal(AgentVoiceDefaults.OpenAiLiveTranscriptionModel, settings.LiveSpeechToText.Model);
+        Assert.Equal(AgentVoiceDriverKind.OpenAiRealtime, settings.TextToSpeech.DriverKind);
+        Assert.Equal(AgentVoiceDefaults.OpenAiRealtimeSpeechModel, settings.TextToSpeech.Model);
+        Assert.Equal(AgentVoiceDefaults.WaveFormat, settings.TextToSpeech.ResponseFormat);
+        Assert.Equal("alloy", settings.TextToSpeech.VoiceId);
+        Assert.False(SharedConversationScenario.ApplyVoiceDefaults(settings, provider, initialize: false));
+        Assert.False(SharedConversationScenario.ApplyVoiceDefaults(AgentVoiceSettings.Default, provider, initialize: false));
+        var local = new AgentVoiceSettings {
+            SpeechToText = new() { IsEnabled = true, DriverKind = AgentVoiceDriverKind.VoiceHttp, ProviderProfileId = Guid.NewGuid() },
+            TextToSpeech = new() { IsEnabled = true, DriverKind = AgentVoiceDriverKind.VoiceHttp, ProviderProfileId = Guid.NewGuid() }
+        };
+        Assert.False(SharedConversationScenario.ApplyVoiceDefaults(local, provider, initialize: true));
+        Assert.Equal(AgentVoiceMicrophoneMode.AfterStop, local.MicrophoneMode);
+        Assert.Equal(AgentVoiceDriverKind.VoiceHttp, local.TextToSpeech.DriverKind);
+    }
+
+    [Fact]
     public void Starter_services_respect_restricted_accounts_and_compatible_endpoints() {
         var chat = OpenAiModelIds.Gpt62Sol;
         Assert.Equal(chat, OpenAiStarterServices.RecommendChat(["unknown", chat]));
         var config = OpenAiStarterServices.Configure("{}", ManagedSeedProviderFallbacks.OpenAiBaseUrl, chat, [chat]);
         Assert.Empty(DecisionModelPolicy.Read(config));
         Assert.Null(OpenAiStarterServices.CreateVoiceDefaults(Guid.NewGuid(), config));
+        var filesOnly = OpenAiStarterServices.Configure("{}", ManagedSeedProviderFallbacks.OpenAiBaseUrl, chat,
+            [chat, AgentVoiceDefaults.OpenAiTranscriptionModel]);
+        var recorded = OpenAiStarterServices.CreateVoiceDefaults(Guid.NewGuid(), filesOnly)!;
+        Assert.Equal(AgentVoiceMicrophoneMode.AfterStop, recorded.MicrophoneMode);
+        Assert.True(recorded.SpeechToText.IsEnabled);
+        Assert.False(recorded.LiveSpeechToText.IsEnabled);
+        Assert.False(recorded.TextToSpeech.IsEnabled);
+        Assert.Equal(AgentVoiceDefaults.OpenAiRealtimeSpeechModel, recorded.TextToSpeech.Model);
         var services = InferenceServices.Read(config)!.Services;
         Assert.Equal([AgentProviderOperationKind.CompleteChat, AgentProviderOperationKind.AnalyzeImage],
             services.Select(service => service.Operation));

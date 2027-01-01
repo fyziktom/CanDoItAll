@@ -287,7 +287,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         const string title = "Confirm the handover schedule";
         await author.GetByTestId("private-task").ClickAsync();
         await VerifyConversationLayoutAsync(author, "task", pane: true);
-        await author.GetByTestId("private-task-project").SelectOptionAsync(project.Id.ToString("D"));
+        await ChooseConversationProjectAsync(author, "private-task-project", project.Id);
         await author.GetByTestId("private-task-title").FillAsync(title);
         await author.GetByTestId("private-task-review").ClickAsync();
         await Assertions.Expect(author.GetByTestId("private-task-confirm")).ToBeVisibleAsync();

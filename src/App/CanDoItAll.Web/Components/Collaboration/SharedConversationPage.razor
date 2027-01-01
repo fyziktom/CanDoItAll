@@ -1,0 +1,156 @@
+@page "/conversations/shared/{GrantId:guid}"
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Modules.Collaboration.Pages
+@using CanDoItAll.Web.Collaboration
+@inject PrivateConversationService Conversations
+@inject ILogger<SharedConversationPage> Logger
+@implements IDisposable
+
+<PageTitle>Read-only conversation</PageTitle>
+<PageScaffold MaxWidthClass="max-w-5xl">
+    <Header>
+        <PageHeader Eyebrow="Read only" Title="@(content?.Title ?? "Shared conversation")" Compact="true">
+            <Actions>
+                <Button Text="My conversations" Icon="forum" Href="@PrivateConversationsPage.RoutePath" Tone="ButtonTone.Default" />
+            </Actions>
+        </PageHeader>
+    </Header>
+    <ChildContent>
+        @if (content is { } view) {
+            <section class="reading" aria-label="Shared conversation">
+            <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch" data-testid="shared-thread-readonly">
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" AlignItems="AlignItems.Center">
+                    <StatusBadge Tone="info" Text="Read only" />
+                    <strong>@view.Title</strong>
+                    <SmallText>Shared by @view.Sender · @(view.Follow ? "Includes new messages" : $"Through #{view.Through}") · Expires @view.ExpiresAtUtc.ToString("u")</SmallText>
+                </Cluster>
+                <SmallText>You can read the message text. Attachments and linked resources are not shared.</SmallText>
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                    @if (view.HasOlder) {
+                        <Button Text="Older messages" Icon="arrow_back" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                Disabled="busy" Click="@(() => OlderAsync(view))" data-testid="shared-thread-older" />
+                    }
+                    @if (history.Count > 0) {
+                        <Button Text="Newer messages" Icon="arrow_forward" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                                Disabled="busy" Click="NewerAsync" data-testid="shared-thread-newer" />
+                    }
+                    @if (view.Follow && view.Messages.Length > 0 && view.Messages[^1].Sequence < view.Through) {
+                        <SmallText>More messages have arrived.</SmallText>
+                    }
+                    <Button Text="Latest" Icon="refresh" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                            Disabled="busy" Click="LatestAsync" data-testid="shared-thread-refresh" />
+                </Cluster>
+                @if (view.Messages.Length == 0) {
+                    <SmallText>No messages yet.</SmallText>
+                }
+                @foreach (var message in view.Messages) {
+                    <article class="entry" @key="message.Sequence" data-testid="shared-thread-message">
+                        <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+                            <strong>@message.Author</strong>
+                            @if (message.IsAgent) {
+                                <SmallText>AI</SmallText>
+                            }
+                            <SmallText>#@message.Sequence · @message.CreatedAtUtc.LocalDateTime.ToString("g")</SmallText>
+                        </Cluster>
+                        <TextBlock Value="@message.Body" Style="white-space:pre-wrap;overflow-wrap:anywhere" />
+                    </article>
+                }
+            </Stack>
+            </section>
+        } else if (busy) {
+            <SmallText role="status">Checking access…</SmallText>
+        } else {
+            <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="shared-thread-unavailable">
+                This link is unavailable. Check that you signed in with the intended account or ask for a new link.
+            </Alert>
+        }
+    </ChildContent>
+</PageScaffold>
+
+@code {
+    [Parameter] public Guid GrantId { get; set; }
+    [CascadingParameter] private SharedShellSession Shell { get; set; } = default!;
+
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly Stack<long> history = new();
+    private SharedShellSession? subscribed;
+    private SharedConversation? content;
+    private Guid? loaded;
+    private long? before;
+    private bool busy;
+    private int generation;
+
+    protected override async Task OnParametersSetAsync() {
+        if (loaded == GrantId && ReferenceEquals(Shell, subscribed)) {
+            return;
+        }
+        if (subscribed is not null) {
+            subscribed.Reviewing -= RecheckAsync;
+        }
+        subscribed = Shell;
+        subscribed.Reviewing += RecheckAsync;
+        loaded = GrantId;
+        content = null;
+        await LatestAsync();
+    }
+
+    private Task OlderAsync(SharedConversation observed) {
+        if (busy || content != observed || !observed.HasOlder) {
+            return Task.CompletedTask;
+        }
+        history.Push(before ?? checked(observed.Messages[^1].Sequence + 1));
+        before = observed.Messages[0].Sequence;
+        return ReadAsync(lifetime.Token);
+    }
+
+    private Task NewerAsync() {
+        if (busy || !history.TryPop(out var cursor)) {
+            return Task.CompletedTask;
+        }
+        before = cursor;
+        return ReadAsync(lifetime.Token);
+    }
+
+    private Task LatestAsync() {
+        history.Clear();
+        before = null;
+        return ReadAsync(lifetime.Token);
+    }
+
+    private async Task RecheckAsync(CancellationToken token) {
+        if (content is null || busy || lifetime.IsCancellationRequested) {
+            return;
+        }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, token);
+        await ReadAsync(linked.Token);
+        if (!linked.IsCancellationRequested) {
+            StateHasChanged();
+        }
+    }
+
+    private async Task ReadAsync(CancellationToken token) {
+        var request = ++generation;
+        busy = true;
+        SharedConversation? result = null;
+        try {
+            result = await Conversations.OpenThreadShareAsync(GrantId, before, token);
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+        } catch (Exception error) {
+            Logger.LogWarning("Cannot verify read-only conversation access ({Failure}).", error.GetType().Name);
+        } finally {
+            if (request == generation && !lifetime.IsCancellationRequested) {
+                content = result;
+                busy = false;
+            }
+        }
+    }
+
+    public void Dispose() {
+        if (subscribed is not null) {
+            subscribed.Reviewing -= RecheckAsync;
+        }
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

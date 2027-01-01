@@ -418,6 +418,14 @@ component CI shards. They do not depend on a running production host.
 | `tests/Integration/CanDoItAll.Tests.Integration/CanDoItAll.Tests.Integration.csproj` | `FullyQualifiedName~PrivateConversation\|FullyQualifiedName~MigrationBootstrapIntegrationTests\|FullyQualifiedName~MigrationAuthorityIntegrationTests` | Membership epochs, tags, receipts, archive, process advice and migration authority |
 | `tests/Playwright/CanDoItAll.Tests.Playwright/CanDoItAll.Tests.Playwright.csproj` | `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_conversations` | Isolated shared accounts, project permissions, tasks, archive, local model endpoint and synthetic Chromium audio |
 
+Run `FullyQualifiedName~SharedWorkspaceBrowserTests.Private_read_only_thread` for
+recipient-bound links, revocation in an open tab, forwarded URLs, new messages and
+group history. Run `FullyQualifiedName~PersonalConversationBrowserTests` and
+`FullyQualifiedName~PersonalFloatingChatBrowserTests` for local navigation, lazy
+history, saved display preferences and exact marker jumps. Verify the underlying
+query with `FullyQualifiedName~FileSandboxWorkspaceChatProjectionStoreTests` and
+the permission and file recovery cases with `FullyQualifiedName~PersonalConversationAccessTests`.
+
 The [private conversation surface](architecture/collaboration-private-conversations.md)
 uses ordinary shared accounts. Keep the private browser filter separate from live
 provider qualification. Its local HTTP fixture records only synthetic requests, and
@@ -458,7 +466,8 @@ With the same explicit provider opt-in, run these Playwright filters separately 
 | --- | --- |
 | `SharedWorkspaceBrowserTests.Live_private_project_discussion` | Two accounts, two providers, a 57-message discussion, approved sections and the saved project block |
 | `PersonalAgentSummaryLiveBrowserTests` | Single-user selection and saved project content |
-| `SharedWorkspaceBrowserTests.Live_private_task_draft` | Excluded message and unsent draft, editable schedule, Gantt assignment and exactly one linked task |
+| `SharedWorkspaceBrowserTests.Live_private_task_draft` | Two accounts, different values in a PNG and XLSX, excluded message and unsent draft, Gantt assignment, one task and two verified child assets |
+| `SharedWorkspaceBrowserTests.Live_private_voice` | Real OpenAI read-aloud with synthetic text, replay as Chromium microphone input, declined consent, interim captions and reviewed draft without posting |
 | `SharedWorkspaceBrowserTests.Live_private_tag` | Chosen range, existing label, invalidated preview and explicit save of an edited proposal |
 
 Use `--list-tests` and compare source-derived counts before each new filter, then execute

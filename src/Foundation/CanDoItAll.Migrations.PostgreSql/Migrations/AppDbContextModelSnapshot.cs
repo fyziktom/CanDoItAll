@@ -13,7 +13,7 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
     [DbContext(typeof(AppDbContext))]
     partial class AppDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261231222809_ConversationExperience";
+        public override string LastMigrationId => "20270101052143_PrivateConversationReadGrants";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -4439,6 +4439,9 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.Property<DateTimeOffset?>("EndedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IncludeHistory")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset>("InvitedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -4619,6 +4622,12 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                         .IsRequired()
                         .HasColumnType("uuid[]");
 
+                    b.Property<Guid?>("SourceMembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("SourceThrough")
+                        .HasColumnType("bigint");
+
                     b.HasKey("UserId", "SubmissionId");
 
                     b.HasIndex("ConversationId");
@@ -4677,6 +4686,50 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                     b.HasIndex("MembershipId");
 
                     b.ToTable("Collaboration_TaskReceipts");
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateThreadShare", b => {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("FirstOpenedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Follow")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RecipientName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Through")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientId", "ExpiresAtUtc");
+
+                    b.HasIndex("MembershipId", "CreatedAtUtc", "Id");
+
+                    b.ToTable("Collaboration_ThreadShares", t => {
+                            t.HasCheckConstraint("CK_ThreadShares_Validity", "\"ExpiresAtUtc\" > \"CreatedAtUtc\" AND \"Through\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.CollaborationInboxItemRecord", b =>
@@ -13233,6 +13286,14 @@ namespace CanDoItAll.Migrations.PostgreSql.Migrations
                 });
 
             modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateTaskReceipt", b => {
+                    b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CanDoItAll.Modules.Collaboration.PrivateThreadShare", b => {
                     b.HasOne("CanDoItAll.Modules.Collaboration.PrivateMembership", null)
                         .WithMany()
                         .HasForeignKey("MembershipId")

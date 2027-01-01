@@ -58,6 +58,7 @@
                     @switch (page) {
                         case SharedWorkspacePage.Native:
                             <CascadingValue Value="@(new PromptGalleryPage.Access(shell.Account.Scopes.Contains(ApiAccessScopeNames.WritePrompts)))">
+                                <CascadingValue Name="ConversationSettings" Value="SettingsDialog" IsFixed="true">
                                 <CascadingValue Value="ConversationTools">
                                     <CascadingValue Value="OperatorAdvice">
                                         <CascadingValue Name="ConversationArchive" Value="ConversationArchive">
@@ -65,6 +66,7 @@
                                                 <CascadingValue Value="@(TagTools(ChatDefaults.Value))" IsFixed="true">
                                                     <RouteView RouteData="RouteData" />
                                                 </CascadingValue>
+                                </CascadingValue>
                                             </CascadingValue>
                                         </CascadingValue>
                                     </CascadingValue>
@@ -114,6 +116,9 @@
         item => @<PrivateConversationAttachment @key="item.Entry.MessageId" Source="item.Source" Entry="item.Entry" />;
 
     internal static RenderFragment ConversationArchive => @<PrivateConversationArchive />;
+
+    internal static RenderFragment<ConversationSettingsSlot> SettingsDialog =>
+        slot => @<ConversationSettingsDialog @key="slot.Listener" Slot="slot" />;
 
     internal static ConversationTagTools TagTools(ConversationDefaults settings) =>
         new(settings.TagMessages, item => @<PrivateConversationTagAssistant @key="(item.Membership, item.Last.MessageId, item.Count)" Selection="item" />);

@@ -14,7 +14,7 @@ public sealed partial class SharedWorkspaceBrowserTests {
         var before = await author.GetByTestId("private-message").CountAsync();
         await author.GetByTestId("private-upload").ClickAsync();
         await author.GetByTestId("private-upload-to-project").ClickAsync();
-        await author.GetByTestId("private-upload-project").SelectOptionAsync(project.Id.ToString("D"));
+        await ChooseConversationProjectAsync(author, "private-upload-project", project.Id);
         const string name = "conversation-handover.txt";
         const string marker = "Private project file reviewed before handover";
         var bytes = System.Text.Encoding.UTF8.GetBytes(marker);

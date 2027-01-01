@@ -18,6 +18,24 @@ public sealed partial class PrivateConversationService {
         return selected;
     }
 
+    public Task AddAgentAsync(ConversationMembershipKey key, Guid id, CancellationToken token = default) =>
+        ChangeAsync(key.ConversationId, token, async (db, chat, member, _) => {
+            if (chat.Kind != ConversationKind.Group) {
+                throw new ConversationRejectedException("Start a group chat to add agents.");
+            }
+            var agent = (await ResolveAgentsAsync([id], token)).Single();
+            var assigned = await db.Set<PrivateChatAgent>().Where(row => row.MembershipId == member.Id)
+                .Select(row => row.AgentId).ToArrayAsync(token);
+            if (assigned.Contains(id)) {
+                return;
+            }
+            if (assigned.Length >= ConversationRound.MaximumAgents) {
+                throw new ConversationRejectedException("Manage your agents in Participants to free a place.");
+            }
+            db.Add(new PrivateChatAgent { MembershipId = member.Id, AgentId = agent.Id, Name = agent.Name });
+            chat.UpdatedAtUtc = clock.GetUtcNow();
+        }, expected: key);
+
     public Task SetAgentsAsync(ConversationMembershipKey membership, IReadOnlyList<Guid> ids, CancellationToken token) =>
         ChangeAsync(membership.ConversationId, token, async (db, chat, member, _) => {
             if (chat.Kind != ConversationKind.Group) {

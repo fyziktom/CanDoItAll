@@ -1,0 +1,49 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Web.Collaboration
+
+@if (Entries.Count > 0) {
+    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        <SmallText>Files to send · @Selected.Count of @Entries.Count</SmallText>
+        @foreach (var entry in Entries) {
+            var file = Selected.SingleOrDefault(item => item.Asset.MessageId == entry.MessageId);
+            var label = file?.Asset.Name ?? entry.Attachment?.Name ?? $"Project file from {entry.Author.DisplayName}";
+            <label @key="entry.MessageId" class="task-file-choice">
+                <CheckBox TValue="bool" Value="@(file is not null)" ValueChanged="@(_ => Toggle.InvokeAsync(entry.MessageId))"
+                          Disabled="Disabled" aria-label="@($"Include {label}")" data-testid="private-task-file" />
+                <Icon Name="@PrivateConversationAttachment.FileIcon(label)" />
+                <SmallText>@label</SmallText>
+            </label>
+            @if (file?.Thumbnail is { } bytes) {
+                <img alt="@label" src="@($"data:image/jpeg;base64,{Convert.ToBase64String(bytes)}")"
+                     class="task-file-preview" data-testid="private-task-image" />
+            } else if (file?.Text is { } text) {
+                <TextAreaInput Value="@text" rows="4" readonly aria-label="@($"Extract from {label}")" data-testid="private-task-extract" />
+            } else if (file is not null) {
+                <SmallText>The full document will be sent. Check that your agent supports this format.</SmallText>
+            }
+        }
+    </Stack>
+} else if (Selected.Count > 0) {
+    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+        <label class="task-file-choice">
+            <CheckBox TValue="bool" Value="Publish" ValueChanged="PublishChanged" Disabled="Disabled"
+                      aria-label="Copy original files under this task" data-testid="private-task-publish" />
+            <Icon Name="attach_file" />
+            <SmallText>Copy original files under this task</SmallText>
+        </label>
+        <SmallText style="overflow-wrap:anywhere" data-testid="private-task-assets">@string.Join(" · ", Selected.Select(file => file.Asset.Name))</SmallText>
+        @if (Publish) {
+            <SmallText>Project members with file access will be able to read these copies.</SmallText>
+        }
+    </Stack>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<ConversationEntry> Entries { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<ConversationEvidence> Selected { get; set; } = [];
+    [Parameter] public EventCallback<Guid> Toggle { get; set; }
+    [Parameter] public bool Publish { get; set; }
+    [Parameter] public EventCallback<bool> PublishChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+}

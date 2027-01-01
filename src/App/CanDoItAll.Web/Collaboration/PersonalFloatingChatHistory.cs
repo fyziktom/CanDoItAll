@@ -18,17 +18,17 @@ internal sealed class PersonalFloatingChatHistory(PersonalConversationAccounts a
 
     public async Task<FloatingChatPage> SearchAsync(string query, FloatingThread? before, CancellationToken token) {
         await accounts.RequireCurrentAsync(token);
-        var sessions = await Index.ListChatSessionSummariesAsync(cancellationToken: token);
         var available = await ReadableAsync(token);
-        var filter = query.Trim();
-        var matches = sessions.Where(item => item.MessageCount > 0 && available.TryGetValue(item.AgentId, out var agent) &&
-            (before is null || item.UpdatedAtUtc < before.UpdatedAt ||
-                item.UpdatedAtUtc == before.UpdatedAt && item.Id.CompareTo(before.Id) > 0) &&
-            (item.Title.Contains(filter, StringComparison.OrdinalIgnoreCase) || agent.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
-            .OrderByDescending(item => item.UpdatedAtUtc).ThenBy(item => item.Id)
-            .Take(PageSize + 1).ToArray();
+        var names = available.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+        ChatHistoryCursor? cursor = before is null ? null : new(before.UpdatedAt, before.Id);
+        var matches = await Index.SearchChatHistoryAsync(new(names, query, cursor, PageSize + 1), token);
+        await accounts.RequireCurrentAsync(token);
+        var current = contexts.Capture();
+        if (matches.Any(item => !available.ContainsKey(item.AgentId) || current?.CanRead(item.AgentId) == false)) {
+            throw new UnauthorizedAccessException();
+        }
         var page = matches.Take(PageSize).Select(item => Thread(available[item.AgentId], item.Id, item.Title, item.UpdatedAtUtc)).ToArray();
-        return new(page, matches.Length > PageSize);
+        return new(page, matches.Count > PageSize);
     }
 
     public async Task<FloatingTranscript> ReadAsync(FloatingThread thread, Guid? before, CancellationToken token) {

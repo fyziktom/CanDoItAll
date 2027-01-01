@@ -8,12 +8,13 @@
 }
 else {
     <PrivateConversationsSurface View="session" Interactive="interactive" KeepsEditor="KeepsEditor" Tools="RenderTools" Archive="ConversationArchive"
-                                 FloatingHistory="@(FloatingHistory?.Invoke(ReplyTarget(session.Composer)))" />
+                                 FloatingHistory="@(FloatingHistory is null ? null : RenderHistory)" />
 }
 
 @code {
     public sealed record ToolContext(ConversationDetail Detail, Guid ComposerId, EventCallback<string> AppendDraft, EventCallback Refresh,
         EventCallback<ConversationReference> AttachFile = default, ConversationSummaryDestination? SummaryDestination = null, bool IsPersonal = false) {
+        public EventCallback TagMessages { get; init; }
         public Func<string>? ReadUnsentDraft { get; init; }
     }
 
@@ -24,7 +25,9 @@ else {
     public RenderFragment? ConversationArchive { get; set; }
 
     [CascadingParameter(Name = nameof(FloatingHistory))]
-    public RenderFragment<EventCallback<string>>? FloatingHistory { get; set; }
+    public RenderFragment<(EventCallback<string> Append, EventCallback Return)>? FloatingHistory { get; set; }
+
+    private RenderFragment RenderHistory(EventCallback back) => FloatingHistory!((ReplyTarget(session?.Composer), back));
 
     private EventCallback<string> ReplyTarget(ConversationComposer? composer) {
         if (composer is null) {
@@ -56,6 +59,8 @@ else {
         var context = new ToolContext(detail, composer.SubmissionId, ReplyTarget(composer),
             EventCallback.Factory.Create(this, session.RefreshAsync), EventCallback.Factory.Create<ConversationReference>(this, AttachFile),
             session.SummaryDestination, session.IsPersonal) {
+            TagMessages = EventCallback.Factory.Create(this, () => session.Detail?.Messages.LastOrDefault() is { } last
+                ? session.ShowAsync(ConversationPanel.Tag, last) : Task.CompletedTask),
             ReadUnsentDraft = () => ReferenceEquals(session.Composer, composer) && !composer.Unconfirmed && !session.Saving
                 ? composer.Body ?? string.Empty : string.Empty
         };

@@ -32,7 +32,7 @@ internal static class PersonalConversationServices {
         });
         services.AddScoped(scope => {
             var project = scope.GetRequiredService<ConversationProjects>();
-            return ActivatorUtilities.CreateInstance<ConversationProjectFiles>(scope, project.Portfolio, project.Uploads);
+            return ActivatorUtilities.CreateInstance<ConversationProjectFiles>(scope, project.Portfolio, project.Uploads, project.Files);
         });
         services.AddScoped<IConversationTaskActions>(scope => {
             var project = scope.GetRequiredService<ConversationProjects>();
@@ -56,9 +56,9 @@ internal static class PersonalConversationServices {
         var files = ActivatorUtilities.CreateInstance<SharedProjectFileAccess>(scope, session, attachments, scan);
         var structure = ActivatorUtilities.CreateInstance<SharedProjectStructure>(scope, portfolio, files);
         var uploads = ActivatorUtilities.CreateInstance<SharedProjectUploads>(scope, portfolio, scanner);
-        return new(session, portfolio, structure, uploads);
+        return new(session, portfolio, structure, uploads, files);
     }
 
     private sealed record ConversationProjects(ISharedProjectSession Session, SharedProjectPortfolio Portfolio,
-        SharedProjectStructure Structure, SharedProjectUploads Uploads);
+        SharedProjectStructure Structure, SharedProjectUploads Uploads, SharedProjectFileAccess Files);
 }

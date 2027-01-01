@@ -169,7 +169,7 @@ public sealed class CollaborationBrowserTests(PlaywrightAppFixture fixture) {
         await page.GetByTestId("collaboration-thread-create").ClickAsync();
         await Assertions.Expect(page.GetByTestId("collaboration-create-dialog")).ToBeHiddenAsync();
         await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync(subject);
-        await Assertions.Expect(page.GetByTestId("shell-nav-badge-collaboration")).ToBeVisibleAsync();
+        await Assertions.Expect(page.GetByTestId("shell-nav-badge-conversations")).ToBeVisibleAsync();
         await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "production-created.png") });
 
         await using var provider = await TestApplicationBootstrap.BuildServiceProviderAsync(fixture.OwnedDatabaseProfile,
@@ -193,7 +193,7 @@ public sealed class CollaborationBrowserTests(PlaywrightAppFixture fixture) {
         await page.GetByTestId("collaboration-refresh").ClickAsync();
         await Assertions.Expect(page.GetByTestId("collaboration-inbox-item").Filter(new() { HasText = subject })).ToHaveCountAsync(0);
         await Assertions.Expect(page.GetByTestId("collaboration-workspace")).Not.ToHaveAttributeAsync("data-selected-thread-id", saved.ThreadId.ToString("D"));
-        await page.GetByRole(AriaRole.Tab, new() { Name = "Threads", Exact = false }).ClickAsync();
+        await page.GetByTestId("collaboration-tabs").GetByRole(AriaRole.Tab, new() { Name = "Threads", Exact = false }).ClickAsync();
         await page.GetByTestId("collaboration-thread-item").Filter(new() { HasText = subject }).GetByRole(AriaRole.Button).ClickAsync();
         await AcceptedSelectionAsync(page, saved.ThreadId, unread: false);
         await page.GetByTestId("collaboration-reply-kind").SelectOptionAsync(nameof(CollaborationMessageKind.System));
@@ -206,7 +206,7 @@ public sealed class CollaborationBrowserTests(PlaywrightAppFixture fixture) {
         Assert.Equal("Saved local reply", detail.Messages.Last().Body);
         Assert.Equal(CollaborationMessageKind.System, detail.Messages.Last().MessageKind);
         Assert.False(detail.IsUnread);
-        await page.GetByRole(AriaRole.Tab, new() { Name = "Inbox", Exact = false }).ClickAsync();
+        await page.GetByTestId("collaboration-tabs").GetByRole(AriaRole.Tab, new() { Name = "Inbox", Exact = false }).ClickAsync();
         await page.GetByTestId("collaboration-filter-all").ClickAsync();
         await Assertions.Expect(page.GetByTestId("collaboration-inbox-item").Filter(new() { HasText = subject })).ToBeVisibleAsync();
         await ReadyAsync(page);
@@ -221,18 +221,18 @@ public sealed class CollaborationBrowserTests(PlaywrightAppFixture fixture) {
         await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync(escalationSubject);
         var escalation = (await owner.GetWorkspaceAsync()).Threads.Single(item => item.Subject == escalationSubject);
         await AcceptedSelectionAsync(page, escalation.ThreadId, unread: true);
-        await Assertions.Expect(page.GetByRole(AriaRole.Tab, new() { Name = "Escalations", Exact = false })).ToHaveAttributeAsync("aria-selected", "true");
+        await Assertions.Expect(page.GetByTestId("collaboration-tabs").GetByRole(AriaRole.Tab, new() { Name = "Escalations", Exact = false })).ToHaveAttributeAsync("aria-selected", "true");
         var escalationDetail = (await owner.GetWorkspaceAsync(escalation.ThreadId)).SelectedThread!;
         Assert.Equal(CollaborationInboxItemKind.Escalation, escalationDetail.ItemKind);
         Assert.Equal("Escalation created through the production form.", Assert.Single(escalationDetail.Messages).Body);
         const string escalationDraft = "Keep this escalation draft on its original thread";
         await page.GetByTestId("collaboration-reply-message").FillAsync(escalationDraft);
-        await page.GetByRole(AriaRole.Tab, new() { Name = "Threads", Exact = false }).ClickAsync();
+        await page.GetByTestId("collaboration-tabs").GetByRole(AriaRole.Tab, new() { Name = "Threads", Exact = false }).ClickAsync();
         await Assertions.Expect(page.GetByTestId("collaboration-reply-message")).ToHaveValueAsync(escalationDraft);
         await page.GetByTestId("collaboration-thread-item").Filter(new() { HasText = subject }).GetByRole(AriaRole.Button).ClickAsync();
         await Assertions.Expect(page.GetByTestId("collaboration-thread-title")).ToHaveTextAsync(subject);
         await Assertions.Expect(page.GetByTestId("collaboration-reply-message")).ToHaveValueAsync(string.Empty);
-        await page.GetByRole(AriaRole.Tab, new() { Name = "Escalations", Exact = false }).ClickAsync();
+        await page.GetByTestId("collaboration-tabs").GetByRole(AriaRole.Tab, new() { Name = "Escalations", Exact = false }).ClickAsync();
         await page.GetByTestId("collaboration-escalation-item").Filter(new() { HasText = escalationSubject }).GetByRole(AriaRole.Button).ClickAsync();
         await AcceptedSelectionAsync(page, escalation.ThreadId, unread: true);
         await Assertions.Expect(page.GetByTestId("collaboration-reply-message")).ToHaveValueAsync(escalationDraft);
@@ -244,7 +244,7 @@ public sealed class CollaborationBrowserTests(PlaywrightAppFixture fixture) {
         await page.ReloadAsync();
         await ReadyAsync(page);
         await AcceptedSelectionAsync(page, escalation.ThreadId, unread: true);
-        await Assertions.Expect(page.GetByRole(AriaRole.Tab, new() { Name = "Escalations", Exact = false })).ToHaveAttributeAsync("aria-selected", "true");
+        await Assertions.Expect(page.GetByTestId("collaboration-tabs").GetByRole(AriaRole.Tab, new() { Name = "Escalations", Exact = false })).ToHaveAttributeAsync("aria-selected", "true");
         await page.ScreenshotAsync(new() { Path = Path.Combine(artifacts, "production-escalation-deep-link.png") });
 
         await page.GotoAsync($"{fixture.BaseUrl}/collaboration?threadId={saved.ThreadId:D}");

@@ -129,33 +129,20 @@
                             <Button Text="Save to Project Structure" Disabled="@(busy || !Valid)" Click="@(() => RunAsync(ProjectsAsync))" data-testid="private-review-publish" />
                         } else {
                             <Button Text="Back to draft" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@(busy || publishing)" Click="@(() => destinations = null)" />
-                            @if (Context.SummaryDestination is null) {
-                                <FormField Text="Find project">
-                                    <ChildContent><TextInput @bind-Value="projectSearch" Immediate="true" disabled="@(busy || publishing)" maxlength="100" /></ChildContent>
-                                    <End><Button Text="Search projects" Disabled="@(busy || publishing)" Click="@(() => RunAsync(ProjectsAsync))" /></End>
-                                </FormField>
-                            }
                             <FormField Text="Publish to">
-                                <SelectInput @bind-Value="project" @bind-Value:after="ProjectChangedAsync" disabled="@(busy || publishing || Context.SummaryDestination is not null)" data-testid="private-review-project">
-                                    <option value="@Guid.Empty">Select a project</option>
-                                    @foreach (var entry in destinations) {
-                                        <option value="@entry.Reference.Id">@entry.Label</option>
-                                    }
-                                </SelectInput>
+                                <ConversationProjectPicker TestId="private-review-project" Selected="@(destinations.FirstOrDefault())"
+                                    Disabled="@(busy || publishing || Context.SummaryDestination is not null)" SelectedChanged="SelectProjectAsync" />
                             </FormField>
                             <FormField Text="Parent">
-                                <SelectInput @bind-Value="parent" disabled="@(busy || publishing || Context.SummaryDestination is not null)" data-testid="private-review-parent">
-                                    <option value="@Guid.Empty">Project root</option>
-                                    @foreach (var node in parents) {
-                                        <option value="@node.Id">@node.Title</option>
-                                    }
-                                </SelectInput>
+                                <ConversationParentPicker Project="@(destinations.FirstOrDefault()?.Label)" Items="parents" @bind-Value="parent"
+                                    Disabled="@(busy || publishing || !ready || Context.SummaryDestination is not null)" />
                             </FormField>
                             <FormField Text="Block title">
                                 <TextInput @bind-Value="title" Immediate="true" disabled="@(busy || publishing)" maxlength="200" data-testid="private-review-title" />
                             </FormField>
                             <SmallText>Project readers will see the title and edited draft in a new block. Existing blocks will remain unchanged.</SmallText>
                             <Button Text="@(publishing ? "Check publication" : "Publish new block")" data-testid="private-review-confirm"
+                                    aria-label="@(publishing ? "Check publication" : $"Publish new block · {title}")"
                                     Disabled="@(busy || !Valid || !ready || string.IsNullOrWhiteSpace(title))" Click="@(() => RunAsync(SaveAsync))" />
                         }
                     }

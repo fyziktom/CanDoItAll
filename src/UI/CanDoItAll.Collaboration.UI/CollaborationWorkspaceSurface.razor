@@ -18,7 +18,7 @@
 <PageScaffold MaxWidthClass="max-w-full" FillHeight="true" data-testid="collaboration-workspace" data-phase="@View.ReadState.ToString().ToLowerInvariant()" data-interactive="@Interactive.ToString().ToLowerInvariant()"
               data-selected-thread-id="@workspace.SelectedThread?.ThreadId" data-selected-unread="@workspace.SelectedThread?.IsUnread.ToString().ToLowerInvariant()">
     <Header>
-        <PageHeader Title="Collaboration" Compact="true">
+        <PageHeader Title="@(Chats is null ? "Collaboration" : "Work inbox")" Compact="true">
             <Actions>
                 @if (Chats is not null) {
                     <Button Text="New AI chat" Icon="smart_toy" Href="@Chats.StartAgentChat" data-testid="collaboration-new-chat" />

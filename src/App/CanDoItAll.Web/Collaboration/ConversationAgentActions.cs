@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using CanDoItAll.AgentFramework.Llm.Abstractions;
 using CanDoItAll.Modules.Collaboration;
 
 namespace CanDoItAll.Web.Collaboration;
@@ -16,7 +17,8 @@ public interface IConversationAgentRuntime {
     Task<IReadOnlyList<ConversationSessionChoice>> HistoryAsync(Guid agentId, CancellationToken token);
     Task<IReadOnlyList<ConversationExcerpt>> AnswersAsync(Guid agentId, Guid sessionId, CancellationToken token, int? before = null);
     Task OpenOwnAsync(Guid agentId, Guid sessionId, CancellationToken token);
-    Task<ConversationSuggestion> AskAsync(Guid agentId, string prompt, Guid operationId, Func<Task> revalidate, CancellationToken token);
+    Task<ConversationSuggestion> AskAsync(Guid agentId, string prompt, Guid operationId, Func<Task> revalidate, CancellationToken token,
+        IReadOnlyList<LlmAttachment>? attachments = null);
 }
 
 internal sealed class ConversationAgentRuntime(SharedProjectAssistant assistant, SharedAgentHistory history, SharedAgentConversations chats)
@@ -39,10 +41,15 @@ internal sealed class ConversationAgentRuntime(SharedProjectAssistant assistant,
         await chats.OpenOwnedThreadAsync(agentId, sessionId, token);
     }
 
-    public async Task<ConversationSuggestion> AskAsync(Guid agentId, string prompt, Guid operationId, Func<Task> revalidate, CancellationToken token) {
-        var reply = await assistant.AskWithoutProjectAsync(agentId, prompt, [], token, sessionId: operationId,
-            revalidateConversation: revalidate);
-        return new(reply.Answer, reply.Usage.Tokens, reply.Usage.CostUsd);
+    public async Task<ConversationSuggestion> AskAsync(Guid agentId, string prompt, Guid operationId, Func<Task> revalidate, CancellationToken token,
+        IReadOnlyList<LlmAttachment>? attachments = null) {
+        try {
+            var reply = await assistant.AskWithoutProjectAsync(agentId, prompt, [], token, images: attachments, sessionId: operationId,
+                revalidateConversation: revalidate);
+            return new(reply.Answer, reply.Usage.Tokens, reply.Usage.CostUsd);
+        } catch (SharedProjectAssistant.PromptRejectedException error) {
+            throw new ConversationRejectedException(error.Message);
+        }
     }
 }
 
@@ -60,7 +67,13 @@ public sealed record ConversationReview(Guid ConversationId, Guid MembershipId, 
     }
 }
 
-public sealed class ConversationAgentActions(IPrivateConversations owner, IConversationAgentRuntime agents, ConversationAgentLedger ledger) {
+public sealed class ConversationAgentActions(IPrivateConversations owner, IConversationAgentRuntime agents, ConversationAgentLedger ledger,
+    ConversationProjectFiles? files = null) {
+    private ConversationProjectFiles Files => files ?? throw new ConversationRejectedException("File review is unavailable.");
+
+    internal Task<ConversationEvidence> ReviewFileAsync(ConversationMembershipKey source, Guid messageId, CancellationToken token) =>
+        Files.ReviewAsync(source, messageId, token);
+
     public ConversationAgentLedger Ledger => ledger;
 
     public async Task RequireAgentAsync(ConversationSummary summary, Guid agentId, CancellationToken token) {
@@ -100,7 +113,7 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
             summary.MembershipId), token);
 
     public async Task<ConversationSuggestion> AskAsync(ConversationReview review, ConversationPurpose purpose, string question,
-        Guid agentId, Guid operationId, CancellationToken token, Guid? batchId = null) {
+        Guid agentId, Guid operationId, CancellationToken token, Guid? batchId = null, IReadOnlyList<ConversationTaskAsset>? evidence = null) {
         if (review.MessageIds.Length > 5 || question.Length > 2000 || review.Text.Length > ConversationLimits.Body ||
             operationId == Guid.Empty || agentId == Guid.Empty) {
             throw new ConversationRejectedException("Check the agent, request and message selection.");
@@ -125,13 +138,19 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
         if (prompt.Length > SharedProjectAssistant.MaximumQuestionLength) {
             throw new ConversationRejectedException("The complete request exceeds 4,000 characters. Shorten the question or choose fewer messages.");
         }
-        return await RequestAsync(detail.Summary, review.MessageIds, prompt, agentId, operationId, batchId ?? operationId, token);
+        if (evidence is { Count: > 0 } && (evidence.Count > review.MessageIds.Length ||
+            evidence.Any(file => !review.MessageIds.Contains(file.MessageId)) || evidence.DistinctBy(file => file.MessageId).Count() != evidence.Count)) {
+            throw new ConversationRejectedException("Review the selected files and messages again.");
+        }
+        return await RequestAsync(detail.Summary, review.MessageIds, prompt, agentId, operationId, batchId ?? operationId, token, evidence);
     }
 
     internal async Task<ConversationSuggestion> RequestAsync(ConversationSummary summary, Guid[] messageIds, string prompt,
-        Guid agentId, Guid operationId, Guid batchId, CancellationToken token) {
+        Guid agentId, Guid operationId, Guid batchId, CancellationToken token, IReadOnlyList<ConversationTaskAsset>? evidence = null) {
         await RequireAgentAsync(summary, agentId, token);
-        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)));
+        var attachments = evidence is { Count: > 0 } ? await Files.ForAgentAsync(summary.MembershipKey, evidence, token) : null;
+        var fingerprint = attachments is null ? prompt : System.Text.Json.JsonSerializer.Serialize(new { prompt, evidence });
+        var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint)));
         var existing = await ledger.ReserveAsync(summary.MembershipId,
             new(operationId, agentId, batchId, messageIds, digest), token);
         if (existing is not null) {
@@ -142,8 +161,15 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
         }
         ConversationSuggestion result;
         try {
-            result = await agents.AskAsync(agentId, prompt, operationId,
-                () => RequireAgentAsync(summary, agentId, token), token);
+            // Chat uploads are immutable for a membership. Project files can change before provider dispatch.
+            var linked = evidence?.Where(item => item.Reference is not null).ToArray();
+            async Task RevalidateAsync() {
+                await RequireAgentAsync(summary, agentId, token);
+                if (linked is { Length: > 0 }) {
+                    await Files.RevalidateAsync(summary.MembershipKey, linked, token);
+                }
+            }
+            result = await agents.AskAsync(agentId, prompt, operationId, RevalidateAsync, token, attachments);
         } catch (ConversationRejectedException) {
             await ledger.FinishAsync(summary.MembershipId, operationId, null, null, null, CancellationToken.None);
             throw;

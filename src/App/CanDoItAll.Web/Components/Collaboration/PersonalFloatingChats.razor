@@ -5,22 +5,20 @@
 @inject PersonalFloatingChatHistory History
 @inject ILogger<PersonalFloatingChats> Log
 
-<Button Text="Floating chats" Icon="history" Tone="ButtonTone.Default" aria-haspopup="dialog"
-        Click="OpenAsync" data-testid="private-floating-history" />
-<Dialog IsOpen="open" Title="Floating chats" Subtitle="Your agent history in this workspace" DenseChrome="true"
-        Size="ModalSize.Wide" OnClose="Close" TestId="private-floating-dialog">
+<section class="floating-section" aria-label="Floating chats" data-testid="private-floating-section">
     @if (failure is not null) {
         <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="private-floating-error">@failure</Alert>
     }
     <div class="history-grid" aria-busy="@(busy ? "true" : "false")">
         <section class="thread-browser" aria-label="Agent chat history">
+            @ConversationSections
             <form class="thread-search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
                 <TextInput @bind-Value="query" Immediate="true" maxlength="100" disabled="@busy"
                            aria-label="Search by agent or chat title" placeholder="Agent or chat title" data-testid="private-floating-query" />
                 <Button Icon="search" Type="submit" Tone="ButtonTone.Default" aria-label="Search floating chats"
                         Disabled="busy" data-testid="private-floating-search" />
             </form>
-            <div class="thread-list" @key="results">
+            <div class="thread-list" @key="filter">
                 @if (results is { Threads.Count: 0 }) {
                     <SmallText>@(string.IsNullOrEmpty(filter) ? "No saved agent chats in this workspace." : "No matching chats. Search by agent or chat title.")</SmallText>
                 }
@@ -38,13 +36,9 @@
                     </Button>
                 }
             </div>
-            @if (pages.Count > 0 || results?.HasOlder == true) {
-                <Split JustifyContent="JustifyContent.SpaceBetween">
-                    <Button Text="Newer chats" Icon="chevron_left" Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                            Disabled="@(busy || pages.Count == 0)" Click="PreviousAsync" data-testid="private-floating-newer" />
-                    <Button Text="Older chats" Icon="chevron_right" Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                            Disabled="@(busy || results?.HasOlder != true)" Click="NextAsync" data-testid="private-floating-older" />
-                </Split>
+            @if (results?.HasOlder == true) {
+                <Button Text="Load more" Icon="expand_more" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                        Disabled="busy" Click="NextAsync" data-testid="private-floating-older" />
             }
         </section>
         <section class="thread-preview" aria-label="Agent chat preview">
@@ -100,13 +94,14 @@
             }
         </section>
     </div>
-</Dialog>
+</section>
 
 @code {
     [Parameter] public EventCallback<string> AppendDraft { get; set; }
+    [CascadingParameter(Name = nameof(ConversationSections))] public RenderFragment? ConversationSections { get; set; }
+    [Parameter] public EventCallback Return { get; set; }
 
     private EventCallback<string> target;
-    private readonly Stack<FloatingThread?> pages = [];
     private CancellationTokenSource? request;
     private bool open;
     private bool earlier;
@@ -114,13 +109,12 @@
     private string query = string.Empty;
     private string filter = string.Empty;
     private string? failure;
-    private FloatingThread? cursor;
     private FloatingChatPage? results;
     private FloatingTranscript? transcript;
 
     private static string Initial(string name) => System.Globalization.StringInfo.GetNextTextElement(name);
 
-    private Task OpenAsync() {
+    protected override Task OnInitializedAsync() {
         open = true;
         target = AppendDraft;
         return SearchAsync();
@@ -130,30 +124,23 @@
         var next = query.Trim();
         await ListAsync(next, null, token);
         filter = next;
-        pages.Clear();
-    });
-
-    private Task PreviousAsync() => RunAsync(async token => {
-        if (pages.TryPeek(out var previous)) {
-            await ListAsync(filter, previous, token);
-            pages.Pop();
-        }
     });
 
     private Task NextAsync() => RunAsync(async token => {
-        if (results is { HasOlder: true } current) {
-            var position = cursor;
+        if (results is { HasOlder: true, Threads.Count: > 0 } current) {
             await ListAsync(filter, current.Threads[^1], token);
-            pages.Push(position);
         }
     });
 
     private async Task ListAsync(string search, FloatingThread? before, CancellationToken token) {
         var page = await History.SearchAsync(search, before, token);
         token.ThrowIfCancellationRequested();
-        results = page;
-        cursor = before;
-        transcript = null;
+        if (before is not null && results is { } existing) {
+            results = new(existing.Threads.Concat(page.Threads).DistinctBy(item => item.Id).ToArray(), page.HasOlder);
+        } else {
+            results = page;
+            transcript = null;
+        }
     }
 
     private Task SelectAsync(FloatingThread thread, Guid? before = null) => RunAsync(async token => {
@@ -166,7 +153,7 @@
     private Task ResumeAsync(FloatingThread thread) => RunAsync(async token => {
         await History.ResumeAsync(thread, token);
         token.ThrowIfCancellationRequested();
-        Close();
+        await Return.InvokeAsync();
     });
 
     private Task AppendAsync(FloatingThread thread, FloatingMessage message) => RunAsync(async token => {
@@ -174,7 +161,7 @@
         token.ThrowIfCancellationRequested();
         await target.InvokeAsync(text);
         token.ThrowIfCancellationRequested();
-        Close();
+        await Return.InvokeAsync();
     });
 
     private async Task RunAsync(Func<CancellationToken, Task> action) {
@@ -205,10 +192,8 @@
     }
 
     private void Clear() {
-        pages.Clear();
         results = null;
         transcript = null;
-        cursor = null;
     }
 
     private void Close() {

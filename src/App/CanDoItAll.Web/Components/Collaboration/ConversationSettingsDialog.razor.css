@@ -1,0 +1,8 @@
+.voice-contacts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 1rem;
+    max-height: 42vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}

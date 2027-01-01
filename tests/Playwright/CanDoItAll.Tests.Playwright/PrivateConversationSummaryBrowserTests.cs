@@ -96,8 +96,14 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await page.GetByTestId("private-review-draft").FillAsync(approved);
         await VerifyConversationLayoutAsync(page, "summary", pane: true);
         await page.GetByTestId("private-review-publish").ClickAsync();
-        await page.GetByTestId("private-review-project").SelectOptionAsync(project.Id.ToString("D"));
+        await ChooseConversationProjectAsync(page, "private-review-project", project.Id);
+        await page.GetByTestId("private-review-parent").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("conversation-mindmap")).ToBeVisibleAsync();
+        await page.GetByTestId("conversation-root").ClickAsync();
+        await Assertions.Expect(page.GetByTestId("conversation-parent-picker")).ToBeHiddenAsync();
+        await Assertions.Expect(page.GetByTestId("private-review-parent")).ToHaveAttributeAsync("data-parent", Guid.Empty.ToString("D"));
         await page.GetByTestId("private-review-title").FillAsync(title);
+        await Assertions.Expect(page.GetByTestId("private-review-confirm")).ToHaveAccessibleNameAsync($"Publish new block · {title}");
         await using var db = new WorkbenchDbContext(new DbContextOptionsBuilder<WorkbenchDbContext>()
             .UseNpgsql(host.OwnedDatabaseProfile.ConnectionString).Options);
         var blocks = db.Set<ProjectObjectRecord>().AsNoTracking().Where(row => row.ProjectId == project.Id &&

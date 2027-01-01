@@ -16,15 +16,21 @@
     <Header>
         <PageHeader Eyebrow="Private" Title="Conversations" Compact="true">
             <Actions>
-                @if (View.IsPersonal && View.Actor is not null && !personalStart) {
-                    @FloatingHistory
+                @if (View.IsPersonal && View.Actor is not null) {
+                    <Button Text="@(display.ShowCounts && WorkUnread > 0 ? $"Work inbox ({WorkUnread})" : "Work inbox")" Icon="inbox" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                            Href="/collaboration" title="Approvals, escalations and work notifications" data-testid="private-work-inbox" />
+                }
+                @if (View.Actor is not null) {
+                    @ConversationSettings?.Invoke(new(View.Actor.UserId, EventCallback.Factory.Create<ConversationDisplay>(this, ApplyDisplay), EventCallback.Factory.Create(this, VoiceSaved)))
                 }
                 @if (View.Actor is not null && View.Detail is null) {
                     @Archive
                 }
-                <Button Icon="add" Text="@(View.IsPersonal ? "New agent chat" : "New conversation")" Click="@(() => View.ShowAsync(ConversationPanel.New))"
+                <Button Icon="add" Text="@(View.IsPersonal ? "New agent chat" : "New conversation")" Click="StartChatAsync"
                         Disabled="@(busy || View.Actor is null)" data-testid="private-new" />
-                <PageHeaderActionButton Icon="refresh" Label="Refresh" Click="View.RefreshAsync" Disabled="busy" data-testid="private-refresh" />
+                @if (!floating) {
+                    <PageHeaderActionButton Icon="refresh" Label="Refresh" Click="View.RefreshAsync" Disabled="busy" data-testid="private-refresh" />
+                }
             </Actions>
         </PageHeader>
     </Header>
@@ -36,8 +42,17 @@
             <SmallText role="status">Loading conversations…</SmallText>
         }
         @if (View.Actor is not null) {
+            @if (floating && View.IsPersonal && FloatingHistory is not null) {
+                <CascadingValue Name="ConversationSections" Value="Sections">
+                    @FloatingHistory(EventCallback.Factory.Create(this, ShowChats))
+                </CascadingValue>
+            }
+            <div class="conversation-workspace" hidden="@floating">
             <ListDetailShell ListPaneWidth="21rem" Dense="true" ListPaneClass="min-h-0" DetailPaneClass="min-h-0 private-detail">
                 <ListHeader>
+                    @if (View.IsPersonal && !floating && FloatingHistory is not null) {
+                        @Sections
+                    }
                     <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
                         <Button Text="Inbox" Tone="@(View.Archived ? ButtonTone.Default : ButtonTone.Info)" Size="ButtonSize.Small"
                                 Click="@(() => View.ListAsync(false, 0))" Disabled="busy" data-testid="private-inbox" />
@@ -72,7 +87,7 @@
                                             @if (item.Membership == ConversationMembership.Invited) {
                                                 <StatusBadge Tone="warning" Text="Invitation" />
                                             } else if (item.UnreadCount > 0) {
-                                                <StatusBadge Tone="info" Text="@($"{item.UnreadCount} unread")" />
+                                                <StatusBadge Tone="info" Text="@(display.ShowCounts ? $"{item.UnreadCount} unread" : "Unread")" />
                                             }
                                         </span>
                                     </span>
@@ -126,7 +141,7 @@
                         var speech = voice?.ComposerId == editor.SubmissionId ? voice : null;
                         <div @key="selected.Summary.MembershipId" class="private-thread">
                             <section class="private-main" aria-label="Conversation">
-                                <PrivateConversationTranscript View="View" Detail="selected" Speech="speech" />
+                                <PrivateConversationTranscript View="View" Detail="selected" Speech="speech" Display="display" />
                                 <footer @key="editor" class="private-editor" data-testid="private-editor">
                                     @if (editor.Unconfirmed) {
                                         <Alert>Delivery is unconfirmed. Retry the same message or clear the draft after checking the conversation.</Alert>
@@ -138,7 +153,10 @@
                                         </Cluster>
                                     }
                                     @if (speech?.Status is { } status) {
-                                        <SmallText role="status" data-testid="private-voice-status" Style="max-height:3rem;overflow:auto;overflow-wrap:anywhere">@status @speech.PartialText</SmallText>
+                                        <SmallText role="status" data-testid="private-voice-status" Style="max-height:3rem;overflow:auto;overflow-wrap:anywhere">@status</SmallText>
+                                    }
+                                    @if (speech?.Recording == true && !string.IsNullOrWhiteSpace(speech.PartialText)) {
+                                        <div class="live-caption" data-testid="private-live-caption" role="status" aria-live="polite"><div>@speech.PartialText</div></div>
                                     }
                                     <div class="private-compose-line">
                                         <Button Icon="link" Size="ButtonSize.Small" Tone="ButtonTone.Default" title="Add a work link" aria-label="Add link"
@@ -147,7 +165,7 @@
                                                        aria-label="Message" ReadOnly="@(View.Saving || editor.Unconfirmed)" placeholder="Write a message…" title="Enter adds a line. Use Send to post." data-testid="private-compose" />
                                         @if (editor.IsDirty) {
                                             <Button Icon="close" title="Clear draft" aria-label="Clear draft" Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                                                    Disabled="View.Saving" Click="@(() => View.Discard(editor))" />
+                                                    Disabled="@(View.Saving || speech?.Active == true)" Click="@(() => View.Discard(editor))" />
                                         }
                                         @if (speech is { Active: true }) {
                                             @if (speech.Recording) {
@@ -176,7 +194,9 @@
                                 </footer>
                             </section>
                             <CascadingValue Value="@(EventCallback.Factory.Create<ConversationVoiceControls>(this, BindVoice))" IsFixed="true">
-                                @Tools?.Invoke(selected)
+                                <CascadingValue Name="ConversationVoiceRevision" Value="voiceRevision">
+                                    @Tools?.Invoke(selected)
+                                </CascadingValue>
                             </CascadingValue>
                         </div>
                     }
@@ -184,9 +204,8 @@
                         <EmptyState Eyebrow="Private conversations" Title="Start a chat with your agents"
                                     Description="Choose up to three agents to work on a task, review messages or share files. Open Floating chats to continue a previous conversation.">
                             <Actions>
-                                <Button Icon="group_add" Text="Choose agents" Click="@(() => View.ShowAsync(ConversationPanel.New))"
+                                <Button Icon="group_add" Text="Choose agents" Click="StartChatAsync"
                                         Disabled="busy" data-testid="private-start-agents" />
-                                @FloatingHistory
                             </Actions>
                         </EmptyState>
                     }
@@ -196,6 +215,7 @@
                     }
                 </DetailContent>
             </ListDetailShell>
+            </div>
             @if (panel is ConversationPanel.New or ConversationPanel.Members or ConversationPanel.Invite or ConversationPanel.Tag or ConversationPanel.Link or ConversationPanel.Agents or ConversationPanel.Ask) {
                 <PrivateConversationPicker @key="View.Picker" View="View" />
             }
@@ -211,7 +231,31 @@
     [Parameter] public RenderFragment<ConversationDetail>? Tools { get; set; }
     [Parameter] public RenderFragment? Archive { get; set; }
 
-    [Parameter] public RenderFragment? FloatingHistory { get; set; }
+    [Parameter] public RenderFragment<EventCallback>? FloatingHistory { get; set; }
+    [CascadingParameter(Name = nameof(ConversationSettings))] public RenderFragment<ConversationSettingsSlot>? ConversationSettings { get; set; }
+    [CascadingParameter(Name = nameof(WorkUnread))] public int WorkUnread { get; set; }
+
+    private int voiceRevision;
+    private void VoiceSaved() => voiceRevision++;
+    private bool floating;
+    private ConversationDisplay display = new();
+
+    private void ApplyDisplay(ConversationDisplay value) => display = value;
+
+    private RenderFragment Sections => @<nav class="conversation-sections" aria-label="Conversation history">
+        <Button Text="Chats" Icon="forum" Tone="@(floating ? ButtonTone.Default : ButtonTone.Info)" Size="ButtonSize.Small"
+                Click="ShowChats" data-testid="private-chats" aria-pressed="@(floating ? "false" : "true")" />
+        <Button Text="Floating chats" Icon="history" Tone="@(floating ? ButtonTone.Info : ButtonTone.Default)" Size="ButtonSize.Small"
+                Click="@(() => floating = true)" Disabled="@(View.Saving || View.Loading || voice?.Active == true)"
+                data-testid="private-floating-history" aria-pressed="@(floating ? "true" : "false")" />
+    </nav>;
+
+    private void ShowChats() => floating = false;
+
+    private Task StartChatAsync() {
+        ShowChats();
+        return View.ShowAsync(ConversationPanel.New);
+    }
 
     private ConversationVoiceControls? voice;
 

@@ -37,21 +37,8 @@
                     }
                     @foreach (var member in speakers) {
                         var person = member.Person;
-                        var chosen = current.Preferences.GetValueOrDefault(person.UserId);
-                        <FormField Text="@person.DisplayName">
-                            <SelectInput @key="(person.UserId, current)" TValue="string" Value="@(chosen ?? string.Empty)"
-                                         ValueChanged="@((string? id) => SaveAsync(person.UserId, id))"
-                                         disabled="@(loading || active is not null || current.Choices.Count == 0 && chosen is null)"
-                                         aria-label="@($"Voice for {person.DisplayName}")" data-testid="private-voice-person">
-                                <option value="">Workspace default</option>
-                                @if (chosen is not null && !current.Choices.Contains(chosen)) {
-                                    <option value="@chosen" disabled>Unavailable · @chosen</option>
-                                }
-                                @foreach (var id in current.Choices) {
-                                    <option value="@id">@id</option>
-                                }
-                            </SelectInput>
-                        </FormField>
+                        <PersonVoiceChoice Person="person" Options="current" Disabled="@(loading || active is not null)"
+                                           Changed="@(voice => SaveAsync(person.UserId, voice))" />
                     }
                 }
                 @if (Detail.Agents.Count > 0) {
@@ -84,6 +71,8 @@
 
     private readonly CancellationTokenSource lifetime = new();
     private ConversationVoices? options;
+    [CascadingParameter(Name = nameof(ConversationVoiceRevision))] public int ConversationVoiceRevision { get; set; }
+    private int observedVoiceRevision;
     private ConversationVoiceControls? lastControls;
     private string? feedback;
     private bool starting;
@@ -114,6 +103,12 @@
         if (!Visible && expanded) {
             expanded = false;
             options = null;
+        }
+        if (observedVoiceRevision != ConversationVoiceRevision) {
+            observedVoiceRevision = ConversationVoiceRevision;
+            if (expanded && previous?.Summary.MembershipKey == Detail.Summary.MembershipKey) {
+                await RefreshAsync();
+            }
         }
         if (ReferenceEquals(previous, Detail)) {
             return;
@@ -253,7 +248,7 @@
             }
             await EndAsync(run, null);
         } catch (Exception error) {
-            await FailAsync(run, error);
+            await FailAsync(run, error, starting: true);
         }
     }
 
@@ -284,14 +279,18 @@
         }
     });
 
-    private Task FailAsync(Operation run, Exception failure) {
+    private Task FailAsync(Operation run, Exception failure, bool starting = false) {
         if (active != run) {
             return Task.CompletedTask;
+        }
+        if (starting && failure is OperationCanceledException && run.Message is null && !run.Lifetime.IsCancellationRequested) {
+            return EndAsync(run, "Dictation cancelled. Draft unchanged.");
         }
         Log.LogWarning("Private voice operation stopped ({FailureType}).", failure.GetType().Name);
         return EndAsync(run, failure switch {
             ConversationRejectedException => failure.Message,
-            JSException when run.Message is null => "Microphone unavailable. Allow microphone access in your browser or continue typing.",
+            UnauthorizedAccessException => "Voice access changed. Reopen this conversation.",
+            _ when run.Message is null => BrowserVoiceCapture.ErrorMessage(failure, starting),
             _ => "Voice stopped. Check your access and the voice settings."
         });
     }

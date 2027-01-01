@@ -33,9 +33,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
         await ReviewAsync();
         var destination = page.GetByTestId("private-review-project");
         var parent = page.GetByTestId("private-review-parent");
-        await Assertions.Expect(destination).ToHaveValueAsync(project.Id.ToString("D"));
+        await Assertions.Expect(destination).ToHaveAttributeAsync("data-project", project.Id.ToString("D"));
         await Assertions.Expect(destination).ToBeDisabledAsync();
-        await Assertions.Expect(parent).ToHaveValueAsync((parentId ?? Guid.Empty).ToString("D"));
+        await Assertions.Expect(parent).ToHaveAttributeAsync("data-parent", (parentId ?? Guid.Empty).ToString("D"));
         await Assertions.Expect(parent).ToBeDisabledAsync();
         await page.GetByTestId("private-review").ClickAsync();
 
