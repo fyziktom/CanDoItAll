@@ -314,6 +314,11 @@ jeden samostatný dotaz. Měření hodnotí růst velikosti odpovědi a počet d
 
 ## Provozní hranice
 
+- Přenos projektů mezi databázemi nepřenáší soukromé chaty. Před importem i pod
+  zámkem se v cíli kontrolují odkazy na projekty, záznamy o vytvoření úkolů
+  a publikování do Project Structure. Na zdroji brání exportu nedokončené zápisy,
+  včetně úkolu, u kterého se ještě nepotvrdilo připojení odkazu. Běžná konverzace
+  ani samotný návrh souhrnu přenos neblokují.
 - Prvním podporovaným druhem eskalace je požadavek na přepracování. Přenos od operátora
   je výslovný. Správu čekajících běhů i formální rozhodnutí nadále zajišťují Processes.
 - Přímé obrázkové přílohy mají v časové ose zmenšený náhled. Při otevření ve FileTools a stažení se kontroluje viditelnost zprávy i členství. Projektový odkaz vede do Resources.

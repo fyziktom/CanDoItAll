@@ -10,19 +10,41 @@ internal sealed class CollaborationProjectTransferTargetStateParticipant(Project
 
     public IReadOnlyCollection<Type> EntityTypesToLock { get; } =
     [
-        typeof(CollaborationThreadRecord)
+        typeof(CollaborationThreadRecord), typeof(PrivateMessage), typeof(PrivateTaskReceipt), typeof(PrivateReviewReceipt)
     ];
 
-    public Task<IReadOnlyList<ProjectTransferTargetStateResidue>> FindResiduesAsync(
-        ProjectTransferTargetInspection request, CancellationToken cancellationToken)
-        => inspections.ReadOwnerAsync<CollaborationDbContext, IReadOnlyList<ProjectTransferTargetStateResidue>>(
-            request, static options => new(options), ReadResiduesAsync, cancellationToken);
+    public async Task<IReadOnlyList<ProjectTransferTargetStateResidue>> FindResiduesAsync(
+        ProjectTransferTargetInspection request, CancellationToken cancellationToken) {
+        var residues = new List<ProjectTransferTargetStateResidue>();
+        if (await inspections.ReadOwnerAsync<CollaborationDbContext, bool>(request, static options => new(options),
+                static (db, token) => db.Set<CollaborationThreadRecord>().AnyAsync(item => item.ProjectId.HasValue, token),
+                cancellationToken)) {
+            residues.Add(new("collaboration threads linked to projects"));
+        }
+        residues.AddRange(await inspections.ReadOwnerAsync<PrivateConversationDbContext, IReadOnlyList<ProjectTransferTargetStateResidue>>(
+            request, static options => new(options), ReadPrivateResiduesAsync, cancellationToken));
+        return residues;
+    }
 
-    private static async Task<IReadOnlyList<ProjectTransferTargetStateResidue>> ReadResiduesAsync(
-        CollaborationDbContext dbContext, CancellationToken cancellationToken)
-        => await dbContext.Set<CollaborationThreadRecord>()
-            .AsNoTracking()
-            .AnyAsync(item => item.ProjectId.HasValue, cancellationToken)
-                ? [new("collaboration threads linked to projects")]
-                : [];
+    private static async Task<IReadOnlyList<ProjectTransferTargetStateResidue>> ReadPrivateResiduesAsync(
+        PrivateConversationDbContext db, CancellationToken token) {
+        var residues = new List<ProjectTransferTargetStateResidue>();
+        if (await db.Set<PrivateMessage>().AnyAsync(item =>
+                item.TargetProjectId.HasValue || item.TargetKind == ConversationTargetKind.Project, token)) {
+            residues.Add(new("private conversation project references"));
+        }
+        var tasks = db.Set<PrivateTaskReceipt>();
+        if (await tasks.AnyAsync(item => item.TaskNodeId == null || item.LinkMessageId == null, token)) {
+            residues.Add(new("unfinished private conversation task creation") { BlocksSourceTransfer = true });
+        } else if (await tasks.AnyAsync(token)) {
+            residues.Add(new("private conversation task receipts"));
+        }
+        var publications = db.Set<PrivateReviewReceipt>().Where(item => item.Kind == ConversationReviewKind.PublishBlock);
+        if (await publications.AnyAsync(item => item.ResultId == null, token)) {
+            residues.Add(new("unfinished private conversation project publication") { BlocksSourceTransfer = true });
+        } else if (await publications.AnyAsync(token)) {
+            residues.Add(new("private conversation project publication receipts"));
+        }
+        return residues;
+    }
 }

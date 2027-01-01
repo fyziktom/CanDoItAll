@@ -4,6 +4,7 @@ using CanDoItAll.Web.Collaboration;
 
 namespace CanDoItAll.Tests.Components.Collaboration;
 
+[Trait("Category", "HostPlatform")]
 public sealed class PrivateConversationWorkflowTests {
     private static ConversationReviewRange Range(params ConversationFileChoice[] files) {
         var source = new ConversationReviewSource(Guid.NewGuid(), Guid.NewGuid(),

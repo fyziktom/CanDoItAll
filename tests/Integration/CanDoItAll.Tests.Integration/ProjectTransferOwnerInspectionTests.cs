@@ -501,7 +501,7 @@ public sealed class ProjectTransferOwnerInspectionTests {
         public ProcessPersistenceDbContext CreateDbContext() => new(options);
     }
 
-    private static IProjectTransferTargetStateParticipant[] CreateParticipants(ProjectTransferTargetInspectionRunner runner)
+    internal static IProjectTransferTargetStateParticipant[] CreateParticipants(ProjectTransferTargetInspectionRunner runner)
         => ModuleAssemblies.All.Append(typeof(IProjectTransferTargetStateParticipant).Assembly).Distinct()
             .SelectMany(assembly => assembly.GetTypes())
             .Where(type => !type.IsAbstract && !type.IsInterface && typeof(IProjectTransferTargetStateParticipant).IsAssignableFrom(type))
@@ -518,7 +518,8 @@ public sealed class ProjectTransferOwnerInspectionTests {
         Dictionary<Type, int> expected = new() {
             [typeof(SearchDbContext)] = 1, [typeof(StorageDbContext)] = 3,
             [typeof(WorkflowDbContext)] = CurrentDatabaseModelAssertions.WorkflowEntityCount, [typeof(AgentProjectAccessDbContext)] = 1, [typeof(AgentHistoryDbContext)] = 3,
-            [typeof(CollaborationDbContext)] = 4, [typeof(CrmHrDbContext)] = CurrentDatabaseModelAssertions.CrmHrEntityCount, [typeof(ProcessPersistenceDbContext)] = 38,
+            [typeof(CollaborationDbContext)] = 4, [typeof(PrivateConversationDbContext)] = 17,
+            [typeof(CrmHrDbContext)] = CurrentDatabaseModelAssertions.CrmHrEntityCount, [typeof(ProcessPersistenceDbContext)] = 38,
             [typeof(ProjectsDbContext)] = CurrentDatabaseModelAssertions.ProjectsEntityCount, [typeof(PromptsDbContext)] = CurrentDatabaseModelAssertions.PromptsEntityCount, [typeof(ResourcesDbContext)] = 1,
             [typeof(SchedulerPlannerDbContext)] = 3, [typeof(TestLabDbContext)] = 4, [typeof(WorkbenchDbContext)] = CurrentDatabaseModelAssertions.WorkbenchEntityCount,
             [typeof(WorkspaceConnectorCommandDbContext)] = 2
