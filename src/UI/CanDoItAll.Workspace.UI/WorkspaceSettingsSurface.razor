@@ -20,12 +20,15 @@
         </PageHeader>
     </Header>
     <Lead>
-        <SecondaryTabs Items="Tabs" SelectedKey="@Section.ToString()" SelectedKeyChanged="SelectAsync" />
+        <nav class="settings-sections" aria-label="Settings sections">
+            <SecondaryTabs Items="Tabs" Dense="true" SelectedKey="@Section.ToString()" SelectedKeyChanged="SelectAsync" />
+        </nav>
     </Lead>
     <ChildContent>
         @switch (Section) {
             case WorkspaceSection.Workspace:
                 <WorkspaceDefaultsSurface State="Defaults" />
+                @WorkspaceExtensions
                 break;
             case WorkspaceSection.Secrets:
                 <WorkspaceSecretsSurface State="Secrets" />
@@ -50,6 +53,7 @@
     [Parameter, EditorRequired] public IWorkspaceSecretsState Secrets { get; set; } = default!;
     [Parameter, EditorRequired] public IWorkspaceFilesState Files { get; set; } = default!;
     [Parameter] public RenderFragment? History { get; set; }
+    [Parameter] public RenderFragment? WorkspaceExtensions { get; set; }
     [Parameter] public RenderFragment<WorkspaceSection>? DeferredSection { get; set; }
     [Parameter] public string ApiStatusLabel { get; set; } = "Not loaded";
     private IWorkspaceDefaultsState? defaultsSubscription;

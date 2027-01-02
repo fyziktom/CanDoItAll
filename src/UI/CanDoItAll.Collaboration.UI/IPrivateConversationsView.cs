@@ -4,6 +4,7 @@ namespace CanDoItAll.Collaboration.UI;
 
 public enum ConversationPanel { None, New, Members, Invite, Search, Link, Tag, Agents, Ask }
 public enum AgentWizardStep { None, Choose, Details }
+public enum ConversationResultTab { Chats, Messages }
 
 public sealed record ConversationPosition(Guid MembershipId, Guid MessageId, double Offset);
 
@@ -38,8 +39,40 @@ public sealed class ConversationPicker(ConversationPanel panel, ConversationEntr
     public IReadOnlyList<ConversationPerson> People { get; set; } = [];
     public IReadOnlyList<ConversationLink> Links { get; set; } = [];
     public ConversationHitPage Results { get; set; } = new([], false);
-    public int HitOffset { get; set; }
-    public IReadOnlyList<string> Suggestions { get; set; } = [];
+    public ConversationChatHitPage ChatResults { get; set; } = new([], false);
+    public ConversationResultTab ResultTab { get; set; } = ConversationResultTab.Messages;
+    public ConversationResultTab AppliedTab { get; set; } = ConversationResultTab.Messages;
+    public Guid ResultPosition { get; set; }
+    public int PositionCapacity { get; set; }
+    private int messageOffset;
+    private int chatOffset;
+    public int HitOffset {
+        get => ResultTab == ConversationResultTab.Chats ? chatOffset : messageOffset;
+        set {
+            if (ResultTab == ConversationResultTab.Chats) {
+                chatOffset = value;
+            } else {
+                messageOffset = value;
+            }
+        }
+    }
+    public void ResetPages() {
+        chatOffset = 0;
+        messageOffset = 0;
+        ChatResults = new([], false);
+        Results = new([], false);
+    }
+    public void RestorePages(int messages, int chats) {
+        messageOffset = messages;
+        chatOffset = chats;
+    }
+    public ConversationTagDraft Tags { get; } = new();
+    public ConversationTagMatch Match { get; set; }
+    public IReadOnlyList<string> AppliedTags { get; set; } = [];
+    public ConversationTagMatch AppliedMatch { get; set; }
+    public bool HasCurrentHits => Searched && AppliedTab == ResultTab && IsSearch(AppliedMatch, AppliedTags);
+    public bool IsSearch(ConversationTagMatch match, IReadOnlyList<string> tags) =>
+        Match == match && string.IsNullOrWhiteSpace(Tags.Pending) && Tags.Selected.SequenceEqual(tags);
     public bool Searched { get; set; }
     public string AppliedQuery { get; set; } = string.Empty;
     public bool Unconfirmed { get; set; }
@@ -60,6 +93,8 @@ public interface IPrivateConversationsView {
     void Remember(Guid membershipId, Guid? messageId, double offset);
     ConversationComposer? Composer { get; }
     ConversationPicker Picker { get; }
+    ConversationPicker? SearchPanel => Picker.Panel == ConversationPanel.Search ? Picker : null;
+    bool RestoringSearch => false;
     bool Archived { get; }
     int Offset { get; }
     bool Loading { get; }
@@ -72,6 +107,7 @@ public interface IPrivateConversationsView {
     Task PageAsync(ConversationDetail detail, CollaborationMessageWindow window);
     Task ShowAsync(ConversationPanel panel, ConversationEntry? entry = null);
     Task FindAsync(ConversationPicker picker, int hitOffset = 0);
+    Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token);
     Task StartAsync(ConversationPicker picker);
     Task ChangeAsync(ConversationSummary summary, ConversationMembershipChange change, Guid? userId = null, Guid? targetMembershipId = null);
     Task SendAsync(ConversationComposer composer);

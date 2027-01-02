@@ -144,10 +144,12 @@
                     <Grid ColumnTemplate="minmax(0,1fr) auto" Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
                         <Stack GapScale="LayoutGap.Tiny" AlignItems="AlignItems.Stretch" Style="overflow-wrap:anywhere">
                             <SectionHeading role="heading" aria-level="2" Style="font-size:1.125rem; line-height:1.4" data-testid="collaboration-thread-title">@thread.Subject</SectionHeading>
-                            <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap">
-                                <SmallText>@thread.ContextLabel</SmallText>
+                            <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Wrap="FlexWrap.NoWrap">
+                                @if (!string.IsNullOrWhiteSpace(thread.ContextLabel) && !thread.Subject.EndsWith(thread.ContextLabel, StringComparison.Ordinal)) {
+                                    <SmallText Style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="@thread.ContextLabel">@thread.ContextLabel</SmallText>
+                                }
                                 <CollaborationParticipants @key="thread.ThreadId" Thread="thread" />
-                                <SmallText>@thread.LastSequence @(thread.LastSequence == 1 ? "message" : "messages")</SmallText>
+                                <SmallText Style="white-space:nowrap">@thread.LastSequence @(thread.LastSequence == 1 ? "message" : "messages")</SmallText>
                             </Cluster>
                         </Stack>
                         <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap" AlignItems="AlignItems.Center">

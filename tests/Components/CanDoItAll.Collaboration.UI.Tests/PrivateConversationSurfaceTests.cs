@@ -12,6 +12,7 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         Services.AddCanDoItAllBaseLib();
         JSInterop.Mode = JSRuntimeMode.Loose;
         JSInterop.SetupModule("./_content/CanDoItAll.Collaboration.UI/privateTranscript.js").Mode = JSRuntimeMode.Loose;
+        JSInterop.SetupModule("./_content/CanDoItAll.Collaboration.UI/conversationTags.js").Mode = JSRuntimeMode.Loose;
     }
 
     [Fact]
@@ -26,15 +27,36 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         var first = view.Detail.Messages[0];
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-end]").Change(first.MessageId.ToString()));
         Assert.Same(first, view.Picker.Entry);
-        Assert.Equal("Inspection shift", view.Picker.Query);
+        Assert.Equal("Inspection shift", view.Picker.Tags.Pending);
         Assert.Equal(2, view.Picker.TagCount);
+    }
+
+    [Fact]
+    public void Tag_drafts_preserve_markers_and_do_not_drop_a_pending_label_at_the_batch_limit() {
+        var draft = new ConversationTagDraft();
+        Assert.True(draft.Add(["Přílohy", "  PR\u030cI\u0301LOHY ", "C#", "Pro    vedení"]));
+        draft.Toggle("marker:flag");
+        Assert.Equal(["Přílohy", "C#", "Pro vedení", "marker:flag"], draft.Selected);
+        Assert.True(draft.Add(Enumerable.Range(1, ConversationLimits.TagBatch - 4).Select(i => $"item-{i}").ToArray()));
+        draft.Pending = "DPH";
+        Assert.False(draft.CanSubmit);
+        Assert.NotNull(draft.Error);
+        Assert.False(draft.Commit());
+        Assert.Equal("DPH", draft.Pending);
+        draft.Toggle("marker:flag");
+        Assert.True(draft.CanSubmit);
+        Assert.True(draft.Commit());
+        Assert.Empty(draft.Pending);
+        Assert.Null(draft.Error);
+        Assert.Equal("DPH", draft.Selected[^1]);
     }
 
     [Fact]
     public async Task Editing_a_tag_search_hides_the_previous_hits_and_pager() {
         var view = new Workspace();
         await view.ShowAsync(ConversationPanel.Search);
-        view.Picker.Query = view.Picker.AppliedQuery = "Inspection";
+        view.Picker.Tags.Add(["Inspection"]);
+        view.Picker.AppliedTags = view.Picker.Tags.Selected;
         view.Picker.Searched = true;
         view.Picker.Results = new([new(view.Detail.Summary.ConversationId, view.Detail.Messages[0].MessageId,
             "First chat", "Safety inspection")], true);
@@ -94,7 +116,7 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-name]").Input("Review"));
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-tag-save]").ClickAsync(new MouseEventArgs()));
         Assert.Same(view.Picker, view.Tagged);
-        Assert.Equal("Review", view.Tagged!.Query);
+        Assert.Equal("Review", view.Tagged!.Tags.Pending);
     }
 
     [Fact]
@@ -105,7 +127,7 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
         await cut.InvokeAsync(() => cut.Find("[data-testid=private-topic]").ClickAsync(new MouseEventArgs()));
         Assert.Equal(ConversationPanel.Search, view.Picker.Panel);
         Assert.Same(view.Picker, view.Searched);
-        Assert.Equal("Release review", view.Searched!.Query);
+        Assert.Equal("Release review", Assert.Single(view.Searched!.Tags.Selected));
         Assert.Equal("Local draft", view.Composer.Body);
     }
 
@@ -451,6 +473,9 @@ public sealed class PrivateConversationSurfaceTests : BunitContext {
             Sent = composer;
             return Task.CompletedTask;
         }
+
+        public Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
 
         public Task TagAsync(ConversationPicker picker) {
             Tagged = picker;

@@ -1,0 +1,50 @@
+.conversation-tags {
+    min-width: 0;
+    width: 100%;
+}
+
+.conversation-tags ::deep .cad-tag-textedit__input {
+    flex: 1 1 7rem;
+    font-size: .875rem;
+}
+
+.conversation-tags ::deep .cad-tag-textedit__chip {
+    max-width: 100%;
+    min-width: 0;
+}
+
+.conversation-tags ::deep .cad-tag-textedit__chip > span:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.tag-options {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    box-sizing: border-box;
+    padding: .25rem;
+    border-radius: .625rem;
+    border: 1px solid var(--tone-border);
+    color: var(--tone-text);
+    background: var(--tone-surface);
+    box-shadow: var(--cad-shadow-strong);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.tag-options ::deep button {
+    display: flex;
+    justify-content: flex-start;
+    text-align: start;
+    width: 100%;
+    border-color: transparent;
+    background: transparent;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.tag-options ::deep button:is(:hover, [aria-selected="true"]) {
+    background: var(--tone-info-soft-bg);
+    color: var(--tone-info-soft-fg);
+}

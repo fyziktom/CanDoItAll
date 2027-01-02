@@ -1,0 +1,21 @@
+.agents-shell-sections {
+    container-type: inline-size;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+@container (max-width: 93rem) {
+    .agents-shell-sections ::deep :has(> .ui-secondary-tab) {
+        column-gap: clamp(0.25rem, 2cqi - 1.2rem, 0.375rem);
+    }
+
+    .agents-shell-sections ::deep .ui-secondary-tab {
+        padding-inline: clamp(0.25rem, 4cqi - 2.75rem, 0.875rem);
+    }
+
+    .agents-shell-sections ::deep .ui-secondary-tab__count {
+        margin-inline-start: 0.25rem;
+        padding-inline: 0.25rem;
+        letter-spacing: normal;
+    }
+}

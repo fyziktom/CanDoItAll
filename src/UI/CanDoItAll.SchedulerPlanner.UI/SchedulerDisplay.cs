@@ -5,6 +5,8 @@ namespace CanDoItAll.SchedulerPlanner.UI;
 public enum ScheduleStateFilter { All, Enabled, Paused }
 
 public static class SchedulerDisplay {
+    private const string VersionedTag = "Versioned";
+
     public static string FormatScheduleStateFilter(ScheduleStateFilter filter) {
         return filter switch {
             ScheduleStateFilter.Enabled => "Enabled",
@@ -29,7 +31,7 @@ public static class SchedulerDisplay {
         }
 
         if (target.VersionId.HasValue) {
-            tags.Add("Versioned");
+            tags.Add(VersionedTag);
         }
 
         return tags
@@ -51,9 +53,10 @@ public static class SchedulerDisplay {
     }
 
     public static string ResolveTargetRole(SchedulerTargetOption target) {
-        return target.Kind == SchedulerPlanTargetKind.Workflow
+        var role = target.Kind == SchedulerPlanTargetKind.Workflow
             ? "Workflow definition"
             : "Process definition";
+        return target.VersionId.HasValue ? $"{role} · {VersionedTag}" : role;
     }
 
     public static string ResolveTargetKindTone(SchedulerPlanTargetKind kind) {

@@ -29,8 +29,8 @@
         } else if (selected == Section.Voices) {
             <SmallText>Choose how you hear a person across all conversations. Agents use the voice in their individual settings.</SmallText>
             <form @onsubmit="SearchAsync" @onsubmit:preventDefault>
-                <Cluster Gap="LayoutGap.Small">
-                    <TextInput @bind-Value="query" Immediate="true" maxlength="80" placeholder="Find someone you chat with"
+                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.NoWrap" AlignItems="AlignItems.Center">
+                    <TextInput @bind-Value="query" Immediate="true" maxlength="80" placeholder="Find someone you chat with" Class="min-w-0 flex-1"
                                aria-label="Find a person" disabled="@busy" data-testid="private-settings-query" />
                     <Button Type="submit" Text="Search" Icon="search" Disabled="busy" />
                     <Button Text="Reset" Tone="ButtonTone.Default" Disabled="busy" Click="ResetAsync" />

@@ -4,7 +4,8 @@
 @using System.Globalization
 
 <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch" data-testid="run-activity">
-    <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center">
+    <Grid Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Columns="1"
+          ColumnTemplateMd="minmax(0, 1fr) 12rem auto auto">
         <TextInput @bind-Value="search" Immediate="true" maxlength="128" Placeholder="@SearchHint" aria-label="Find runs" />
         <SelectInput TValue="int" Value="@days" ValueChanged="ChangeWindowAsync" disabled="@busy" aria-label="Run history window">
             <option value="1">Last 24 hours</option>
@@ -13,7 +14,7 @@
         </SelectInput>
         <Button Text="Search" Icon="search" Click="@(() => RefreshAsync(1))" Disabled="busy" />
         <Button Text="Refresh" Icon="refresh" Variant="Variant.Outlined" Click="@(() => RefreshAsync(accepted?.Page ?? 1))" Disabled="busy" />
-    </Cluster>
+    </Grid>
     @if (busy) {
         <TextBlock Value="Loading run history…" />
     } else if (failed) {

@@ -15,6 +15,7 @@
                     PageSize="@PageSize"
                     ResultsScrollMode="@ResultsScrollMode"
                     GridMode="@GridMode"
+                    FillHeight="@FillHeight"
                     MaximumSearchLength="PartyRecordQueryLimits.MaximumSearchLength"
                     MaximumTags="PartyRecordQueryLimits.MaximumTagCount"
                     SearchPlaceholder="@SearchPlaceholder"
@@ -101,6 +102,9 @@
 
     [Parameter]
     public PagedRecordGridMode GridMode { get; set; } = PagedRecordGridMode.Fluid;
+
+    [Parameter]
+    public bool FillHeight { get; set; }
 
     [Parameter]
     public string SearchPlaceholder { get; set; } = "Search name, code, or summary";

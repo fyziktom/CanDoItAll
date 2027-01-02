@@ -59,7 +59,7 @@
                 <StatusBadge Tone="neutral" Text="@($"Updated {project.UpdatedAtUtc.LocalDateTime:g}")" />
             </Metadata>
             <Actions>
-                <Cluster>
+                <div class="project-shortcuts">
                     @if (OpenProjectPreview.HasDelegate) {
                         <Button Class="ui-button--quick"
                                 Icon="visibility"
@@ -77,8 +77,6 @@
                                 data-testid="project-card-subprojects-button"
                                 Click="@(() => OpenHierarchyModal.InvokeAsync(project.Id))" />
                     }
-                </Cluster>
-                <Cluster Gap="LayoutGap.XSmall">
                     @if (OpenProjectFiles.HasDelegate && (CanOpenFiles?.Invoke(project.Id) ?? true)) {
                         <Button Tone="ButtonTone.Default"
                                 Size="ButtonSize.Small"
@@ -136,7 +134,7 @@
                                 aria-label="Open calendar"
                                 Click="@(() => OpenCalendar.InvokeAsync(project.Id))" />
                     }
-                </Cluster>
+                </div>
             </Actions>
         </CatalogCard>
     </CardTemplate>

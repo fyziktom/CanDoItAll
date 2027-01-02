@@ -1,0 +1,9 @@
+.planning-task-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-block: 0.5rem;
+    border-top: 1px solid var(--tone-border);
+    background: var(--tone-surface);
+    box-shadow: 0 0.75rem 0 var(--tone-surface);
+}

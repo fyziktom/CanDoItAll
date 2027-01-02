@@ -142,7 +142,7 @@
     }
 
     @if (Editable && Available(RecomposeBranch)) {
-        <Button Text="Recompose"
+        <Button Text="Recompose" Icon="account_tree"
                 aria-label="Recompose"
                 title="@(IsSubtreeRecompositionInProgress ? "Recompose: redistributing the selected branch" : "Recompose: redistribute descendants under the selected node")"
                 Variant="Variant.Text"
@@ -238,7 +238,7 @@
     [Parameter]
     public EventCallback RecomposeBranch { get; set; }
 
-    private const string ToolbarToggleStyle = "width:2.55rem;min-width:2.55rem;max-width:2.55rem;flex:0 0 auto;padding-inline:0;";
+    private const string ToolbarToggleStyle = "width:var(--structure-tool-size,2.55rem);min-width:var(--structure-tool-size,2.55rem);flex:0 0 auto;padding-inline:0;";
 
     private string ResolveToolbarButtonCssClass(bool isActive)
     {

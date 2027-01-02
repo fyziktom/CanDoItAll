@@ -81,7 +81,9 @@
                                                 <div class="scheduler-target-card__identity-copy">
                                                     <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap">
                                                         <StatusBadge Tone="@ResolveTargetKindTone(target.Kind)" Text="@target.Kind.ToString()" />
-                                                        <StatusBadge Tone="@ResolveTargetStatusTone(target.Status)" Text="@target.Status" />
+                                                        @if (!string.IsNullOrWhiteSpace(target.Status)) {
+                                                            <StatusBadge Tone="@ResolveTargetStatusTone(target.Status)" Text="@target.Status" />
+                                                        }
                                                         @if (isSelected) {
                                                             <StatusBadge Tone="info" Text="Selected" />
                                                         }
@@ -93,12 +95,6 @@
                                             </div>
 
                                             <p class="scheduler-target-card__summary">@ResolveTargetDescription(target)</p>
-
-                                            <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap">
-                                                @foreach (var tag in BuildTargetTags(target).Take(3)) {
-                                                    <StatusBadge Tone="neutral" Text="@tag" />
-                                                }
-                                            </Cluster>
                                         </Stack>
                                     </button>
                                 </article>

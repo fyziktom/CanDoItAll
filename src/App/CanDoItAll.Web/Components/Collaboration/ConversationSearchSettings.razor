@@ -1,0 +1,109 @@
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Modules.Collaboration
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject ConversationSearchAdministration Administration
+@inject ILogger<ConversationSearchSettings> Logger
+
+@if (current is not null || error is not null) {
+    <FormSection Title="Conversation search" Icon="search"
+                 Description="@($"Reuse tag results for {ConversationSearchPolicy.MinimumLifetimeSeconds}–{ConversationSearchPolicy.MaximumLifetimeSeconds} seconds. Keep {ConversationSearchPolicy.MinimumPages}–{ConversationSearchPolicy.MaximumPages} pages per session. These limits apply to everyone on this instance.")">
+        @if (current is { } settings) {
+            <form @key="settings" @onsubmit="SaveAsync" @onsubmit:preventDefault data-testid="conversation-search-settings">
+                <Grid ColumnTemplate="16rem 16rem max-content max-content" AlignItems="AlignItems.End" Gap="LayoutGap.Medium">
+                    <FormField Text="Cache lifetime (seconds)">
+                        <NumberInput TValue="int?" @bind-Value="seconds" min="@ConversationSearchPolicy.MinimumLifetimeSeconds"
+                                     max="@ConversationSearchPolicy.MaximumLifetimeSeconds" step="1" required disabled="@busy"
+                                     data-testid="conversation-search-lifetime" />
+                    </FormField>
+                    <FormField Text="Cached pages per session">
+                        <NumberInput TValue="int?" @bind-Value="pages" min="@ConversationSearchPolicy.MinimumPages"
+                                     max="@ConversationSearchPolicy.MaximumPages" step="1" required disabled="@busy"
+                                     data-testid="conversation-search-pages" />
+                    </FormField>
+                    <Button Text="Save search limits" Type="submit" Icon="save" Disabled="busy" data-testid="conversation-search-save" />
+                    <Button Text="Use configured limits" Tone="ButtonTone.Default" Icon="restart_alt"
+                            Disabled="@(busy || settings.Override is null)" Click="@(() => UpdateAsync(true))" data-testid="conversation-search-reset" />
+                </Grid>
+            </form>
+            <SmallText>@(settings.Override is null ? "Using host configuration" : "Administrator override active") · Configured limits are @settings.Configured.LifetimeSeconds seconds and @settings.Configured.MaxPages pages.</SmallText>
+        }
+        @if (error is not null) {
+            <Alert AlertStyle="AlertStyle.Warning" role="alert">
+                @error
+                <Button Text="Reload limits" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="ReloadAsync" />
+            </Alert>
+        } else if (status is not null) {
+            <SmallText role="status" data-testid="conversation-search-status">@status</SmallText>
+        }
+    </FormSection>
+}
+
+@code {
+    private readonly CancellationTokenSource lifetime = new();
+    private ConversationSearchSettingsSnapshot? current;
+    private int? seconds;
+    private int? pages;
+    private bool busy;
+    private string? error;
+    private string? status;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (firstRender) {
+            await ReloadAsync();
+            StateHasChanged();
+        }
+    }
+
+    private Task ReloadAsync() => RunAsync(async () => await Administration.ReadAsync(lifetime.Token), null);
+
+    private Task SaveAsync() => UpdateAsync(false);
+
+    private Task UpdateAsync(bool reset) {
+        if (current is not { } expected) {
+            return Task.CompletedTask;
+        }
+        var policy = new ConversationSearchPolicy { LifetimeSeconds = seconds ?? 0, MaxPages = pages ?? 0 };
+        if (!reset && !policy.IsValid) {
+            error = ConversationSearchPolicies.InvalidLimits;
+            return Task.CompletedTask;
+        }
+        return RunAsync(() => Administration.SaveAsync(expected, reset ? null : policy, lifetime.Token),
+            reset ? "Configured search limits restored." : "Search limits saved.");
+    }
+
+    private async Task RunAsync(Func<Task<ConversationSearchSettingsSnapshot?>> operation, string? confirmation) {
+        if (busy) {
+            return;
+        }
+        busy = true;
+        error = status = null;
+        try {
+            if (await operation() is not { } next) {
+                error = "Another administrator changed these limits. Reload to review them before saving.";
+                return;
+            }
+            current = next;
+            seconds = next.Effective.LifetimeSeconds;
+            pages = next.Effective.MaxPages;
+            status = confirmation;
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+            return;
+        } catch (UnauthorizedAccessException) {
+            if (current is not null) {
+                current = null;
+                error = "Administrator access is required to change search limits.";
+            }
+        } catch (Exception ex) {
+            Logger.LogWarning("Conversation search settings operation failed ({Error})", ex.GetType().Name);
+            error = "Could not verify the search limits. Reload to check the current values.";
+        } finally {
+            busy = false;
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

@@ -16,6 +16,41 @@ namespace CanDoItAll.Tests.Components.LlmChats;
 public sealed class LlmChatConversationShellContributorTests
 {
     [Fact]
+    public async Task Starting_from_a_reviewed_definition_and_resuming_history_validate_identity_before_opening() {
+        var definition = new LlmChatDefinitionListItem(Guid.NewGuid(), "Review assistant", "", "",
+            LlmChatDefinitionStatus.Active, 4, 6, DateTimeOffset.UnixEpoch, []);
+        var chat = new LlmChatConversationListItem(Guid.NewGuid(), definition.DefinitionId, definition.Revision,
+            "Delivery review", definition.Name, new(Guid.NewGuid(), "Local", ProviderKind.Ollama, "qwen3:4b"),
+            LlmChatConversationStatus.Active, LlmChatConversationOrigin.Application, 1, 0, null, DateTimeOffset.UnixEpoch);
+        var gateway = new StubConversationGateway(chat);
+        using var context = new BunitContext();
+        context.Services.AddLogging();
+        context.Services.AddCanDoItAllBaseLib();
+        context.Services.AddConversationShell();
+        var shell = context.Services.GetRequiredService<IConversationShellCoordinator>();
+        await using var contributor = new LlmChatConversationShellContributor(new StubDefinitionGateway(definition),
+            gateway, new AllowAllAuthorization(), new LlmChatDefinitionCatalogInvalidationHub(), shell,
+            context.Services.GetRequiredService<DialogService>(), context.Services.GetRequiredService<NotificationService>(),
+            new LlmChatConversationWorkspaceTests.StubConversationEditorAccess(), NullLogger<LlmChatConversationShellContributor>.Instance);
+        var outdated = definition with { Revision = 3 };
+        Assert.True((await contributor.StartWindowAsync(outdated, chat.Title, default)).IsFailure);
+        Assert.Null(gateway.CreatedDefinitionId);
+        Assert.Empty(contributor.Snapshot().Windows);
+        Assert.True((await contributor.StartWindowAsync(definition, chat.Title, default)).IsSuccess);
+        var window = Assert.Single(contributor.Snapshot().Windows);
+        await contributor.HandleWindowCloseAsync(window.Key.WindowId);
+        Assert.True((await contributor.ResumeWindowAsync(Guid.NewGuid(), definition.DefinitionId, default)).IsFailure);
+        Assert.True((await contributor.ResumeWindowAsync(chat.ConversationId, Guid.NewGuid(), default)).IsFailure);
+        gateway.CreateResult = chat with { Origin = LlmChatConversationOrigin.Api };
+        Assert.True((await contributor.ResumeWindowAsync(chat.ConversationId, definition.DefinitionId, default)).IsFailure);
+        Assert.Null(shell.Snapshot().FocusedWindow);
+        gateway.CreateResult = chat;
+        Assert.True((await contributor.ResumeWindowAsync(chat.ConversationId, definition.DefinitionId, default)).IsSuccess);
+        Assert.Equal(window.Key, shell.Snapshot().FocusedWindow);
+        Assert.Single(contributor.Snapshot().Windows);
+    }
+
+    [Fact]
     public async Task Unknown_command_history_has_an_accessible_acknowledgment_and_never_executes_the_command() {
         var conversations = new LlmChatConversationWorkspaceTests.StubConversationGateway();
         using var context = LlmChatConversationWorkspaceTests.CreateContext(conversations, new LlmChatConversationWorkspaceTests.StubOperationGateway());
@@ -351,7 +386,7 @@ public sealed class LlmChatConversationShellContributorTests
         public Task<LlmChatUiResult<LlmChatDefinitionListItem>> GetAsync(
             Guid definitionId,
             CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
+            => Task.FromResult(LlmChatUiResult<LlmChatDefinitionListItem>.Success(Definition));
 
         public Task<LlmChatUiResult<LlmChatDefinitionEditor>> GetEditorAsync(
             Guid definitionId,
@@ -404,7 +439,7 @@ public sealed class LlmChatConversationShellContributorTests
             Guid conversationId,
             LlmChatTranscriptQuery transcriptQuery,
             CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
+            => Task.FromResult(LlmChatUiResult<LlmChatConversationView>.Success(new(CreateResult!, [], null)));
 
         public Task<LlmChatUiResult<LlmChatConversationView>> CreateAsync(
             Guid definitionId,

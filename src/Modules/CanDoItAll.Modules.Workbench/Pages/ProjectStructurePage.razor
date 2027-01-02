@@ -77,7 +77,8 @@ tests: component:ProjectStructurePageTests, e2e:workbench-structure
 @{
     var hasVisibleAgentChat = FloatingAgentChats.Snapshot().HasVisibleChat;
     RenderFragment updatesToggle = @<Button Icon="history" Text="@(changeInbox.NeedsRefresh ? "Updates •" : "Updates")" Variant="Variant.Text" Tone="ButtonTone.Default"
-                                             aria-label="Structure updates" title="Show structure updates" data-testid="project-structure-changes-toggle"
+                                             Class="@(changeInbox.NeedsRefresh ? "structure-updates has-updates" : "structure-updates")"
+                                             aria-label="Structure updates" title="@(changeInbox.NeedsRefresh ? "New structure updates" : "Show structure updates")" data-testid="project-structure-changes-toggle"
                                              Click="@(() => changeInbox.ToggleWindow())" />;
 }
 <StructureWorkspace @ref="workbenchRef" @key="StructureContextId" Presentation="@BuildStructurePresentation()" SelectedView="@structureViewIndex" Dispatch="HandleStructureIntentAsync" ConfirmComposerClose="ConfirmComposerCloseAsync" Dialogs="@BuildStructureDialogs()" DialogIntent="HandleStructureDialogIntentAsync"

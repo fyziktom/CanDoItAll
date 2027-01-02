@@ -9,7 +9,7 @@ namespace CanDoItAll.Modules.Collaboration;
 public enum ConversationReviewKind { Summary, Tags, TaskTitle, PublishBlock }
 
 public sealed record ConversationReviewSource(Guid ConversationId, Guid MembershipId, Guid[] Messages, string Text) {
-    internal const string UploadPlaceholder = "[Chat upload]";
+    public const string UploadPlaceholder = "[Chat upload]";
 
     public static ConversationReviewSource Capture(ConversationDetail detail, Guid first, Guid last) {
         var rows = detail.Messages.SkipWhile(message => message.MessageId != first)

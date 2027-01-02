@@ -4,7 +4,7 @@
 @implements IAsyncDisposable
 
 <NativeFormInspector @ref="browserInput" FormId="@FormId" PanelsSelector="[data-testid='crmhr-directory-tabs'] .cad-tabs__panels" />
-<PageScaffold MaxWidthClass="max-w-full">
+<PageScaffold MaxWidthClass="max-w-full" FillHeight="true">
     <Header>
         <PageHeader Eyebrow="CRM / HR"
                     Title="Party directory"
@@ -46,13 +46,14 @@
     </Header>
 
     <ChildContent>
-        <Stack GapScale="LayoutGap.Medium">
+        <Stack GapScale="LayoutGap.Medium" FillHeight="true" Class="min-h-0 flex-1 overflow-hidden">
             @if (!CatalogOnly) {
                 @SecondaryNavigation
             }
 
-            <SurfaceCard data-testid="crmhr-directory-catalog">
-                <Stack GapScale="LayoutGap.Medium">
+            <SurfaceCard Class="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="crmhr-directory-catalog">
+                <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch"
+                       FillHeight="true" Class="min-h-0 flex-1 overflow-hidden">
                     <ListPanelHeader Title="Directory records"
                                      Description="@(CatalogOnly ? "Open a card to view its directory summary." : "Search and page through shared people, organizations, delivery units, and AI agents. Open a card to view or edit the complete record.")"
                                      Count="Server-paged" />
@@ -66,6 +67,7 @@
                                         PageSize="18"
                                         ResultsScrollMode="PagedRecordResultsScrollMode.Bounded"
                                         GridMode="PagedRecordGridMode.BoundedCatalog"
+                                        FillHeight="true"
                                         SearchPlaceholder="Search name, code, summary, or tags"
                                         OptionTestId="crmhr-directory-item"
                                         DataTestId="crmhr-directory" />
@@ -200,17 +202,16 @@
                                             }
                                         </SelectInput>
                                     </FormField>
-                                    <div>
-                                        <label class="cda-form-field__label">Tags</label>
+                                    <FormField Text="Tags">
                                         <TagEditor @ref="tags" Value="@View.Editor.Tags"
                                                    ValueChanged="HandleTagsChangedAsync"
                                                    PendingInput="@PendingTagInput"
                                                    PendingInputChanged="PendingTagInputChanged"
-                                                   Placeholder="Add customer, priority, or region tags"
+                                                   Placeholder="Add a tag"
                                                    MaxTags="20"
                                                    TestId="crmhr-party-tags-editor"
                                                    InputTestId="crmhr-party-tags" />
-                                    </div>
+                                    </FormField>
                                 </Grid>
 
                                 <Grid Gap="LayoutGap.Large" ColumnsMd="2">
@@ -226,7 +227,7 @@
                                     </FormField>
                                 </Grid>
 
-                                <Stack GapScale="LayoutGap.Medium" Class="mt-5">
+                                <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch" Class="mt-5">
                                     <Split Gap="LayoutGap.Medium"
                                            AlignItems="AlignItems.Center"
                                            JustifyContent="JustifyContent.SpaceBetween">
@@ -323,7 +324,7 @@
                                           data-testid="crmhr-directory-tab-contacts">
                                     <FormSection Title="Contact methods and addresses"
                                                  Description="Keep secondary contact methods and structured addresses on the shared party record so downstream screens do not need their own copies.">
-                                        <Stack GapScale="LayoutGap.XLarge">
+                                        <Stack GapScale="LayoutGap.XLarge" AlignItems="AlignItems.Stretch">
                                             <PartyContactMethodsEditor ContactPoints="View.Editor.AdditionalContactPoints" PendingChanged="ChildInputChanged" />
                                             <PartyAddressesEditor Addresses="View.Editor.Addresses" />
                                         </Stack>
@@ -627,7 +628,7 @@
                                     }
                             <FormSection Title="Relationships and duplicate stewardship"
                                          Description="Model org structure and safe deduplication here so downstream CRM, workforce, recruiting, and assignment flows inherit trusted references.">
-                                <Stack GapScale="LayoutGap.XLarge">
+                                <Stack GapScale="LayoutGap.XLarge" AlignItems="AlignItems.Stretch">
                                     <PartyRelationshipsEditor CurrentPartyId="View.Editor.Id"
                                                              Relationships="View.Relationships" RelationshipsChanged="View.HandleRelationshipsChangedAsync"
                                                              OwnerRevision="RelationshipRevision" InputChanged="RelationshipInputChanged" PendingInputChanged="RelationshipPendingChanged"
@@ -642,7 +643,7 @@
                                     }
                                     else
                                     {
-                                        <Stack GapScale="LayoutGap.Medium">
+                                        <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
                                             <Split Gap="LayoutGap.Medium"
                                                    AlignItems="AlignItems.Center"
                                                    JustifyContent="JustifyContent.SpaceBetween">

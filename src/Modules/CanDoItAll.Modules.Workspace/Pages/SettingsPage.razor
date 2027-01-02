@@ -8,6 +8,13 @@
 }
 <WorkspaceSettingsSurface Section="url.State.Tab" SectionChanged="SelectSectionAsync" Defaults="defaults" Secrets="secrets" Files="files" ApiStatusLabel="@apiStatusLabel">
     <History><ProviderHistoryPolicyPanel /></History>
+    <WorkspaceExtensions>
+        @if (!profileRetired) {
+            @foreach (var panel in DefaultsPanels) {
+                @panel.Content
+            }
+        }
+    </WorkspaceExtensions>
     <DeferredSection Context="activeSection">
         @switch (activeSection) {
             case WorkspaceSection.RemoteInstances when !profileRetired:

@@ -4,6 +4,8 @@
 @implements IDisposable
 @using CanDoItAll.AppComponents
 @using CanDoItAll.AgentFramework.Core
+@using CanDoItAll.AgentFramework.Components
+@using CanDoItAll.AgentFramework.Models
 @using CanDoItAll.Components.BaseLib
 @using CanDoItAll.Components.Common
 @using CanDoItAll.Infrastructure.ControlPlane
@@ -136,9 +138,11 @@
                                             <CascadingValue Name="WorkUnread" Value="collaborationUnreadCount">
                                             <CascadingValue Name="ConversationSettings" Value="SharedWorkspaceLayout.SettingsDialog" IsFixed="true">
                                             <CascadingValue Name="FloatingHistory" Value="FloatingHistory" IsFixed="true">
+                                            <CascadingValue Name="SimpleChatStart" Value="SimpleChatStart" IsFixed="true">
                                                 <CascadingValue Value="@(SharedWorkspaceLayout.TagTools(ChatDefaults.Value))" IsFixed="true">
                                                     @Body
                                                 </CascadingValue>
+                                            </CascadingValue>
                                             </CascadingValue>
                                             </CascadingValue>
                                             </CascadingValue>
@@ -156,6 +160,9 @@
 
 @if (!IsMember) {
     <WorkspaceAgentChatContextProvider />
+    @if (PersonalConversationSurface is { } surface) {
+        <AgentChatContextSurfaceProvider Surface="@surface" />
+    }
 }
 @if (!IsMember || ConversationSources is { Count: > 0 }) {
     <ConversationShellHost Sources="ConversationSources" />
@@ -181,8 +188,24 @@
 </div>
 
 @code {
+    private AgentChatContextSurface? PersonalConversationSurface {
+        get {
+            if (SharedSession is not null || !PrivateConversationOwners.Any() || databaseDialogStartupMode && databaseDialogOpen) {
+                return null;
+            }
+            var path = "/" + CurrentLocation.Split('?', '#')[0];
+            return path.TrimEnd('/').Equals(CanDoItAll.Modules.Collaboration.Pages.PrivateConversationsPage.RoutePath, StringComparison.OrdinalIgnoreCase)
+                ? new(new(new("collaboration"), new("conversations")), "Conversations",
+                    new("collaboration", "conversations", "inbox", path), accessMode: AgentChatContextScopeAccessMode.Unrestricted)
+                : null;
+        }
+    }
+
     private RenderFragment<(EventCallback<string> Append, EventCallback Return)> FloatingHistory =>
         slot => @<PersonalFloatingChats AppendDraft="slot.Append" Return="slot.Return" />;
+
+    private RenderFragment<(EventCallback Close, EventCallback<bool> BusyChanged)> SimpleChatStart =>
+        slot => @<PersonalSimpleChatStart Close="slot.Close" BusyChanged="slot.BusyChanged" />;
 
     [CascadingParameter] private SharedShellSession? SharedSession { get; set; }
 

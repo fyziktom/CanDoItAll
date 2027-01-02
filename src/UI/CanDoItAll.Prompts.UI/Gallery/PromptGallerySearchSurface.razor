@@ -2,24 +2,24 @@
        Class="prompt-gallery-search-list"
        data-testid="prompt-gallery-search-list">
     <FilterBar ResultText="@ResultText" Class="w-full" data-testid="prompt-gallery-filter-bar">
-        <Cluster Gap="LayoutGap.Small"
+        <Cluster Gap="LayoutGap.XSmall"
               AlignItems="AlignItems.Center"
               Wrap="FlexWrap.Wrap"
               Class="min-w-0 flex-1 prompt-gallery-search-list__rail"
               data-testid="prompt-gallery-filter-rail">
             <TextInput Value="@Filters.Text"
                      ValueChanged="HandleSearchChangedAsync"
-                     Placeholder="Search names, prompt text, or tags"
+                     Placeholder="Search prompts" title="Search names, prompt text, or tags"
                      Immediate="true"
                      aria-label="Search prompt gallery"
-                     Style="min-width:0;flex:2 1 12rem" data-testid="prompt-gallery-search" />
+                     Style="min-width:0;flex:2 1 9rem" data-testid="prompt-gallery-search" />
             <SelectInput TValue="PromptGalleryItemKind?"
                          Value="@Filters.Kind"
                          ValueChanged="HandleKindChangedAsync"
                          ValueExpression="@(() => Filters.Kind)"
                          class="form-input ui-input ui-input--outlined"
                          aria-label="Prompt kind"
-                         style="min-width:0;flex:0.7 1 8rem" data-testid="prompt-gallery-kind-filter">
+                         style="min-width:0;flex:0.7 1 6.5rem" data-testid="prompt-gallery-kind-filter">
                 <option value="">All kinds</option>
                 @foreach (var option in Enum.GetValues<PromptGalleryItemKind>())
                 {
@@ -32,7 +32,7 @@
                          ValueExpression="@(() => Filters.Status)"
                          class="form-input ui-input ui-input--outlined"
                          aria-label="Prompt status"
-                         style="min-width:0;flex:0.7 1 8rem" data-testid="prompt-gallery-status-filter">
+                         style="min-width:0;flex:0.7 1 7.5rem" data-testid="prompt-gallery-status-filter">
                 <option value="">All statuses</option>
                 @foreach (var option in Enum.GetValues<PromptArtifactStatus>())
                 {
@@ -44,7 +44,7 @@
                        Suggestions="@Presentation.AvailableTags"
                        Placeholder="Filter by tags"
                        MaxTags="20"
-                       Style="min-width:0;flex:1.25 1 10rem" TestId="prompt-gallery-tag-filter"
+                       Style="min-width:0;flex:1.25 1 7.5rem" TestId="prompt-gallery-tag-filter"
                        InputTestId="prompt-gallery-tag-filter-input" />
             @if (!Compact)
             {
@@ -53,13 +53,13 @@
                          Placeholder="Any provider"
                          Immediate="true"
                          aria-label="Filter by supported provider"
-                         Style="min-width:0;flex:0.8 1 8rem" data-testid="prompt-gallery-provider-filter" />
+                         Style="min-width:0;flex:0.8 1 7rem" data-testid="prompt-gallery-provider-filter" />
                 <TextInput Value="@Filters.ModelFilter"
                          ValueChanged="HandleModelFilterChangedAsync"
                          Placeholder="Any model"
                          Immediate="true"
                          aria-label="Filter by supported model"
-                         Style="min-width:0;flex:0.9 1 8rem" data-testid="prompt-gallery-model-filter" />
+                         Style="min-width:0;flex:0.9 1 6.25rem" data-testid="prompt-gallery-model-filter" />
             }
             <label class="prompt-gallery-search-list__choice">
                 <CheckBox TValue="bool"
@@ -77,7 +77,7 @@
                               ValueChanged="HandleIncludeArchivedChangedAsync"
                               aria-label="Include archived prompt items"
                               data-testid="prompt-gallery-archived-filter" />
-                    <span>Include archived items</span>
+                    <span>Include archived</span>
                 </label>
             }
             <Button Text=""
@@ -286,7 +286,7 @@
 
     private string ResultText => Presentation.IsLoading
         ? "Searching"
-        : $"{Presentation.TotalCount:N0} matching item(s)";
+        : Presentation.TotalCount == 1 ? "1 match" : $"{Presentation.TotalCount:N0} matches";
 
     private string PageText => Presentation.TotalPages == 0
         ? "No pages"

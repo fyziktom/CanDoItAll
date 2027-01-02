@@ -1,10 +1,71 @@
+using CanDoItAll.Collaboration.UI;
 using CanDoItAll.Modules.Collaboration;
+using CanDoItAll.Modules.Collaboration.Pages;
 using CanDoItAll.Web.Collaboration;
 
 namespace CanDoItAll.Web.Components.Collaboration;
 
 public partial class PrivateConversationTools {
     private sealed record Proposal(AgentTopicMatch Match, AgentActivityReceipt Activity);
+
+    private sealed class AgentTags(PrivateConversationsPage.TagReview request, Guid[] agents) {
+        public PrivateConversationsPage.TagReview Request { get; } = request;
+        public Guid[] Agents { get; } = agents;
+        public ConversationTagDraft Draft { get; } = new();
+    }
+
+    private static void PrepareTags(ConversationDetail page, ConversationReview source, ConversationTaskAsset[] evidence, Response[] responses) {
+        var messages = page.Messages.Where(item => evidence.Any(file => file.MessageId == item.MessageId) ||
+            source.MessageIds.Contains(item.MessageId) && item.Attachment is null && !string.IsNullOrWhiteSpace(item.Body)).ToArray();
+        if (messages.Length == 0) {
+            return;
+        }
+        var ids = messages.Select(item => item.MessageId).ToArray();
+        var membership = page.Summary.MembershipKey;
+        foreach (var result in responses) {
+            if (result.Reply is not { } reply) {
+                continue;
+            }
+            try {
+                var labels = ConversationTagSuggestions.ParseAgent(reply.Text);
+                result.Tags = new(new(membership, messages[0].Sequence, ids, labels), [result.Agent.Id]);
+                result.Tags.Draft.Replace(labels);
+            } catch (ConversationRejectedException error) {
+                result.Status += $" · {error.Message}";
+            }
+        }
+        var accepted = responses.Where(item => item.Tags is not null).ToArray();
+        if (accepted.Length < 2) {
+            return;
+        }
+        var merged = accepted.SelectMany(item => item.Tags!.Request.Tags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (merged.Length <= ConversationLimits.TagBatch) {
+            accepted[^1].CombinedTags = new(new(membership, messages[0].Sequence, ids, merged), accepted.Select(item => item.Agent.Id).ToArray());
+        } else {
+            accepted[^1].Status += $" · More than {ConversationLimits.TagBatch} unique tags. Review each agent separately.";
+        }
+    }
+
+    private async Task ReviewAgentTagsAsync(AgentTags tags, bool copyToDraft = false) {
+        var context = Context;
+        if (panel != Tool.Agents || tags.Request.Membership != context.Detail.Summary.MembershipKey ||
+            !results.Any(result => result.Tags == tags || result.CombinedTags == tags)) {
+            throw new ConversationRejectedException("Return to the original conversation to review these tags.");
+        }
+        var token = lifetime.Token;
+        foreach (var id in tags.Agents) {
+            await Actions.RequireAgentAsync(context.Detail.Summary, id, token);
+        }
+        token.ThrowIfCancellationRequested();
+        if (copyToDraft) {
+            if (tags.Draft.CanSubmit && tags.Draft.Commit()) {
+                await context.AppendDraft.InvokeAsync(string.Join(", ", tags.Draft.Selected));
+                status = "Tags copied to the draft. Review before sharing.";
+            }
+            return;
+        }
+        await context.ReviewTags.InvokeAsync(tags.Request);
+    }
 
     private IReadOnlyList<ConversationExcerpt> shareable = [];
     private AgentShareRecipient[] recipients = [];

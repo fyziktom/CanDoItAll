@@ -349,6 +349,14 @@ public sealed class PromptGalleryBrowserTests
         Assert.Empty(desktop.Overflowing);
         Assert.Equal(1, desktop.Rows);
 
+        foreach (var width in new[] { 1440, 1366, 1280 }) {
+            await page.SetViewportSizeAsync(width, 900);
+            var compact = await ProbeRailAsync(page);
+            Assert.False(compact.RailOverflow, $"Filter rail overflows at {width}px: {compact.Layout}");
+            Assert.Empty(compact.Overflowing);
+            Assert.Equal(1, compact.Rows);
+        }
+
         await page.SetViewportSizeAsync(1100, 900);
         var constrained = await ProbeRailAsync(page);
         await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(artifactsDir, "06-rail-1100.png") });

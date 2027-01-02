@@ -1,13 +1,24 @@
 using CanDoItAll.AgentFramework.Core;
+using CanDoItAll.AgentFramework.Llm.SimpleChats.Common;
 using CanDoItAll.AgentFramework.Models;
 using CanDoItAll.Modules.Collaboration;
 
 namespace CanDoItAll.Web.Collaboration;
 
-internal sealed record FloatingThread(Guid AgentId, string Agent, string? Avatar, Guid Id, string Title, DateTimeOffset UpdatedAt);
-internal sealed record FloatingMessage(Guid Id, bool IsMine, string Text, DateTimeOffset SentAt, bool Clipped);
-internal sealed record FloatingTranscript(FloatingThread Thread, IReadOnlyList<FloatingMessage> Messages, bool HasOlder);
-internal sealed record FloatingChatPage(IReadOnlyList<FloatingThread> Threads, bool HasOlder);
+internal sealed record FloatingThread(Guid AgentId, string Name, string? Avatar, Guid Id, string Title, DateTimeOffset UpdatedAt,
+    Guid? DefinitionId = null, bool Archived = false);
+internal sealed record FloatingMessage(Guid Id, bool IsMine, string Text, DateTimeOffset SentAt, bool Clipped) {
+    public static FloatingMessage Preview(Guid id, bool mine, string text, DateTimeOffset sentAt) {
+        var length = Math.Min(text.Length, ConversationLimits.Body);
+        if (length < text.Length && char.IsHighSurrogate(text[length - 1])) {
+            length--;
+        }
+        return new(id, mine, text[..length], sentAt, length < text.Length);
+    }
+}
+internal sealed record FloatingTranscript(FloatingThread Thread, IReadOnlyList<FloatingMessage> Messages, bool HasOlder,
+    LlmChatTranscriptCursor? Cursor = null, LlmChatTranscriptCursor? Next = null);
+internal sealed record FloatingChatPage(IReadOnlyList<FloatingThread> Threads, bool HasOlder, LlmChatConversationCursor? Next = null);
 
 internal sealed class PersonalFloatingChatHistory(PersonalConversationAccounts accounts, ISandboxWorkspaceStore workspace,
     IAgentFrameworkWorkspaceService agents, IAgentChatContextRegistry contexts, PersonalConversationAgents runtime) {
@@ -16,19 +27,19 @@ internal sealed class PersonalFloatingChatHistory(PersonalConversationAccounts a
     private ISandboxWorkspaceChatQueryStore Index => workspace as ISandboxWorkspaceChatQueryStore
         ?? throw new ConversationRejectedException("This workspace does not support indexed agent history.");
 
-    public async Task<FloatingChatPage> SearchAsync(string query, FloatingThread? before, CancellationToken token) {
+    public async Task<FloatingChatPage> SearchAsync(string query, FloatingThread? before, CancellationToken token, int take = PageSize) {
         await accounts.RequireCurrentAsync(token);
         var available = await ReadableAsync(token);
         var names = available.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
         ChatHistoryCursor? cursor = before is null ? null : new(before.UpdatedAt, before.Id);
-        var matches = await Index.SearchChatHistoryAsync(new(names, query, cursor, PageSize + 1), token);
+        var matches = await Index.SearchChatHistoryAsync(new(names, query, cursor, checked(take + 1)), token);
         await accounts.RequireCurrentAsync(token);
         var current = contexts.Capture();
         if (matches.Any(item => !available.ContainsKey(item.AgentId) || current?.CanRead(item.AgentId) == false)) {
             throw new UnauthorizedAccessException();
         }
-        var page = matches.Take(PageSize).Select(item => Thread(available[item.AgentId], item.Id, item.Title, item.UpdatedAtUtc)).ToArray();
-        return new(page, matches.Count > PageSize);
+        var page = matches.Take(take).Select(item => Thread(available[item.AgentId], item.Id, item.Title, item.UpdatedAtUtc)).ToArray();
+        return new(page, matches.Count > take);
     }
 
     public async Task<FloatingTranscript> ReadAsync(FloatingThread thread, Guid? before, CancellationToken token) {
@@ -51,12 +62,7 @@ internal sealed class PersonalFloatingChatHistory(PersonalConversationAccounts a
                 older = true;
                 break;
             }
-            var length = Math.Min(message.Content.Length, ConversationLimits.Body);
-            if (length < message.Content.Length && char.IsHighSurrogate(message.Content[length - 1])) {
-                length--;
-            }
-            messages.Add(new(message.Id, message.Role == ChatMessageRole.User, message.Content[..length],
-                message.CreatedAtUtc, length < message.Content.Length));
+            messages.Add(FloatingMessage.Preview(message.Id, message.Role == ChatMessageRole.User, message.Content, message.CreatedAtUtc));
         }
         messages.Reverse();
         return new(Thread(agent, session.Id, session.Title, session.UpdatedAtUtc), messages, older);

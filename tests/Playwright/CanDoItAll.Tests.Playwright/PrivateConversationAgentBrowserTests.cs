@@ -134,6 +134,9 @@ public sealed partial class SharedWorkspaceBrowserTests {
             throw new InvalidOperationException($"Expected two agent replies. Provider calls={calls.Count}. {string.Join(" / ", states)}", failure);
         }
         await VerifyConversationLayoutAsync(page, "agents", pane: true);
+        var actions = page.GetByTestId("private-agent-actions").GetByRole(AriaRole.Button);
+        await Assertions.Expect(actions).ToHaveCountAsync(4);
+        Assert.True(await actions.EvaluateAllAsync<bool>("buttons => buttons.every((b,i) => b.offsetTop === buttons[i - (i % 2)].offsetTop && b.scrollWidth <= b.clientWidth + 1)"));
         Assert.Equal(2, calls.Count);
         Assert.All(calls, sent => {
             Assert.Contains(selected, sent);

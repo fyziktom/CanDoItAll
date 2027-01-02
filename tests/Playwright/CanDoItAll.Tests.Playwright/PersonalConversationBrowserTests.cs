@@ -102,7 +102,7 @@ public sealed class PersonalConversationBrowserTests(PlaywrightAppFixture fixtur
         var anchor = await messages.First.GetAttributeAsync("data-message-id");
         await page.GetByTestId("private-tag-end").SelectOptionAsync(anchor!);
         await page.Locator("[data-testid='private-marker'][data-tag='marker:flag']").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("private-tag-name")).ToHaveValueAsync("marker:flag");
+        await Assertions.Expect(page.GetByTestId("private-tag-name-editor").Locator(".cad-tag-textedit__chip")).ToContainTextAsync("marker:flag");
         await page.GetByTestId("private-tag-save").ClickAsync();
         await Assertions.Expect(messages.First.Locator("[data-tag='marker:flag']")).ToHaveCountAsync(1);
         await page.ReloadAsync();

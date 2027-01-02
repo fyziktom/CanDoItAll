@@ -53,6 +53,8 @@ public partial class PrivateConversationTools {
         public ConversationAgentVote? Vote { get; set; }
         public bool Retryable { get; set; }
         public ConversationSuggestion? Reply { get; set; }
+        public AgentTags? Tags { get; set; }
+        public AgentTags? CombinedTags { get; set; }
         public string Status { get; set; } = "Queued";
     }
 
@@ -189,6 +191,7 @@ public partial class PrivateConversationTools {
             throw new ConversationRejectedException("The conversation changed. Review the messages and files again.");
         }
         var batch = Guid.NewGuid();
+        var page = Context.Detail;
         var kind = purpose;
         var instruction = question;
         var evidence = agentEvidence.Select(item => item.Asset).ToArray();
@@ -213,6 +216,9 @@ public partial class PrivateConversationTools {
                 Logger.LogWarning("Agent request could not be confirmed for {AgentId} ({Failure}).", result.Agent.Id, error.GetType().Name);
                 result.Status = "Outcome unconfirmed. Check usage before starting a new request.";
             }
+        }
+        if (kind == ConversationPurpose.Tags) {
+            PrepareTags(page, source, evidence, responses);
         }
     }
 

@@ -244,7 +244,7 @@ internal sealed class StubLlmChatConversationReadStore(
         LlmChatConversationCursor? cursor,
         LlmChatDefinitionId? definitionId,
         CancellationToken cancellationToken = default,
-        IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null)
+        IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null, LlmChatConversationFilter? filter = null)
         => throw new NotSupportedException();
 
     public Task<LlmChatTranscriptReadModel?> TryGetTranscriptPageAsync(

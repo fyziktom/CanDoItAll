@@ -180,7 +180,8 @@ public sealed class ConversationAgentActions(IPrivateConversations owner, IConve
             ConversationPurpose.Question when !string.IsNullOrWhiteSpace(question) => question.Trim(),
             ConversationPurpose.Summary when evidence is { Count: > 0 } => "Summarize only the supplied messages and files. Keep uncertainties explicit.",
             ConversationPurpose.Summary => "Summarize only the supplied messages. Keep uncertainties explicit.",
-            ConversationPurpose.Tags => "Suggest up to five short topic tags, one per line.",
+            ConversationPurpose.Tags => ConversationTagSuggestions.Instructions +
+                " Use the original language. Return only the tags, one per line.",
             ConversationPurpose.TaskTitle => "Suggest one concise, actionable task title in the original language.",
             _ => throw new ConversationRejectedException("Enter a question.")
         };

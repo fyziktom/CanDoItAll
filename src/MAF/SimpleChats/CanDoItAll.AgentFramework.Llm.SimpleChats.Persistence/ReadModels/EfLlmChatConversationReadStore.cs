@@ -31,11 +31,20 @@ public sealed class EfLlmChatConversationReadStore(SimpleChatsDbContext dbContex
         LlmChatConversationCursor? cursor,
         LlmChatDefinitionId? definitionId,
         CancellationToken cancellationToken = default,
-        IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null)
+        IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null, LlmChatConversationFilter? filter = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
         var query = dbContext.Set<LlmChatConversationRow>().AsNoTracking()
             .Where(item => item.OwnerAccountId == ownerAccountId);
+        if (filter is not null) {
+            query = query.Where(item => item.Origin == filter.Origin);
+            if (filter.SearchText.Trim() is { Length: > 0 } term) {
+                var pattern = $"%{EfLlmChatDefinitionReadStore.EscapeLikePattern(term)}%";
+                query = query.Where(item => EF.Functions.ILike(item.Title, pattern, "\\") ||
+                    dbContext.Set<LlmChatDefinitionRow>().Any(definition => definition.Id == item.DefinitionId &&
+                        EF.Functions.ILike(definition.Name, pattern, "\\")));
+            }
+        }
         if (unavailableDefinitionIds is { Count: > 0 }) {
             var excluded = unavailableDefinitionIds.ToArray();
             query = query.Where(item => item.Status == LlmChatConversationStatus.Archived || !excluded.Contains(item.DefinitionId));

@@ -3,7 +3,7 @@
 @inject IOpportunityPipelineQueryService OpportunityPipelineQueryService
 @inject ILogger<OpportunityPipeline> Logger
 
-<Stack GapScale="LayoutGap.Medium"
+<Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch"
        data-testid="crmhr-opportunity-pipeline">
     <Split Gap="LayoutGap.Medium"
            AlignItems="AlignItems.Center"
@@ -21,10 +21,11 @@
     </Split>
 
     <FilterBar ResultText="@ResultText">
-        <Stack GapScale="LayoutGap.Small"
+        <Stack GapScale="LayoutGap.Small" Orientation="Orientation.Horizontal"
+               AlignItems="AlignItems.Center" Wrap="FlexWrap.Wrap"
                Class="w-full"
                data-testid="crmhr-opportunity-filter-stack">
-            <Grid Gap="LayoutGap.Small"
+            <Grid Gap="LayoutGap.Small" Class="min-w-0 flex-[1_1_28rem]"
                   ColumnsLg="3">
                 <TextInput Value="@searchText"
                        @oninput="HandleSearchInputAsync"

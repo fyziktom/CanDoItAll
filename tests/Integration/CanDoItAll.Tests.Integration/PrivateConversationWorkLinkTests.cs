@@ -1,5 +1,6 @@
 using CanDoItAll.AppComponents;
 using CanDoItAll.Modules.Collaboration;
+using CanDoItAll.Modules.Collaboration.Pages;
 using CanDoItAll.Modules.CrmHr;
 using CanDoItAll.Modules.CrmHr.Pages;
 using CanDoItAll.Modules.Processes.Pages;
@@ -7,6 +8,7 @@ using CanDoItAll.Modules.Workspace.ApiAccess;
 using CanDoItAll.Processes.Application;
 using CanDoItAll.Processes.Projections;
 using CanDoItAll.Web.Collaboration;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +16,77 @@ using Microsoft.Extensions.DependencyInjection;
 namespace CanDoItAll.Tests.Integration.Runtime;
 
 public sealed class PrivateConversationWorkLinkTests {
+    [Fact]
+    public void Sign_in_preserves_a_private_search_with_or_without_the_selected_message() {
+        var filter = new string('A', 64);
+        var search = $"tagFilter={filter}&tagMatch=any&tagTab=chats&messagePage=3&chatPage=4";
+        var anchor = $"conversationId={Guid.NewGuid():D}&messageId={Guid.NewGuid():D}";
+        foreach (var query in new[] { $"?{search}", $"?{anchor}&{search}", $"?{anchor}" }) {
+            var target = SharedThreadRoute.FromRequest(Request(PrivateConversationsPage.RoutePath, query));
+            Assert.NotNull(target);
+            foreach (var path in new[] { SharedWebAuthentication.LoginPath, SharedWebAuthentication.ExternalLoginPath }) {
+                var signIn = SharedThreadRoute.SignIn(path, target);
+                Assert.StartsWith(path + "?", signIn, StringComparison.Ordinal);
+                var destination = SharedThreadRoute.AfterSignIn(Request(path, signIn[path.Length..]));
+                Assert.Equal(PrivateConversationsPage.RoutePath + signIn[path.Length..], destination);
+                var restored = QueryHelpers.ParseQuery(signIn[path.Length..]);
+                var expected = QueryHelpers.ParseQuery(query);
+                Assert.Equal(expected.Count, restored.Count);
+                foreach (var (key, value) in expected) {
+                    Assert.Equal(value.ToString(), restored[key].ToString());
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void An_expired_circuit_returns_to_its_local_search_or_grant_without_forwarding_untrusted_parameters() {
+        var anchor = $"conversationId={Guid.NewGuid():D}&messageId={Guid.NewGuid():D}";
+        var search = $"tagFilter={new string('x', 64)}&tagMatch=all&tagTab=messages&messagePage=4";
+        var grant = Guid.NewGuid();
+        var login = SharedWebAuthentication.LoginPath;
+        var route = PrivateConversationsPage.RoutePath.TrimStart('/');
+        Assert.Equal($"{login}?{anchor}&{search}", SharedThreadRoute.SignInAgain($"{route}?{anchor}&{search}#row"));
+        Assert.Equal($"{login}?{search}", SharedThreadRoute.SignInAgain($"{route}?{search}"));
+        Assert.Equal($"{login}?threadShare={grant:D}", SharedThreadRoute.SignInAgain(SharedThreadRoute.Path(grant).TrimStart('/')));
+        Assert.Equal(login, SharedThreadRoute.SignInAgain($"{route}?{anchor}&{search}&returnUrl=https://other.invalid"));
+        Assert.Equal(login, SharedThreadRoute.SignInAgain($"https://other.invalid/{route}?{anchor}&{search}"));
+        Assert.Equal(login, SharedThreadRoute.SignInAgain($"//other.invalid/{route}?{anchor}"));
+        Assert.Equal(login, SharedThreadRoute.SignInAgain($"projects?{search}"));
+    }
+
+    [Fact]
+    public void Sign_in_rejects_unknown_destinations_and_keeps_search_separate_from_read_only_grants() {
+        var filter = new string('A', 64);
+        var search = $"tagFilter={filter}&tagMatch=any&tagTab=messages&messagePage=2&chatPage=3";
+        var grant = Guid.NewGuid();
+        var shared = SharedThreadRoute.Path(grant);
+        var login = SharedWebAuthentication.LoginPath;
+        var grantQuery = $"?threadShare={grant:D}";
+        Assert.Equal(login + grantQuery, SharedThreadRoute.SignIn(login, SharedThreadRoute.FromRequest(Request(shared))));
+        Assert.Equal(shared, SharedThreadRoute.AfterSignIn(Request(login, grantQuery)));
+        Assert.Null(SharedThreadRoute.FromRequest(Request(shared, $"?{search}")));
+        Assert.Null(SharedThreadRoute.FromRequest(Request("//other.invalid/conversations", $"?{search}")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SharedThreadRoute.SignIn("//other.invalid", null));
+        foreach (var query in new[] {
+            $"{grantQuery}&{search}", $"?{search}&returnUrl=//other.invalid", $"?{search}&TAGFILTER={filter}",
+            $"?{search}&messageId={Guid.NewGuid():D}", $"?{search}&conversationId=bad",
+            $"?conversationId={Guid.NewGuid():D}&chatPage=2", "?tagFilter=//other.invalid",
+            $"?tagFilter={filter}%26returnUrl%3D%2F%2Fother.invalid&tagMatch=any&tagTab=messages",
+            $"?tagFilter={filter}&tagMatch=any&tagTab=chats&messagePage=100001"
+        }) {
+            Assert.Null(SharedThreadRoute.FromRequest(Request(PrivateConversationsPage.RoutePath, query)));
+            Assert.Equal(SharedWorkspaceNavigation.HomePath, SharedThreadRoute.AfterSignIn(Request(login, query)));
+        }
+    }
+
+    private static HttpRequest Request(string path, string query = "") {
+        var request = new DefaultHttpContext().Request;
+        request.Path = path;
+        request.QueryString = new(query);
+        return request;
+    }
+
     [Fact]
     public void Work_sources_use_explicit_typed_search_and_opaque_owner_routes() {
         Assert.Null(SharedWorkLinks.Parse("Release / workflow: draft"));

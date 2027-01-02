@@ -118,6 +118,7 @@ public sealed class LlmChatConversationUiGateway(
                 return page;
             }
             query = new(query.Take, query.DefinitionId, cursor) {
+                Filter = query.Filter,
                 OwnerAccountId = query.OwnerAccountId,
                 UnavailableDefinitionIds = query.UnavailableDefinitionIds
             };

@@ -228,21 +228,26 @@
                                 }
                             </SelectInput>
                         </FormField>
-                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                            <Button Text="My history" Tone="ButtonTone.Default" Disabled="busy" Click="@(() => RunAsync(LoadHistoryAsync))"
-                                    data-testid="private-agent-my-history" />
-                            <Button Text="Add to request" Disabled="@(busy || selected.Count >= 3 || selected.Any(row => row.Id == agentId))"
+                        <Grid ColumnTemplate="repeat(2, minmax(0, 1fr))" Gap="LayoutGap.XSmall" data-testid="private-agent-actions">
+                            <Button Text="Add to request" Size="ButtonSize.Small" Disabled="@(busy || selected.Count >= 3 || selected.Any(row => row.Id == agentId))"
                                     Click="@(() => AddAgent(choices.Single(row => row.Id == agentId)))" />
                             <Button Text="@(participants.Contains(agentId) ? "Stop suggesting this agent" : "Suggest this agent here")"
-                                    Disabled="busy" Tone="ButtonTone.Default" Click="@(() => RunAsync(ToggleParticipantAsync))"
+                                    Disabled="busy" Size="ButtonSize.Small" Tone="ButtonTone.Default" Click="@(() => RunAsync(ToggleParticipantAsync))"
                                     data-testid="private-agent-participate" />
-                            <Button Text="My recent requests" Disabled="busy" Tone="ButtonTone.Default"
+                            <Button Text="My history" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy" Click="@(() => RunAsync(LoadHistoryAsync))"
+                                    title="View my history with this agent" data-testid="private-agent-my-history" />
+                            <Button Text="My recent requests" Size="ButtonSize.Small" Disabled="busy" Tone="ButtonTone.Default"
+                                    title="Recover recent requests in this conversation"
                                     Click="@(() => RunAsync(RecoverAsync))" data-testid="private-agent-recover" />
-                            @foreach (var agent in selected) {
-                                <Button Text="@agent.Name" Icon="close" Disabled="busy" Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                                        Click="@(() => selected.Remove(agent))" />
-                            }
-                        </Cluster>
+                        </Grid>
+                        @if (selected.Count > 0) {
+                            <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap">
+                                @foreach (var agent in selected) {
+                                    <Button Text="@agent.Name" Icon="close" Disabled="busy" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                            Click="@(() => selected.Remove(agent))" />
+                                }
+                            </Cluster>
+                        }
                         @if (participants.Count > 0) {
                             <SmallText>Suggestions match recent words to assigned agent profiles locally while this panel is open. No model is called.</SmallText>
                             @if (assessment is not null) {
@@ -369,7 +374,7 @@
                                                      TestIdPrefix="private-agent" Disabled="@(busy || AgentPageChanged)" />
                                 <SmallText>Each selected agent receives the text above and only the checked files. Chat uploads are excluded from quoted text.</SmallText>
                             }
-                            <SmallText>@(selected.Count == 1 ? "1 provider request" : $"{selected.Count} provider requests") · @(string.Join(", ", selected.Select(agent => agent.Name))). Charges may apply. Suggestions stay private until you send a message.</SmallText>
+                            <SmallText>@(selected.Count == 1 ? "1 provider request" : $"{selected.Count} provider requests") · @(string.Join(", ", selected.Select(agent => agent.Name))). Charges may apply. Suggestions stay private until you save tags or send a message.</SmallText>
                             <Button Text="Send request to selected agents" Disabled="@(!CanAsk)"
                                     Click="@(() => RunAsync(AskAsync))" data-testid="private-agent-confirm" />
                         }
@@ -380,9 +385,33 @@
                                 <code>@result.Operation.ToString("D")</code>
                             </details>
                             @if (result.Reply is { } reply) {
-                                <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@reply.Text</SmallText>
-                                <Button Text="Add suggestion to draft" Disabled="busy" Tone="ButtonTone.Default"
-                                        Click="@(() => RunAsync(() => CopyReplyAsync(result.Agent, reply)))" />
+                                @if (result.Tags is { } tags && Context.ReviewTags.HasDelegate) {
+                                    @if (tags.Request.Target(Context.Detail) is { } end) {
+                                        var range = tags.Request.First == end.Sequence ? $"#{end.Sequence}" : $"#{tags.Request.First}–#{end.Sequence}";
+                                        <SmallText>@range · @string.Join(" · ", tags.Request.Tags)</SmallText>
+                                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                            <Button Text="Review tags" Icon="label" Disabled="busy" Tone="ButtonTone.Default"
+                                                    Click="@(() => RunAsync(() => ReviewAgentTagsAsync(tags)))" data-testid="private-agent-tags-review" />
+                                            @if (result.CombinedTags is { } combined) {
+                                                <Button Text="@($"Review tags from {combined.Agents.Length} agents")" Icon="label" Disabled="busy"
+                                                        Click="@(() => RunAsync(() => ReviewAgentTagsAsync(combined)))" data-testid="private-agent-tags-merge" />
+                                            }
+                                            <Button Icon="content_copy" Size="ButtonSize.Small" Disabled="busy" Tone="ButtonTone.Default"
+                                                    title="Add suggestion to draft" aria-label="Add suggestion to draft"
+                                                    Click="@(() => RunAsync(() => CopyReplyAsync(result.Agent, reply)))" />
+                                        </Cluster>
+                                    } else if (tags.Request.Membership == Context.Detail.Summary.MembershipKey && Context.SuggestTags is { } suggest) {
+                                        <SmallText>Only consecutive messages on this page can be tagged together. You can edit and copy these suggestions to the message draft.</SmallText>
+                                        <ConversationTagEditor @key="tags" Draft="tags.Draft" Suggest="suggest" Changed="StateHasChanged" Disabled="busy"
+                                                               TestId="private-agent-tag-name" />
+                                        <Button Text="Copy tags to draft" Disabled="@(busy || !tags.Draft.CanSubmit)" Tone="ButtonTone.Default"
+                                                Click="@(() => RunAsync(() => ReviewAgentTagsAsync(tags, copyToDraft: true)))" data-testid="private-agent-tags-copy" />
+                                    }
+                                } else {
+                                    <SmallText style="white-space:pre-wrap;overflow-wrap:anywhere">@reply.Text</SmallText>
+                                    <Button Text="Add suggestion to draft" Disabled="busy" Tone="ButtonTone.Default"
+                                            Click="@(() => RunAsync(() => CopyReplyAsync(result.Agent, reply)))" />
+                                }
                                 @Feedback(result.Operation, result.Vote, "Answer")
                             } else if (result.Retryable) {
                                 <Button Text="Review a new request for this agent" Disabled="@(busy || selected.Count > 0)" Tone="ButtonTone.Default"

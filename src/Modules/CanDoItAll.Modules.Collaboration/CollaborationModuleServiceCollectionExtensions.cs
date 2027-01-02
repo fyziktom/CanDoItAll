@@ -1,5 +1,7 @@
 using CanDoItAll.Infrastructure.ControlPlane;
 using CanDoItAll.Infrastructure.Persistence;
+using CanDoItAll.Modules.Collaboration.Pages;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -14,6 +16,11 @@ public static class CollaborationModuleServiceCollectionExtensions
     }
 
     public static IServiceCollection AddPrivateConversations(this IServiceCollection services) {
+        services.AddScoped(provider => {
+            var profile = provider.GetRequiredService<ICanonicalRuntimeDatabase>().Profile.Profile;
+            return new ConversationSearchScope(provider.GetRequiredService<IDataProtectionProvider>()
+                .CreateProtector("CanDoItAll.Collaboration.PrivateSearch", profile.Id.ToString("N"), profile.Runtime.Fingerprint));
+        });
         services.AddScoped<PrivateConversationService>();
         services.AddScoped<IPrivateConversations>(scope => scope.GetRequiredService<PrivateConversationService>());
         services.AddScoped<ConversationTaskOperations>();

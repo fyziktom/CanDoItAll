@@ -115,7 +115,7 @@ else {
     private async Task SearchAsync(string tag) {
         await View.ShowAsync(ConversationPanel.Search);
         if (View.Picker is { Panel: ConversationPanel.Search } search) {
-            search.Query = tag;
+            search.Tags.Add([tag]);
             await View.FindAsync(search);
         }
     }

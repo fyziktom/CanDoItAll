@@ -1,4 +1,5 @@
 using CanDoItAll.AgentFramework.Llm.SimpleChats.Components;
+using CanDoItAll.Collaboration.UI;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Collaboration.Pages;
 using CanDoItAll.Web.Collaboration;
@@ -46,7 +47,9 @@ public partial class PrivateConversationSummaryTools {
     private int RecentCount => Math.Min(Defaults.Value.SummaryMessages, Context.Detail.Messages.Count);
     private string Stage => saved is not null ? "Saved" : destinations is not null ? "3 · Publish" :
         source is null ? "1 · Select messages" : "2 · Review draft";
-    private string Prompt => ConversationSummaryService.Prompt(kind, source!);
+    private ConversationTagDraft tags = new();
+    private string[] candidates = [];
+    private string Prompt => ConversationSummaryService.Prompt(kind, source!, candidates);
     private bool CanAskAgent => source is not null && source.Messages.Length <= ConversationRound.MaximumMessages &&
         Prompt.Length <= ConversationRound.MaximumCharacters;
     private bool Generated => proposal is not null || agentAnswer is not null;
@@ -82,11 +85,10 @@ public partial class PrivateConversationSummaryTools {
     private string? status;
 
     private int Limit => kind switch {
-        ConversationReviewKind.Tags => ConversationLimits.Tag,
         ConversationReviewKind.TaskTitle => 200,
         _ => ConversationLimits.Body
     };
-    private bool Valid => !string.IsNullOrWhiteSpace(text) && text.Length <= Limit;
+    private bool Valid => kind == ConversationReviewKind.Tags ? tags.CanSubmit : !string.IsNullOrWhiteSpace(text) && text.Length <= Limit;
 
     private string UsageLabel() => proposal?.Usage switch {
         { Unpriced: 0 } usage => $"{usage.Tokens} tokens · USD {usage.KnownUsd:G}",
@@ -144,6 +146,8 @@ public partial class PrivateConversationSummaryTools {
         destinations = null;
         source = null;
         proposal = null;
+        tags = new();
+        candidates = [];
         text = title = search = "";
     }
 
@@ -197,6 +201,9 @@ public partial class PrivateConversationSummaryTools {
             source = sections[0];
         } else {
             source = ConversationReviewSource.Capture(detail, first, last);
+            if (kind == ConversationReviewKind.Tags) {
+                candidates = await Reviews.CandidatesAsync(source, lifetime.Token);
+            }
         }
         await LoadChoicesAsync();
     }
@@ -299,7 +306,11 @@ public partial class PrivateConversationSummaryTools {
             text = response.Text;
         } else {
             var choice = choices.Single(row => row.DefinitionId == definition);
-            proposal = await Reviews.GenerateAsync(request, source, kind, choice, lifetime.Token);
+            proposal = await Reviews.GenerateAsync(request, source, kind, choice, lifetime.Token, candidates);
+            if (kind == ConversationReviewKind.Tags) {
+                tags.Add(proposal.Tags);
+                return;
+            }
             text = proposal.Text;
         }
         if (!Valid) {
@@ -308,9 +319,12 @@ public partial class PrivateConversationSummaryTools {
     }
 
     private async Task TagAsync() {
-        await Reviews.TagAsync(source!, text, lifetime.Token);
+        if (!tags.Commit() || !tags.CanSubmit) {
+            return;
+        }
+        await Reviews.TagAsync(source!, tags.Selected, lifetime.Token);
         await Context.Refresh.InvokeAsync();
-        status = "Tag added to the selected messages.";
+        status = "Tags saved on the selected messages.";
     }
 
     private async Task ProjectsAsync() {

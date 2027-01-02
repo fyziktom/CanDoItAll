@@ -1,5 +1,6 @@
 using Bunit;
 using Bunit.TestDoubles;
+using CanDoItAll.Collaboration.UI;
 using CanDoItAll.Components.BaseLib;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Collaboration.Pages;
@@ -11,6 +12,7 @@ using CanDoItAll.Web.Collaboration;
 using CanDoItAll.Web.Components.Collaboration;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -449,6 +451,59 @@ public sealed partial class PrivateConversationAgentTests : BunitContext, IAsync
     }
 
     [Fact]
+    public async Task Agent_tags_merge_in_the_editor_and_only_save_the_reviewed_range_after_confirmation() {
+        var id = runtime.Detail.Summary.ConversationId;
+        await seed.SendAsync(new(id, Guid.NewGuid(), "Unrelated later message"));
+        runtime.Detail = Assert.IsType<ConversationDetail>(await seed.OpenAsync(id));
+        var end = runtime.Detail.Messages[1];
+        runtime.DelayFirst().SetResult(new("Přílohy\nKontrola", 20, null));
+        runtime.SecondReply = new("PŘÍLOHY\nRozpočet", 12, null);
+
+        Services.AddSingleton<IPrivateConversations>(seed);
+        Services.AddSingleton(new ConversationSearchScope(new EphemeralDataProtectionProvider()));
+        Services.AddSingleton<IConversationAccounts>(runtime);
+        Services.AddCascadingValue(_ => new ConversationTagTools(1, selection => builder => { }));
+        RenderFragment<PrivateConversationsPage.ToolContext> tools = context => builder => {
+            builder.OpenComponent<PrivateConversationTools>(0);
+            builder.AddAttribute(1, nameof(PrivateConversationTools.Context), context);
+            builder.CloseComponent();
+        };
+        Services.AddCascadingValue(_ => tools);
+        SetRendererInfo(new RendererInfo("Server", true));
+        JSInterop.SetupModule("./_content/CanDoItAll.Collaboration.UI/privateTranscript.js").Mode = JSRuntimeMode.Loose;
+        JSInterop.SetupModule("./_content/CanDoItAll.Collaboration.UI/conversationTags.js").Mode = JSRuntimeMode.Loose;
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"/conversations?conversationId={id:D}");
+        var page = Render<PrivateConversationsPage>();
+        var cut = page.FindComponent<PrivateConversationTools>();
+        await ClickAsync(cut, "Agents");
+        await ClickAsync(cut, "Add to request");
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent]").Change(runtime.Second.Id.ToString()));
+        await ClickAsync(cut, "Add to request");
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent-purpose]").Change(nameof(ConversationPurpose.Tags)));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent-history]").Change("2"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent-through]").Change(end.MessageId.ToString()));
+        await ClickAsync(cut, "Send request to selected agents");
+        Assert.Equal(2, runtime.Calls.Count);
+        Assert.All(runtime.Calls, call => Assert.DoesNotContain("Unrelated later message", call.Prompt));
+        Assert.Empty(page.FindAll("[data-testid=private-tag-save]"));
+        await cut.InvokeAsync(() => cut.Find("[data-testid=private-agent-tags-merge]").ClickAsync(new MouseEventArgs()));
+        var picker = page.FindComponent<PrivateConversationPicker>().Instance.View.Picker;
+        Assert.Equal(end.MessageId, picker.Entry?.MessageId);
+        Assert.Equal(2, picker.TagCount);
+        var editor = page.FindComponent<TagEditor>();
+        Assert.Equal(["Přílohy", "Kontrola", "Rozpočet"], editor.Instance.Value);
+        await page.InvokeAsync(() => editor.Instance.ValueChanged.InvokeAsync(["Přílohy", "Rozpočet"]));
+        Assert.All(Assert.IsType<ConversationDetail>(await seed.OpenAsync(id)).Messages, message => Assert.Empty(message.Tags));
+        await page.InvokeAsync(() => page.Find("[data-testid=private-tag-save]").ClickAsync(new MouseEventArgs()));
+        var saved = Assert.IsType<ConversationDetail>(await seed.OpenAsync(id));
+        Assert.Equal(3, saved.Messages.Count);
+        Assert.All(saved.Messages.Take(2), message => Assert.Equal(new[] { "Přílohy", "Rozpočet" }, message.Tags.Order(StringComparer.Ordinal)));
+        Assert.Empty(saved.Messages[2].Tags);
+        Assert.Equal(2, runtime.Calls.Count);
+        Assert.Equal(0, runtime.Posts);
+    }
+
+    [Fact]
     public async Task Task_drafting_limits_sources_and_never_creates_or_posts_before_confirmation() {
         Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new ConversationDefaults {
             TaskMessages = 1, TaskAgentId = runtime.First.Id
@@ -536,6 +591,7 @@ public sealed partial class PrivateConversationAgentTests : BunitContext, IAsync
         public SendConversationMessage? Post { get; private set; }
         public ConversationPerson Reader { get; } = new(Guid.NewGuid(), "Reader");
         public bool RejectSecond { get; set; }
+        public ConversationSuggestion? SecondReply { get; set; }
         private TaskCompletionSource<ConversationSuggestion>? pending;
 
         public Runtime() {
@@ -583,6 +639,9 @@ public sealed partial class PrivateConversationAgentTests : BunitContext, IAsync
             Calls.Add((agentId, prompt, operationId));
             Files.Add(attachments ?? []);
             if (agentId == Second.Id) {
+                if (SecondReply is { } reply) {
+                    return reply;
+                }
                 if (RejectSecond) {
                     throw new ConversationRejectedException("Review unavailable.");
                 }
@@ -619,6 +678,13 @@ public sealed partial class PrivateConversationAgentTests : BunitContext, IAsync
         public Task MarkReadAsync(ConversationMembershipKey expected, Guid messageId, CancellationToken token = default) => throw new NotSupportedException();
         public Task ArchiveAsync(ConversationMembershipKey expected, bool archived, CancellationToken token = default) => throw new NotSupportedException();
         public Task TagAsync(Guid conversationId, Guid messageId, string tag, int count = 1, CancellationToken token = default) => throw new NotSupportedException();
+        public Task TagManyAsync(Guid conversationId, Guid messageId, IReadOnlyList<string> tags, int count = 1, CancellationToken token = default) => throw new NotSupportedException();
+        public Task<ConversationHitPage> SearchTagsPageAsync(IReadOnlyList<string> tags, ConversationTagMatch match, int offset, CancellationToken token) =>
+            throw new NotSupportedException();
+        public Task<ConversationChatHitPage> SearchTaggedChatsPageAsync(IReadOnlyList<string> tags, ConversationTagMatch match, int offset, CancellationToken token) =>
+            throw new NotSupportedException();
+        public Task<bool> CanReadSearchPageAsync(IReadOnlyList<Guid> membershipIds, CancellationToken token) =>
+            throw new NotSupportedException();
         public Task<IReadOnlyList<ConversationHit>> SearchAsync(string tag, CancellationToken token = default) => throw new NotSupportedException();
         public Task<ConversationHitPage> SearchPageAsync(string tag, int offset, CancellationToken token = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default) => throw new NotSupportedException();

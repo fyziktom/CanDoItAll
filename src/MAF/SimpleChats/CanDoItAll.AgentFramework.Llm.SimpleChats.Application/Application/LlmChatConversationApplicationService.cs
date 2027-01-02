@@ -268,7 +268,7 @@ public sealed class LlmChatConversationApplicationService(
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = await readStore
-            .ListPageAsync(query.Take, query.Cursor, query.DefinitionId, cancellationToken, query.UnavailableDefinitionIds, query.OwnerAccountId)
+            .ListPageAsync(query.Take, query.Cursor, query.DefinitionId, cancellationToken, query.UnavailableDefinitionIds, query.OwnerAccountId, query.Filter)
             .ConfigureAwait(false);
         return Result<IReadOnlyList<LlmChatConversationDetails>>.Success([.. page.Items.Select(Map)]);
     }
@@ -279,7 +279,7 @@ public sealed class LlmChatConversationApplicationService(
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = await readStore
-            .ListPageAsync(query.Take, query.Cursor, query.DefinitionId, cancellationToken, query.UnavailableDefinitionIds, query.OwnerAccountId)
+            .ListPageAsync(query.Take, query.Cursor, query.DefinitionId, cancellationToken, query.UnavailableDefinitionIds, query.OwnerAccountId, query.Filter)
             .ConfigureAwait(false);
         return Result<LlmChatPage<LlmChatConversationDetails, LlmChatConversationCursor>>.Success(
             new LlmChatPage<LlmChatConversationDetails, LlmChatConversationCursor>(

@@ -40,9 +40,10 @@
             <ListHeader>
                 <ListPanelHeader Title="Resource registry" Dense="true"
                                  HelpText="Select a resource to continue editing it, or start a new typed entry."
-                                 Count="@($"{FilteredResources.Count} item(s)")">
+                                 Count="@FilteredResources.Count.ToString()">
                     <Actions>
-                        <Button Text="Reset" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="ResetFilters" data-testid="resource-filter-reset" />
+                        <Button Icon="filter_alt_off" title="Reset resource filters" aria-label="Reset resource filters"
+                                Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="ResetFilters" data-testid="resource-filter-reset" />
                     </Actions>
                     <Filters>
                         <Grid Columns="2" Gap="LayoutGap.Small" role="search" aria-label="Resource filters" data-testid="resource-filters">

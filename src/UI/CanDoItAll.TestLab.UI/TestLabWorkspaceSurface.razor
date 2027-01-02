@@ -39,7 +39,8 @@
                 <ListPanelHeader Title="Test plans" Dense="true"
                                  HelpText="Select a plan to continue editing it, or start a new plan with structured sections.">
                     <Actions>
-                        <Button Text="Reset" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => View.ApplyFilter(new()))" data-testid="testlab-filter-reset" />
+                        <Button Icon="filter_alt_off" title="Reset test plan filters" aria-label="Reset test plan filters" Density="ButtonDensity.Comfortable"
+                                Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => View.ApplyFilter(new()))" data-testid="testlab-filter-reset" />
                     </Actions>
                     <Filters>
                         <Grid Columns="2" Gap="LayoutGap.Small" role="search" aria-label="Test plan filters" data-testid="testlab-filters">
@@ -72,16 +73,16 @@
             </ListHeader>
 
             <ListContent>
-                <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.SpaceBetween">
+                <Cluster Gap="LayoutGap.Small" AlignItems="AlignItems.Center" Class="mb-2" JustifyContent="JustifyContent.SpaceBetween">
                     <p role="status" data-testid="testlab-list-state">@ListStatus</p>
                     <Button Text="Retry refresh" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="View.RetryAsync" data-testid="testlab-retry" />
                 </Cluster>
                 @if (View.State.PlanOffset > 0 || View.State.HasMorePlans) {
-                    <Cluster Gap="LayoutGap.Small" data-testid="testlab-plan-pagination">
-                        <Button Text="Previous plans" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                    <Cluster Gap="LayoutGap.Small" Class="mb-2" AlignItems="AlignItems.Center" Wrap="FlexWrap.NoWrap" data-testid="testlab-plan-pagination">
+                        <Button Icon="chevron_left" title="Previous plans" aria-label="Previous plans" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                 Disabled="@(View.State.PlanOffset == 0 || View.State.PlansRead == TestLabReadState.Loading)" Click="@(() => View.MovePlanPageAsync(false))" />
                         <TextBlock Value="@($"Page {View.State.PlanOffset / TestLabPlanPage.Size + 1}")" />
-                        <Button Text="Next plans" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                        <Button Icon="chevron_right" title="Next plans" aria-label="Next plans" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                 Disabled="@(!View.State.HasMorePlans || View.State.PlansRead == TestLabReadState.Loading)" Click="@(() => View.MovePlanPageAsync(true))" />
                     </Cluster>
                 }

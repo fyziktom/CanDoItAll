@@ -1,0 +1,11 @@
+.project-shortcuts {
+    display: flex;
+    gap: .25rem;
+    width: 100%;
+    min-width: 0;
+}
+
+.project-shortcuts ::deep .ui-button--quick {
+    flex: 0 1 2.25rem;
+    min-width: 1.75rem;
+}

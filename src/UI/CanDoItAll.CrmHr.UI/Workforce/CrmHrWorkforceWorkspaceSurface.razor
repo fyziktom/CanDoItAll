@@ -91,16 +91,22 @@
                                     <StatusBadge Tone="@View.SelectedClassificationTone"
                                                  Text="@View.SelectedClassificationLabel"
                                                  data-testid="crmhr-workforce-classification" />
-                                    <StatusBadge Tone="@CrmHrWorkforceWorkspacePresentation.ResolveLifecycleTone(workspaceModel.LifecycleStatus)"
-                                                 Text="@workspaceModel.LifecycleStatus.ToString()"
-                                                 data-testid="crmhr-workforce-lifecycle" />
+                                    <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.NoWrap">
+                                        <SmallText Text="Lifecycle" />
+                                        <StatusBadge Tone="@CrmHrWorkforceWorkspacePresentation.ResolveLifecycleTone(workspaceModel.LifecycleStatus)"
+                                                     Text="@workspaceModel.LifecycleStatus.ToString()"
+                                                     data-testid="crmhr-workforce-lifecycle" />
+                                    </Cluster>
                                     @if (WorkforceGrantAction is not null) {
                                         @WorkforceGrantAction(workspaceModel.PartyId)
                                     }
                                     @if (workspaceModel.Profile.Id.HasValue)
                                     {
-                                        <StatusBadge Tone="@CrmHrWorkforceWorkspacePresentation.ResolveStatusTone(View.ProfileEditor.Status)"
-                                                     Text="@View.ProfileEditor.Status" />
+                                        <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.NoWrap">
+                                            <SmallText Text="Profile" />
+                                            <StatusBadge Tone="@CrmHrWorkforceWorkspacePresentation.ResolveStatusTone(View.ProfileEditor.Status)"
+                                                         Text="@View.ProfileEditor.Status" />
+                                        </Cluster>
                                     }
                                     @if (View.SelectedAvailabilityState is { } availabilityState)
                                     {
@@ -333,7 +339,7 @@
                     <ChildContent>
                         @DeliveryEditing
                         <EditForm @key="deliveryDraft" Model="deliveryDraft" OnValidSubmit="SubmitDeliveryAsync" data-testid="crmhr-delivery-unit-form">
-                            <Stack GapScale="LayoutGap.Medium">
+                            <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch">
                                 <Grid Gap="LayoutGap.Medium" ColumnsMd="2">
                                     <FormField Text="Unit name">
                                         <NativeValueInput TValue="string" @bind-Value="deliveryDraft.DisplayName" PendingChanged="@(_ => DeliveryTextAsync(deliveryDraft, CanDoItAll.CrmHr.UI.Parties.PartyEditableField.DisplayName))"

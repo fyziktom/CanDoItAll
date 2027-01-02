@@ -1,11 +1,173 @@
+using CanDoItAll.AppComponents.Navigation;
 using CanDoItAll.Collaboration.UI;
 using CanDoItAll.Modules.Collaboration;
 using CanDoItAll.Modules.Collaboration.Pages;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CanDoItAll.Tests.Unit.Collaboration;
 
 public sealed class PrivateConversationSessionTests {
+    private sealed class SearchClock : TimeProvider {
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public TimeSpan Elapsed { get; set; }
+        public override long GetTimestamp() => Elapsed.Ticks;
+    }
+
+    private sealed class Limits : IConversationSearchPolicy {
+        public ConversationSearchPolicy Current { get; set; } = new();
+    }
+
+    [Fact]
+    public async Task Closing_a_restored_search_returns_to_the_original_folder_and_page_without_losing_the_draft() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.ListAsync(true, CollaborationListWindow.Size);
+        await session.SelectAsync(store.First.Summary.ConversationId);
+        session.Composer!.Body = "Unsent";
+        await session.ShowAsync(ConversationPanel.Search);
+        session.Picker.Tags.Add(["Review"]);
+        await session.FindAsync(session.Picker);
+        var archived = new ConversationLocationCodec().Normalize(store.Published);
+        await session.ListAsync(false, 0);
+        Assert.False(session.Archived);
+        Assert.Null(session.SearchPanel);
+        await session.ApplyAsync(archived);
+        Assert.Single(session.SearchPanel!.Results.Hits);
+        await session.ShowAsync(ConversationPanel.None);
+        Assert.True(session.Archived);
+        Assert.Equal(CollaborationListWindow.Size, session.Offset);
+        Assert.Equal("Unsent", session.Composer!.Body);
+        Assert.Equal(1, store.Searches);
+    }
+
+    [Fact]
+    public async Task Four_pages_survive_previews_modal_close_and_back_without_repeating_search() {
+        var store = new Owner();
+        using var session = store.Session();
+        var id = store.First.Summary.ConversationId;
+        await session.SelectAsync(id);
+        session.Composer!.Body = "Resume here";
+        await session.ShowAsync(ConversationPanel.Search);
+        var picker = session.Picker;
+        picker.Tags.Add(["přílohy", "review & test"]);
+        picker.Match = ConversationTagMatch.Any;
+        for (var page = 0; page < 4; page++) {
+            await session.FindAsync(picker, page * CollaborationMessageWindow.Size);
+        }
+        var messages = store.Published;
+        var position = picker.ResultPosition;
+        picker.ResultTab = ConversationResultTab.Chats;
+        await session.FindAsync(picker, 2 * CollaborationMessageWindow.Size);
+        var chats = store.Published;
+        Assert.Equal(4, chats.Search!.MessagePage);
+        Assert.Equal(3, chats.Search.ChatPage);
+        await session.SelectAsync(store.Second.Summary.ConversationId);
+        Assert.Same(picker, session.Picker);
+        await session.ShowAsync(ConversationPanel.Link);
+        Assert.Same(picker, session.SearchPanel);
+        await session.ShowAsync(ConversationPanel.None);
+        Assert.Same(picker, session.Picker);
+        await session.ApplyAsync(messages);
+        await session.SelectAsync(id, store.First.Messages[0].MessageId);
+        await session.PollAsync();
+        Assert.Equal("Resume here", session.Composer!.Body);
+        Assert.Equal(position, session.Picker.ResultPosition);
+        Assert.Equal(3 * CollaborationMessageWindow.Size, session.Picker.HitOffset);
+        await session.ShowAsync(ConversationPanel.None);
+        Assert.Null(store.Published.Search);
+        await session.ApplyAsync(chats);
+        Assert.Equal(ConversationResultTab.Chats, session.Picker.ResultTab);
+        Assert.Equal(2 * CollaborationMessageWindow.Size, session.Picker.HitOffset);
+        Assert.Equal(5, store.Searches);
+        Assert.True(store.PageChecks >= 5);
+    }
+
+    [Fact]
+    public async Task Search_links_are_private_and_restore_the_requested_window_directly_on_reload() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.ApplyAsync(new());
+        await session.ShowAsync(ConversationPanel.Search);
+        session.Picker.Tags.Add(["internal", "červen & červenec", "marker:urgent"]);
+        session.Picker.Match = ConversationTagMatch.Any;
+        await session.FindAsync(session.Picker, 3 * CollaborationMessageWindow.Size);
+        var codec = new ConversationLocationCodec();
+        var route = codec.Href(PrivateConversationsPage.RoutePath, store.Published);
+        Assert.DoesNotContain("internal", route, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("messagePage=4", route);
+        Assert.Contains("tagMatch=any", route);
+        Assert.Null(codec.Read(route + "&messagePage=2").Search);
+        Assert.Null(codec.Read(route + "&chatPage=999999999").Search);
+        Assert.Null(codec.Read(route.Replace("tagMatch=any", "tagMatch=invalid", StringComparison.Ordinal)).Search);
+        var restored = codec.Read(route);
+        using var cold = store.Session();
+        await cold.ApplyAsync(restored);
+        Assert.Equal(session.Picker.Tags.Selected, cold.Picker.Tags.Selected);
+        Assert.Equal(3 * CollaborationMessageWindow.Size, cold.Picker.HitOffset);
+        Assert.Equal(2, store.Searches);
+        store.Current = new(Guid.NewGuid(), "Different account");
+        await cold.PollAsync();
+        Assert.Null(cold.SearchPanel);
+        Assert.Null(store.Published.Search);
+        Assert.NotNull(cold.Error);
+        Assert.Equal(2, store.Searches);
+    }
+
+    [Fact]
+    public async Task Search_cache_compares_the_whole_normalized_set_mode_and_page_with_absolute_expiry() {
+        var store = new Owner();
+        var timer = new SearchClock();
+        var limits = new Limits();
+        using var session = store.Session(timer, limits);
+        await session.ApplyAsync(new());
+        await session.ShowAsync(ConversationPanel.Search);
+        var picker = session.Picker;
+        picker.Tags.Add(["Release", "Přílohy"]);
+        await session.FindAsync(picker);
+        picker.Tags.Replace(["Release", "Review"]);
+        await session.FindAsync(picker);
+        picker.Tags.Replace(["PŘÍLOHY", "release"]);
+        await session.FindAsync(picker);
+        Assert.Equal(2, store.Searches);
+        picker.Match = ConversationTagMatch.Any;
+        await session.FindAsync(picker);
+        Assert.Equal(3, store.Searches);
+        timer.Elapsed = TimeSpan.FromSeconds(limits.Current.LifetimeSeconds - 1);
+        await session.PollAsync();
+        Assert.Equal(3, store.Searches);
+        timer.Elapsed += TimeSpan.FromSeconds(1);
+        await session.PollAsync();
+        Assert.Equal(4, store.Searches);
+        limits.Current = new() { MaxPages = 1 };
+        await session.PollAsync();
+        await session.FindAsync(picker, CollaborationMessageWindow.Size);
+        await session.FindAsync(picker);
+        Assert.Equal(7, store.Searches);
+        await session.RefreshAsync();
+        Assert.Equal(8, store.Searches);
+    }
+
+    [Fact]
+    public async Task Editing_a_filter_does_not_expose_revoked_matches_or_run_the_uncommitted_filter_on_poll() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.ApplyAsync(new());
+        await session.ShowAsync(ConversationPanel.Search);
+        var picker = session.Picker;
+        picker.Tags.Add(["Review"]);
+        await session.FindAsync(picker);
+        picker.Tags.Pending = "unsent";
+        store.Revoked = true;
+        await session.PollAsync();
+        Assert.Equal("unsent", picker.Tags.Pending);
+        picker.Tags.Pending = "";
+        Assert.True(picker.HasCurrentHits);
+        Assert.Empty(picker.Results.Hits);
+        Assert.Equal(2, store.Searches);
+        Assert.Equal(1, store.PageChecks);
+    }
+
     [Fact]
     public async Task A_late_read_cannot_replace_the_selected_chat_or_retained_reply() {
         var store = new Owner();
@@ -186,13 +348,38 @@ public sealed class PrivateConversationSessionTests {
         using var session = store.Session();
         await session.ApplyAsync(new(store.First.Summary.ConversationId));
         await session.ShowAsync(ConversationPanel.Search);
-        session.Picker.Query = "Release";
+        session.Picker.Tags.Add(["Release"]);
         await session.FindAsync(session.Picker);
         Assert.Single(session.Picker.Results.Hits);
         store.Revoked = true;
         await session.RefreshAsync();
         Assert.Null(session.Detail);
         Assert.Empty(session.Picker.Results.Hits);
+    }
+
+    [Fact]
+    public async Task A_delayed_message_page_cannot_replace_grouped_chats_or_advance_their_page() {
+        var store = new Owner();
+        using var session = store.Session();
+        await session.SelectAsync(store.First.Summary.ConversationId);
+        await session.ShowAsync(ConversationPanel.Search);
+        var picker = session.Picker;
+        picker.Tags.Add(["Release"]);
+        await session.FindAsync(picker);
+        var delayed = new TaskCompletionSource<ConversationHitPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.NextSearch = delayed.Task;
+        var older = session.FindAsync(picker, CollaborationMessageWindow.Size);
+        Assert.Null(store.NextSearch);
+        picker.ResultTab = ConversationResultTab.Chats;
+        await session.FindAsync(picker, picker.HitOffset);
+        delayed.SetResult(new([], false));
+        await older;
+
+        Assert.True(picker.HasCurrentHits);
+        Assert.Equal(ConversationResultTab.Chats, picker.AppliedTab);
+        Assert.Equal(store.First.Summary.ConversationId, Assert.Single(picker.ChatResults.Hits).ConversationId);
+        Assert.Equal(0, picker.HitOffset);
+        Assert.False(session.Loading);
     }
 
     [Fact]
@@ -203,7 +390,7 @@ public sealed class PrivateConversationSessionTests {
         session.Composer!.Body = "Keep this draft";
         await session.ShowAsync(ConversationPanel.Search);
         var picker = session.Picker;
-        picker.Query = "Release";
+        picker.Tags.Add(["Release"]);
         await session.FindAsync(picker, CollaborationMessageWindow.Size);
         var delayed = new TaskCompletionSource<ConversationHitPage>(TaskCreationOptions.RunContinuationsAsynchronously);
         store.NextSearch = delayed.Task;
@@ -342,6 +529,8 @@ public sealed class PrivateConversationSessionTests {
         public List<SendConversationMessage> Submissions { get; } = [];
         public Task<ConversationDetail?>? Next { get; set; }
         public Task<ConversationHitPage>? NextSearch { get; set; }
+        public bool CanReadPage { get; set; } = true;
+        public int PageChecks { get; private set; }
         public int SearchOffset { get; private set; }
         public Task<Guid>? PendingSend { get; set; }
         public CollaborationMessageWindow Window { get; private set; }
@@ -352,8 +541,13 @@ public sealed class PrivateConversationSessionTests {
         public ConversationLink? Link { get; set; }
         public string? Route { get; set; }
 
-        public PrivateConversationSession Session() => new(this, this, this, NullLogger<PrivateConversationSession>.Instance,
-            () => { }, (_, _) => { }, route => Route = route, () => Task.CompletedTask);
+        private readonly EphemeralDataProtectionProvider protection = new();
+        public ConversationLocation Published { get; private set; } = new();
+        public int Searches { get; private set; }
+        public PrivateConversationSession Session(TimeProvider? clock = null, IConversationSearchPolicy? policy = null) =>
+            new(this, this, this, NullLogger<PrivateConversationSession>.Instance,
+                () => { }, (location, _) => Published = location, route => Route = route, () => Task.CompletedTask,
+                protection, policy, clock: clock);
 
         private static ConversationDetail NewConversation(string title) => new(
             new(Guid.NewGuid(), ConversationKind.Group, title, ConversationMembership.Active, false, false, 0, DateTimeOffset.UnixEpoch, Guid.NewGuid()),
@@ -394,12 +588,14 @@ public sealed class PrivateConversationSessionTests {
             Task.FromResult<IReadOnlyList<ConversationHit>>(Revoked ? [] :
                 [new(First.Summary.ConversationId, First.Messages[0].MessageId, First.Summary.Title, First.Messages[0].Body)]);
         public async Task<ConversationHitPage> SearchPageAsync(string tag, int offset, CancellationToken token) {
+            Searches++;
             SearchOffset = offset;
             if (NextSearch is { } delayed) {
                 NextSearch = null;
                 return await delayed;
             }
-            return new(await ((IPrivateConversations)this).SearchAsync(tag, token), false);
+            var hits = await ((IPrivateConversations)this).SearchAsync(tag, token);
+            return new(hits, false) { MembershipIds = hits.Count == 0 ? [] : [First.Summary.MembershipId] };
         }
         public Task<Guid> StartAsync(StartConversation request, CancellationToken token = default) => throw new NotSupportedException();
         public Task ChangeMembershipAsync(ConversationMembershipKey expected, ConversationMembershipChange change, Guid? userId = null,
@@ -407,6 +603,22 @@ public sealed class PrivateConversationSessionTests {
         public Task MarkReadAsync(ConversationMembershipKey expected, Guid messageId, CancellationToken token = default) => throw new NotSupportedException();
         public Task ArchiveAsync(ConversationMembershipKey expected, bool archived, CancellationToken token = default) => throw new NotSupportedException();
         public Task TagAsync(Guid conversationId, Guid messageId, string tag, int count = 1, CancellationToken token = default) => throw new NotSupportedException();
+        public Task TagManyAsync(Guid conversationId, Guid messageId, IReadOnlyList<string> tags, int count = 1, CancellationToken token = default) => throw new NotSupportedException();
+        public Task<ConversationHitPage> SearchTagsPageAsync(IReadOnlyList<string> tags, ConversationTagMatch match, int offset, CancellationToken token) =>
+            SearchPageAsync(tags.First(), offset, token);
+        public Task<ConversationChatHitPage> SearchTaggedChatsPageAsync(IReadOnlyList<string> tags, ConversationTagMatch match, int offset, CancellationToken token) {
+            Searches++;
+            SearchOffset = offset;
+            var chat = First.Summary;
+            return Task.FromResult(new ConversationChatHitPage(Revoked ? [] : [new(chat.ConversationId, chat.Title, 1, chat.Kind)], false) {
+                MembershipIds = Revoked ? [] : [chat.MembershipId]
+            });
+        }
+        public Task<bool> CanReadSearchPageAsync(IReadOnlyList<Guid> membershipIds, CancellationToken token) {
+            PageChecks++;
+            return Task.FromResult(CanReadPage && membershipIds.All(id =>
+                id == Second.Summary.MembershipId || !Revoked && id == First.Summary.MembershipId));
+        }
         public Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default) => throw new NotSupportedException();
     }
 }

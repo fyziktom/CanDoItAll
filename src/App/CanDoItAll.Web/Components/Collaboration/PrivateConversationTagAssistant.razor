@@ -45,10 +45,6 @@
     }
 } else {
     <SmallText data-testid="private-tag-usage">@proposal.Model · @UsageLabel(proposal)</SmallText>
-    @if (suggestion is not null) {
-        <Button Text="@($"Use #{suggestion}")" Icon="auto_awesome" Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                Disabled="@(busy || Selection.Disabled)" Click="@(() => Selection.Apply.InvokeAsync(suggestion))" data-testid="private-tag-use" />
-    }
 }
 @if (status is not null) {
     <SmallText role="status" data-testid="private-tag-status">@status</SmallText>
@@ -64,7 +60,6 @@
     private LlmChatDefinitionListItem[] choices = [];
     private Guid definition;
     private string search = string.Empty;
-    private string? suggestion;
     private string? status;
     private bool busy;
     private bool submitted;
@@ -85,7 +80,7 @@
         choices = [];
         choices = await Reviews.ChoicesAsync(source!, search, lifetime.Token);
         if (choices.Length == 0) {
-            status = "No matching Simple Chat is available. You can still enter a tag below.";
+            status = "No matching Simple Chat is available. You can still enter tags above.";
         } else if (Defaults.Value.TagDefinitionId is { } configured && string.IsNullOrWhiteSpace(search)) {
             if (choices.Any(choice => choice.DefinitionId == configured)) {
                 definition = configured;
@@ -102,15 +97,12 @@
             return;
         }
         submitted = true;
-        status = "Waiting for a tag suggestion…";
+        status = "Finding relevant tags…";
         proposal = await Reviews.GenerateAsync(request, source!, ConversationReviewKind.Tags, choice, lifetime.Token, candidates);
-        var label = proposal.Text.Trim().TrimStart('#').Trim();
-        if (label.Length is < 1 or > ConversationLimits.Tag || label.Any(char.IsControl)) {
-            status = "The reply was not a single short tag. Enter a tag below, or check the private Simple Chat.";
-            return;
+        if (!lifetime.IsCancellationRequested) {
+            await Selection.Apply.InvokeAsync(proposal.Tags);
+            status = "Review the tags above. Remove any you don’t want before saving.";
         }
-        suggestion = candidates.FirstOrDefault(candidate => candidate.Equals(label, StringComparison.OrdinalIgnoreCase)) ?? label;
-        status = "Use the suggestion to fill the tag field. You can edit it before saving.";
     }
 
     private static string UsageLabel(ConversationProposal result) => result.Usage switch {

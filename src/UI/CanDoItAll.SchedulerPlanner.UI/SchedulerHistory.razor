@@ -63,12 +63,12 @@
                     </DataGridColumn>
                     <DataGridColumn TItem="SchedulerPlanRunSummary" Title="Status">
                         <Template Context="run">
-                            <StatusBadge Tone="@ResolveRunTone(run.Status)" Text="@run.Status.ToString()" />
+                            <StatusBadge Tone="@ResolveRunTone(run.Status)" Text="@run.Status.ToString()" NoWrap="true" />
                         </Template>
                     </DataGridColumn>
                     <DataGridColumn TItem="SchedulerPlanRunSummary" Title="Route">
                         <Template Context="run">
-                            <StatusBadge Tone="@ResolveRouteTone(run)" Text="@FormatRunRoute(run.Route)" />
+                            <StatusBadge Tone="@ResolveRouteTone(run)" Text="@FormatRunRoute(run.Route)" NoWrap="true" />
                         </Template>
                     </DataGridColumn>
                     <DataGridColumn TItem="SchedulerPlanRunSummary" Title="Result">

@@ -1,6 +1,8 @@
 @using CanDoItAll.Editing.UI
 @{
     var panel = View.Picker.Panel;
+    var search = View.SearchPanel;
+    var searching = search is not null || View.RestoringSearch;
     var busy = View.Saving || View.Loading;
     var personalStart = View.IsPersonal && View.Detail is null && !View.Archived && View.Items.Count == 0 &&
         View.Invitation is null && View.Error is null;
@@ -26,7 +28,7 @@
                 @if (View.Actor is not null && View.Detail is null) {
                     @Archive
                 }
-                <Button Icon="add" Text="@(View.IsPersonal ? "New agent chat" : "New conversation")" Click="StartChatAsync"
+                <Button Icon="add" Text="New conversation" Click="StartChatAsync"
                         Disabled="@(busy || View.Actor is null)" data-testid="private-new" />
                 @if (!floating) {
                     <PageHeaderActionButton Icon="refresh" Label="Refresh" Click="View.RefreshAsync" Disabled="busy" data-testid="private-refresh" />
@@ -38,12 +40,12 @@
         @if (View.Error is { } error) {
             <Alert data-testid="private-error">@error</Alert>
         }
-        @if (View.Loading) {
+        @if (View.Loading && View.Actor is null) {
             <SmallText role="status">Loading conversations…</SmallText>
         }
         @if (View.Actor is not null) {
-            @if (floating && View.IsPersonal && FloatingHistory is not null) {
-                <CascadingValue Name="ConversationSections" Value="Sections">
+            @if (historyVisited && View.IsPersonal && FloatingHistory is not null) {
+                <CascadingValue @key="View.Actor.UserId" Name="ConversationSections" Value="@(floating ? Sections : null)">
                     @FloatingHistory(EventCallback.Factory.Create(this, ShowChats))
                 </CascadingValue>
             }
@@ -53,24 +55,29 @@
                     @if (View.IsPersonal && !floating && FloatingHistory is not null) {
                         @Sections
                     }
-                    <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                        <Button Text="Inbox" Tone="@(View.Archived ? ButtonTone.Default : ButtonTone.Info)" Size="ButtonSize.Small"
+                    <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.NoWrap" Class="private-folders">
+                        <Button Text="Inbox" Tone="@(!View.Archived && !searching ? ButtonTone.Info : ButtonTone.Default)" Size="ButtonSize.Small"
                                 Click="@(() => View.ListAsync(false, 0))" Disabled="busy" data-testid="private-inbox" />
-                        <Button Text="Archived" Tone="@(View.Archived ? ButtonTone.Info : ButtonTone.Default)" Size="ButtonSize.Small"
+                        <Button Text="Archived" Tone="@(View.Archived && !searching ? ButtonTone.Info : ButtonTone.Default)" Size="ButtonSize.Small"
                                 Click="@(() => View.ListAsync(true, 0))" Disabled="busy" data-testid="private-archived" />
-                        <Button Text="Tags" Icon="search" title="Find messages by tag" Tone="ButtonTone.Default" Size="ButtonSize.Small"
-                                Click="@(() => View.ShowAsync(ConversationPanel.Search))" Disabled="busy" data-testid="private-search" />
+                        <Button Text="Tags" Icon="search" title="Find chats and messages by tag" Size="ButtonSize.Small"
+                                Tone="@(searching ? ButtonTone.Info : ButtonTone.Default)"
+                                Click="@(() => View.ShowAsync(panel == ConversationPanel.Search ? ConversationPanel.None : ConversationPanel.Search))"
+                                Disabled="busy" data-testid="private-search" />
                     </Cluster>
                 </ListHeader>
                 <ListContent>
                     <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" Style="height:100%;overflow:auto">
-                        @if (panel == ConversationPanel.Search) {
-                            <PrivateConversationPicker @key="View.Picker" View="View" />
+                        @if (search is not null) {
+                            <PrivateConversationPicker @key="search" View="View" Sidebar="search" />
                         }
-                        @if (!View.Loading && View.Items.Count == 0) {
+                        else if (View.RestoringSearch) {
+                            <SmallText role="status">Restoring tag search…</SmallText>
+                        }
+                        else if (View.Items.Count == 0) {
                             <SmallText>@(View.Archived ? "No archived conversations." : "No conversations on this page.")</SmallText>
                         }
-                        @foreach (var item in View.Items) {
+                        @foreach (var item in searching ? [] : View.Items) {
                             var active = View.Detail?.Summary.ConversationId == item.ConversationId || View.Invitation?.ConversationId == item.ConversationId;
                             <div @key="item.MembershipId" data-testid="private-conversation" data-conversation-id="@item.ConversationId">
                                 <Button Class="private-contact" Tone="ButtonTone.Default"
@@ -94,7 +101,7 @@
                                 </Button>
                             </div>
                         }
-                        @if (View.Offset > 0 || View.Items.Count == CollaborationListWindow.Size) {
+                        @if (!searching && (View.Offset > 0 || View.Items.Count == CollaborationListWindow.Size)) {
                             <Cluster Gap="LayoutGap.Small">
                                 <Button Size="ButtonSize.Small" Tone="ButtonTone.Default" Text="Previous" Disabled="@(busy || View.Offset == 0)"
                                         Click="@(() => View.ListAsync(View.Archived, View.Offset - CollaborationListWindow.Size))" />
@@ -204,17 +211,17 @@
                         </div>
                     }
                     else if (personalStart) {
-                        <EmptyState Eyebrow="Private conversations" Title="Start a chat with your agents"
-                                    Description="Choose up to three agents to work on a task, review messages or share files. Open Floating chats to continue a previous conversation.">
+                        <EmptyState Eyebrow="Private conversations" Title="Start a conversation"
+                                    Description="Choose agents or Simple Chats. Open Floating chats to continue a previous conversation.">
                             <Actions>
-                                <Button Icon="group_add" Text="Choose agents" Click="StartChatAsync"
+                                <Button Icon="add" Text="New conversation" Click="StartChatAsync"
                                         Disabled="busy" data-testid="private-start-agents" />
                             </Actions>
                         </EmptyState>
                     }
                     else if (!View.Loading && View.Error is null) {
                         <EmptyState Eyebrow="Private conversations" Title="Choose a conversation"
-                                    Description="@(View.IsPersonal ? "Select an agent chat or start a new one." : "Select a conversation or start a direct message or group.")" />
+                                    Description="@(View.IsPersonal ? "Select a chat or start a conversation with agents or Simple Chats." : "Select a conversation or start a direct message or group.")" />
                     }
                 </DetailContent>
             </ListDetailShell>
@@ -241,6 +248,9 @@
     private int voiceRevision;
     private void VoiceSaved() => voiceRevision++;
     private bool floating;
+    private bool historyVisited;
+    private Guid? historyOrigin;
+    private ConversationPicker? historySearch;
     private ConversationDisplay display = new();
 
     private void ApplyDisplay(ConversationDisplay value) => display = value;
@@ -249,11 +259,28 @@
         <Button Text="Chats" Icon="forum" Tone="@(floating ? ButtonTone.Default : ButtonTone.Info)" Size="ButtonSize.Small"
                 Click="ShowChats" data-testid="private-chats" aria-pressed="@(floating ? "false" : "true")" />
         <Button Text="Floating chats" Icon="history" Tone="@(floating ? ButtonTone.Info : ButtonTone.Default)" Size="ButtonSize.Small"
-                Click="@(() => floating = true)" Disabled="@(View.Saving || View.Loading || voice?.Active == true)"
+                Click="ShowHistory" Disabled="@(View.Saving || View.Loading || voice?.Active == true)"
                 data-testid="private-floating-history" aria-pressed="@(floating ? "true" : "false")" />
     </nav>;
 
-    private void ShowChats() => floating = false;
+    private void ShowChats() {
+        floating = false;
+        historySearch = null;
+    }
+
+    private void ShowHistory() {
+        historyVisited = true;
+        historyOrigin = View.Detail?.Summary.MembershipId;
+        historySearch = View.SearchPanel;
+        floating = true;
+    }
+
+    protected override void OnParametersSet() {
+        if (floating && (View.Actor is null || !View.IsPersonal || historyOrigin != View.Detail?.Summary.MembershipId ||
+            !ReferenceEquals(historySearch, View.SearchPanel))) {
+            ShowChats();
+        }
+    }
 
     private static string ParticipantCount(ConversationDetail detail) {
         var invited = detail.Members.Count(member => member.Membership == ConversationMembership.Invited);
@@ -262,10 +289,7 @@
         return invited == 0 ? label : $"{label} · {invited} invited";
     }
 
-    private Task StartChatAsync() {
-        ShowChats();
-        return View.ShowAsync(ConversationPanel.New);
-    }
+    private Task StartChatAsync() => View.ShowAsync(ConversationPanel.New);
 
     private ConversationVoiceControls? voice;
 

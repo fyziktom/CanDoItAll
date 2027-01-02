@@ -180,6 +180,37 @@ public sealed class LlmChatConversationShellContributor(
     public static string BuildWindowId(Guid conversationId)
         => $"floating-simple-chat-{conversationId:N}";
 
+    public async Task<LlmChatUiResult<LlmChatConversationView>> StartWindowAsync(
+        LlmChatDefinitionListItem selected, string title, CancellationToken token) {
+        await InitializeAsync(token);
+        if (!await AuthorizeReadAsync(token) || !authorizationSnapshot.CanManage) {
+            return LlmChatUiResultMapper.Forbidden<LlmChatConversationView>(LlmChatUiPermission.Manage);
+        }
+        var latest = await definitions.GetAsync(selected.DefinitionId, token);
+        if (latest.Value is not { Status: LlmChatDefinitionStatus.Active, Decision: null } current ||
+            current.DefinitionId != selected.DefinitionId || current.Revision != selected.Revision ||
+            current.ConcurrencyToken != selected.ConcurrencyToken) {
+            return LlmChatUiResultMapper.Invalid<LlmChatConversationView>("The selected Simple Chat changed. Search again and select the current version.");
+        }
+        return await CreateWindowAsync(current.DefinitionId, title, token);
+    }
+
+    public async Task<LlmChatUiResult<LlmChatConversationView>> ResumeWindowAsync(
+        Guid conversationId, Guid definitionId, CancellationToken token) {
+        await InitializeAsync(token);
+        if (!await AuthorizeReadAsync(token)) {
+            return LlmChatUiResultMapper.Forbidden<LlmChatConversationView>(LlmChatUiPermission.Read);
+        }
+        var result = await conversations.GetAsync(conversationId, new(take: 1), token);
+        if (result.Value is not { Conversation: { Origin: LlmChatConversationOrigin.Application } item } ||
+            item.ConversationId != conversationId || item.DefinitionId != definitionId || !await AuthorizeReadAsync(token)) {
+            return LlmChatUiResultMapper.Invalid<LlmChatConversationView>("This conversation is unavailable. Refresh the history.");
+        }
+        token.ThrowIfCancellationRequested();
+        ShowConversation(item);
+        return result;
+    }
+
     private async Task InitializeCoreAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(IsRetired, this);
@@ -422,7 +453,7 @@ public sealed class LlmChatConversationShellContributor(
         }
 
         var definition = activeDefinitions.Single(item => item.DefinitionId == definitionId);
-        var result = await commands!.CreateAsync(definitionId, $"{definition.Name} chat", cancellationToken);
+        var result = await CreateWindowAsync(definitionId, $"{definition.Name} chat", cancellationToken);
         if (IsRetired) {
             return;
         }
@@ -432,11 +463,18 @@ public sealed class LlmChatConversationShellContributor(
             return;
         }
 
-        ReplaceConversation(result.Value.Conversation);
-        ShowConversation(result.Value.Conversation);
         if (!string.IsNullOrWhiteSpace(result.Warning)) {
             notificationService.Warning("Conversation saved", result.Warning);
         }
+    }
+
+    private async Task<LlmChatUiResult<LlmChatConversationView>> CreateWindowAsync(Guid definitionId, string title, CancellationToken token) {
+        var result = await commands!.CreateAsync(definitionId, title, token);
+        if (result.Value is { } created && !IsRetired && !accessRetired && !token.IsCancellationRequested) {
+            ReplaceConversation(created.Conversation);
+            ShowConversation(created.Conversation);
+        }
+        return result;
     }
 
     private async Task OpenHistoryAsync(Guid definitionId, CancellationToken cancellationToken) {

@@ -178,7 +178,7 @@ public sealed class EfLlmChatDefinitionReadStore(SimpleChatsDbContext dbContext)
             LlmChatPersistenceMapper.ToDomain(revision),
             tags.GetValueOrDefault(definition.Id) ?? []);
 
-    private static string EscapeLikePattern(string value)
+    internal static string EscapeLikePattern(string value)
         => value
             .Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("%", "\\%", StringComparison.Ordinal)

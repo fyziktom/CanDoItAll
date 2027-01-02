@@ -109,6 +109,8 @@ public interface ILlmChatConversationOwnership {
     Task<bool> HasPrivateOwnerAsync(Guid? conversationId, Guid? operationId, CancellationToken token);
 }
 
+public sealed record LlmChatConversationFilter(LlmChatConversationOrigin Origin, string SearchText);
+
 public interface ILlmChatConversationReadStore
 {
     Task<LlmChatConversationReadModel?> TryGetAsync(
@@ -120,7 +122,7 @@ public interface ILlmChatConversationReadStore
         LlmChatConversationCursor? cursor,
         LlmChatDefinitionId? definitionId,
         CancellationToken cancellationToken = default,
-        IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null);
+        IReadOnlySet<Guid>? unavailableDefinitionIds = null, Guid? ownerAccountId = null, LlmChatConversationFilter? filter = null);
 
     Task<LlmChatTranscriptReadModel?> TryGetTranscriptPageAsync(
         LlmChatConversationId id,

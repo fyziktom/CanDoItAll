@@ -5,7 +5,7 @@
 
 .scheduler-schedules-root ::deep .scheduler-list-toolbar {
     display: grid;
-    grid-template-columns: minmax(14rem, auto) minmax(22rem, 1fr) minmax(10rem, 12rem) minmax(9rem, 11rem) auto auto;
+    grid-template-columns: auto minmax(10rem, 1fr) minmax(10rem, 12rem) minmax(9rem, 11rem) auto auto;
     align-items: center;
     gap: 0.75rem;
     padding: 0.75rem;
@@ -21,6 +21,7 @@
 
 .scheduler-schedules-root ::deep .scheduler-list-toolbar__search,
 .scheduler-schedules-root ::deep .scheduler-list-toolbar__select {
+    min-width: 0;
     min-height: 2.35rem;
 }
 
@@ -48,6 +49,7 @@
     width: 100%;
     max-width: 21.5rem;
     min-height: 100%;
+    overflow-wrap: anywhere;
     padding: 0.85rem;
     border: 1px solid var(--tone-border-soft);
     border-radius: 0.5rem;
@@ -65,7 +67,7 @@
 }
 
 .scheduler-schedules-root ::deep .scheduler-plan-card__title {
-    margin: 0.55rem 0 0;
+    margin: 0;
     color: var(--tone-text-strong);
     font-size: 1rem;
     font-weight: 800;
@@ -96,14 +98,15 @@
 .scheduler-schedules-root ::deep .scheduler-plan-card__meta {
     display: grid;
     gap: 0.65rem;
-}
-
-.scheduler-schedules-root ::deep .scheduler-plan-card__meta {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 0.8rem;
     border: 1px solid var(--tone-border-soft);
     border-radius: 0.5rem;
     background: color-mix(in srgb, var(--tone-surface-soft) 85%, transparent);
+}
+
+.scheduler-schedules-root ::deep .scheduler-plan-card__zone {
+    grid-column: 1 / -1;
 }
 
 .scheduler-schedules-root ::deep .scheduler-plan-card__meta span {
@@ -137,5 +140,6 @@
 }
 
 .scheduler-schedules-root ::deep .scheduler-plan-card__actions {
+    margin-top: auto;
     padding-top: 0.15rem;
 }

@@ -1,0 +1,121 @@
+@using Microsoft.JSInterop
+@using Microsoft.Extensions.Logging
+@implements IDisposable
+@inject IJSRuntime JS
+@inject ILogger<ConversationTagEditor> Logger
+
+<FormField Text="Tags">
+    <div @ref="root" class="conversation-tags" data-testid="@($"{TestId}-editor")">
+        <TagEditor Value="@Draft.Selected" ValueChanged="ReplaceAsync" PendingInput="@Draft.Pending"
+                   PendingInputChanged="TypeAsync" MaxLength="ConversationLimits.Tag" MaxTags="ConversationLimits.TagBatch"
+                   Placeholder="@Placeholder" AriaLabel="Tags" InputTestId="@TestId" Disabled="Disabled" />
+        <div class="tag-options" popover="manual" id="@menuId" role="listbox" aria-label="Matching tags"
+             @onmousedown:preventDefault>
+            @for (var index = 0; index < suggestions.Length; index++) {
+                var tag = suggestions[index];
+                <Button @key="tag" Text="@tag" Size="ButtonSize.Small" Tone="ButtonTone.Default"
+                        id="@($"{menuId}-{index}")" role="option" data-testid="private-tag-option" data-tag="@tag"
+                        Disabled="Disabled" Click="@(() => ChooseAsync([tag]))" />
+            }
+        </div>
+    </div>
+    @if (Draft.Error is { } validation) {
+        <SmallText role="alert">@validation</SmallText>
+    } else if (lookupFailed) {
+        <SmallText role="status">Couldn’t load suggestions. Type a tag to continue.</SmallText>
+    } else {
+        <SmallText>Enter or comma adds a tag. Click a tag to remove it.</SmallText>
+    }
+</FormField>
+
+@code {
+    [Parameter, EditorRequired] public ConversationTagDraft Draft { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<string, CancellationToken, Task<IReadOnlyList<string>>> Suggest { get; set; } = default!;
+    [Parameter, EditorRequired] public string TestId { get; set; } = string.Empty;
+    [Parameter] public string Placeholder { get; set; } = "Add a tag…";
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private readonly string menuId = $"tag-options-{Guid.NewGuid():N}";
+    private ElementReference root;
+    private DotNetObjectReference<ConversationTagEditor>? receiver;
+    private CancellationTokenSource? lookup;
+    private string[] suggestions = [];
+    private bool lookupFailed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!firstRender) {
+            return;
+        }
+        receiver = DotNetObjectReference.Create(this);
+        try {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/CanDoItAll.Collaboration.UI/conversationTags.js");
+            if (receiver is not null) {
+                await module.InvokeVoidAsync("connect", root, receiver);
+            }
+        } catch (JSDisconnectedException) {
+            Dispose();
+        }
+    }
+
+    private void ClearSuggestions() {
+        lookup?.Cancel();
+        suggestions = [];
+        lookupFailed = false;
+    }
+
+    private async Task TypeAsync(string value) {
+        ClearSuggestions();
+        Draft.Pending = value;
+        using var source = new CancellationTokenSource();
+        lookup = source;
+        try {
+            await Changed.InvokeAsync();
+            if (string.IsNullOrWhiteSpace(value) || Draft.Selected.Count >= ConversationLimits.TagBatch) {
+                return;
+            }
+            await Task.Delay(160, source.Token);
+            var results = await Suggest(value.Trim(), source.Token);
+            if (!source.IsCancellationRequested && Draft.Pending == value && !Disabled) {
+                suggestions = results.Except(Draft.Selected, StringComparer.OrdinalIgnoreCase).Take(8).ToArray();
+            }
+        } catch (OperationCanceledException) when (source.IsCancellationRequested) {
+        } catch (Exception error) {
+            if (!source.IsCancellationRequested) {
+                lookupFailed = true;
+                Logger.LogWarning("Tag lookup failed ({ErrorType}).", error.GetType().Name);
+            }
+        } finally {
+            if (lookup == source) {
+                lookup = null;
+            }
+        }
+    }
+
+    private Task ReplaceAsync(IReadOnlyList<string> values) {
+        ClearSuggestions();
+        Draft.Replace(values);
+        return Changed.InvokeAsync();
+    }
+
+    [JSInvokable]
+    public Task<bool> CommitTextAsync(string text) =>
+        ChooseAsync(text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    private async Task<bool> ChooseAsync(IReadOnlyList<string> tags) {
+        if (Disabled || receiver is null) {
+            return false;
+        }
+        ClearSuggestions();
+        var accepted = Draft.Add(tags, clearPending: true);
+        await Changed.InvokeAsync();
+        StateHasChanged();
+        return accepted;
+    }
+
+    public void Dispose() {
+        lookup?.Cancel();
+        receiver?.Dispose();
+        receiver = null;
+    }
+}

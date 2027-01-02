@@ -11,6 +11,7 @@ internal static class PersonalConversationServices {
         services.AddScoped<IConversationAccounts>(scope => scope.GetRequiredService<PersonalConversationAccounts>());
         services.AddScoped<PersonalConversationAgents>();
         services.AddScoped<PersonalFloatingChatHistory>();
+        services.AddScoped<PersonalSimpleChats>();
         services.AddScoped<IConversationAgentRuntime>(scope => scope.GetRequiredService<PersonalConversationAgents>());
         services.AddScoped<ReadConversationVoiceAccess>(scope => scope.GetRequiredService<PersonalConversationAgents>().VoiceAccessAsync);
         services.AddScoped<ReadConversationVoiceCaller>(scope => {

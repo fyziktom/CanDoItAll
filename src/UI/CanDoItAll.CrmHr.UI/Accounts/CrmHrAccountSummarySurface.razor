@@ -36,16 +36,22 @@ else
                         }
                     </div>
 
-                    <Stack GapScale="LayoutGap.Small">
+                    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.End">
                         <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
-                            <StatusBadge Tone="@CrmHrAccountText.ToneToken(account.RelationshipStageTone)"
-                                         Text="@account.RelationshipStageLabel"
-                                         NoWrap="true"
-                                         data-testid="crmhr-account-summary-stage" />
-                            <StatusBadge Tone="@CrmHrAccountText.ToneToken(account.LifecycleTone)"
-                                         Text="@account.LifecycleLabel"
-                                         NoWrap="true"
-                                         data-testid="crmhr-account-summary-lifecycle" />
+                            <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.NoWrap">
+                                <SmallText Text="Stage" />
+                                <StatusBadge Tone="@CrmHrAccountText.ToneToken(account.RelationshipStageTone)"
+                                             Text="@account.RelationshipStageLabel"
+                                             NoWrap="true"
+                                             data-testid="crmhr-account-summary-stage" />
+                            </Cluster>
+                            <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.NoWrap">
+                                <SmallText Text="Lifecycle" />
+                                <StatusBadge Tone="@CrmHrAccountText.ToneToken(account.LifecycleTone)"
+                                             Text="@account.LifecycleLabel"
+                                             NoWrap="true"
+                                             data-testid="crmhr-account-summary-lifecycle" />
+                            </Cluster>
                         </Cluster>
                         <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
                             <Button Text="Open directory record"

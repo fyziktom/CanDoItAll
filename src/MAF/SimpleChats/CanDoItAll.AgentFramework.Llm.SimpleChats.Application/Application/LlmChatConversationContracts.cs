@@ -50,6 +50,7 @@ public sealed record LlmChatConversationQuery
 
     public LlmChatConversationCursor? Cursor { get; }
 
+    public LlmChatConversationFilter? Filter { get; init; }
     public IReadOnlySet<Guid>? UnavailableDefinitionIds { get; init; }
     public Guid? OwnerAccountId { get; init; }
 }

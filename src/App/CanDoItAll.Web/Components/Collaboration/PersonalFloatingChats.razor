@@ -1,35 +1,51 @@
 @using CanDoItAll.Components.Common
+@using CanDoItAll.Collaboration.UI
+@using CanDoItAll.AgentFramework.Llm.SimpleChats.Common
 @using CanDoItAll.Modules.Collaboration
 @using CanDoItAll.Web.Collaboration
 @implements IDisposable
 @inject PersonalFloatingChatHistory History
+@inject PersonalSimpleChats SimpleChats
 @inject ILogger<PersonalFloatingChats> Log
+@inject IJSRuntime JS
+
+@{
+    if (ConversationSections is null) {
+        return;
+    }
+}
 
 <section class="floating-section" aria-label="Floating chats" data-testid="private-floating-section">
     @if (failure is not null) {
         <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="private-floating-error">@failure</Alert>
     }
     <div class="history-grid" aria-busy="@(busy ? "true" : "false")">
-        <section class="thread-browser" aria-label="Agent chat history">
+        <section class="thread-browser" aria-label="Floating chat history">
             @ConversationSections
-            <form class="thread-search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
-                <TextInput @bind-Value="query" Immediate="true" maxlength="100" disabled="@busy"
-                           aria-label="Search by agent or chat title" placeholder="Agent or chat title" data-testid="private-floating-query" />
+            <Cluster Gap="LayoutGap.Tiny" Wrap="FlexWrap.NoWrap">
+                <Button Text="Agents" Icon="smart_toy" Size="ButtonSize.Small" Tone="@(simple ? ButtonTone.Default : ButtonTone.Info)"
+                        Disabled="busy" aria-pressed="@(simple ? "false" : "true")" Click="@(() => SwitchAsync(false))" data-testid="private-floating-agents" />
+                <Button Text="Simple Chats" Icon="chat" Size="ButtonSize.Small" Tone="@(simple ? ButtonTone.Info : ButtonTone.Default)"
+                        Disabled="busy" aria-pressed="@(simple ? "true" : "false")" Click="@(() => SwitchAsync(true))" data-testid="private-floating-simple" />
+            </Cluster>
+            <form @key="simple" class="thread-search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+                <TextInput @bind-Value="Position.Query" Immediate="true" maxlength="100" disabled="@busy"
+                           aria-label="@SearchLabel" placeholder="@SearchLabel" data-testid="private-floating-query" />
                 <Button Icon="search" Type="submit" Tone="ButtonTone.Default" aria-label="Search floating chats"
                         Disabled="busy" data-testid="private-floating-search" />
             </form>
-            <div class="thread-list" @key="filter">
+            <div class="thread-list" @key="Position.ListKey" @ref="list" data-testid="private-floating-list">
                 @if (results is { Threads.Count: 0 }) {
-                    <SmallText>@(string.IsNullOrEmpty(filter) ? "No saved agent chats in this workspace." : "No matching chats. Search by agent or chat title.")</SmallText>
+                    <SmallText>@(string.IsNullOrEmpty(Position.Filter) ? "No saved chats in this category." : "No matching chats. Try a different name or title.")</SmallText>
                 }
                 @foreach (var item in results?.Threads ?? []) {
-                    <Button @key="item.Id" Class="thread-row" Tone="ButtonTone.Default" Disabled="busy" data-testid="private-floating-row"
+                    <Button @key="item.Id" Class="thread-row" Tone="ButtonTone.Default" Disabled="busy" data-testid="private-floating-row" data-chat-id="@item.Id"
                             Click="@(() => SelectAsync(item))" aria-current="@(transcript?.Thread.Id == item.Id ? "true" : null)">
                         <span class="thread-line">
-                            <Avatar ImageUrl="@item.Avatar" Alt="" FallbackText="@Initial(item.Agent)" UseDefaultImageWhenMissing="false" />
+                            <Avatar ImageUrl="@item.Avatar" Alt="" FallbackText="@Initial(item.Name)" UseDefaultImageWhenMissing="false" />
                             <span class="thread-name">
                                 <strong title="@item.Title">@item.Title</strong>
-                                <small title="@item.Agent">@item.Agent</small>
+                                <small title="@item.Name">@item.Name@(item.Archived ? " · Archived" : "")</small>
                             </span>
                             <time title="@item.UpdatedAt.LocalDateTime.ToString("g")">@item.UpdatedAt.LocalDateTime.ToString("d")</time>
                         </span>
@@ -41,30 +57,38 @@
                         Disabled="busy" Click="NextAsync" data-testid="private-floating-older" />
             }
         </section>
-        <section class="thread-preview" aria-label="Agent chat preview">
+        <section class="thread-preview" aria-label="Floating chat preview">
             @if (transcript is { } active) {
                 <div class="thread-heading">
                     <span class="thread-name">
                         <strong title="@active.Thread.Title">@active.Thread.Title</strong>
-                        <small>@active.Thread.Agent · @active.Thread.UpdatedAt.LocalDateTime.ToString("g")</small>
+                        <small>@active.Thread.Name · @active.Thread.UpdatedAt.LocalDateTime.ToString("g")</small>
                     </span>
-                    <Button Text="Open floating chat" Icon="open_in_new" Disabled="busy"
+                    @if (active.Cursor.HasValue) {
+                        <Button Text="First" Icon="first_page" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                Disabled="busy" Click="@(() => SelectAsync(active.Thread))" data-testid="private-floating-first" />
+                    }
+                    @if (active.Next is { } next) {
+                        <Button Text="Next messages" Icon="navigate_next" Tone="ButtonTone.Default" Size="ButtonSize.Small"
+                                Disabled="busy" Click="@(() => SelectAsync(active.Thread, cursor: next))" data-testid="private-floating-next" />
+                    }
+                    <Button Text="@(active.Thread.Archived ? "Open read-only" : "Open floating chat")" Icon="open_in_new" Disabled="busy" Size="ButtonSize.Small"
                             Click="@(() => ResumeAsync(active.Thread))" data-testid="private-floating-resume" />
                 </div>
-                @if (active.HasOlder || earlier) {
+                @if (active.HasOlder || Position.Preview?.Before is not null) {
                     <Cluster GapScale="LayoutGap.Small">
                         @if (active.HasOlder) {
                             <Button Text="Older messages" Icon="arrow_upward" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                     Click="@(() => SelectAsync(active.Thread, active.Messages[0].Id))"
                                     Disabled="busy" data-testid="private-floating-before" />
                         }
-                        @if (earlier) {
+                        @if (Position.Preview?.Before is not null) {
                             <Button Text="Latest" Icon="arrow_downward" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                     Click="@(() => SelectAsync(active.Thread))" Disabled="busy" data-testid="private-floating-latest" />
                         }
                     </Cluster>
                 }
-                <div class="thread-tail" @key="active">
+                <div class="thread-tail @(simple ? "thread-forward" : "")" @key="active" @ref="preview" data-testid="private-floating-preview">
                     <div class="thread-messages">
                         @if (active.Messages.Count == 0) {
                             <SmallText>No text messages to preview. Open the chat for its original context.</SmallText>
@@ -72,11 +96,11 @@
                         @foreach (var message in active.Messages) {
                             <article @key="message.Id" class="@(message.IsMine ? "sent" : "received")" data-testid="private-floating-message">
                                 <header>
-                                    <strong>@(message.IsMine ? "You" : active.Thread.Agent)</strong>
+                                    <strong>@(message.IsMine ? "You" : active.Thread.Name)</strong>
                                     <time>@message.SentAt.LocalDateTime.ToString("g")</time>
                                     @if (!message.IsMine && !message.Clipped && target.HasDelegate) {
                                         <Button Text="Add to draft" Icon="reply" Size="ButtonSize.Small" Variant="Variant.Text"
-                                                Disabled="busy" Click="@(() => AppendAsync(active.Thread, message))" data-testid="private-floating-append" />
+                                                Disabled="busy" Click="@(() => AppendAsync(active, message))" data-testid="private-floating-append" />
                                     }
                                 </header>
                                 <div class="thread-text">@message.Text</div>
@@ -104,60 +128,132 @@
     private EventCallback<string> target;
     private CancellationTokenSource? request;
     private bool open;
-    private bool earlier;
+    private bool simple;
+    private string SearchLabel => simple ? "Simple Chat name or title" : "Agent or chat title";
     private bool busy => request is not null;
-    private string query = string.Empty;
-    private string filter = string.Empty;
+    private readonly HistoryPosition agents = new();
+    private readonly HistoryPosition chats = new();
+    private HistoryPosition Position => simple ? chats : agents;
+    private ElementReference list;
+    private ElementReference preview;
+    private readonly ConversationListPosition listPosition = new();
+    private readonly ConversationListPosition previewPosition = new();
     private string? failure;
     private FloatingChatPage? results;
     private FloatingTranscript? transcript;
 
-    private static string Initial(string name) => System.Globalization.StringInfo.GetNextTextElement(name);
-
-    protected override Task OnInitializedAsync() {
-        open = true;
-        target = AppendDraft;
-        return SearchAsync();
+    private sealed class HistoryPosition {
+        public string Query { get; set; } = string.Empty;
+        public string Filter { get; set; } = string.Empty;
+        public int Count { get; set; } = PersonalFloatingChatHistory.PageSize;
+        public Guid ListKey { get; set; } = Guid.NewGuid();
+        public PreviewPosition? Preview { get; set; }
     }
 
+    private sealed record PreviewPosition(Guid ThreadId, Guid? Before, LlmChatTranscriptCursor? Cursor) {
+        public Guid Key { get; } = Guid.NewGuid();
+    }
+
+    private static string Initial(string name) => System.Globalization.StringInfo.GetNextTextElement(name);
+
+    protected override Task OnParametersSetAsync() {
+        if (ConversationSections is null) {
+            Close();
+            return Task.CompletedTask;
+        }
+        if (open) {
+            return Task.CompletedTask;
+        }
+        open = true;
+        target = AppendDraft;
+        return RestoreAsync();
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) {
+        if (!open || busy || results is null) {
+            return Task.CompletedTask;
+        }
+        var restored = listPosition.RestoreAsync(JS, list, Position.ListKey);
+        return transcript is not null && Position.Preview is { } selected
+            ? Task.WhenAll(restored, previewPosition.RestoreAsync(JS, preview, selected.Key))
+            : restored;
+    }
+
+    private Task SwitchAsync(bool useSimpleChats) {
+        if (busy || simple == useSimpleChats) {
+            return Task.CompletedTask;
+        }
+        simple = useSimpleChats;
+        Clear();
+        return RestoreAsync();
+    }
+
+    private Task RestoreAsync() => RunAsync(async token => {
+        var saved = Position;
+        var page = await ReadListAsync(saved.Filter, null, saved.Count, token);
+        token.ThrowIfCancellationRequested();
+        results = page;
+        if (saved.Preview is { } selected) {
+            if (page.Threads.FirstOrDefault(item => item.Id == selected.ThreadId) is not { } thread) {
+                saved.Preview = null;
+                failure = "The previously selected chat is no longer in these results.";
+                return;
+            }
+            await ReadPreviewAsync(thread, selected, token);
+        }
+    });
+
     private Task SearchAsync() => RunAsync(async token => {
-        var next = query.Trim();
-        await ListAsync(next, null, token);
-        filter = next;
+        var next = Position.Query.Trim();
+        var page = await ReadListAsync(next, null, PersonalFloatingChatHistory.PageSize, token);
+        token.ThrowIfCancellationRequested();
+        Position.Filter = next;
+        Position.ListKey = Guid.NewGuid();
+        Position.Count = PersonalFloatingChatHistory.PageSize;
+        Position.Preview = null;
+        results = page;
+        transcript = null;
     });
 
     private Task NextAsync() => RunAsync(async token => {
         if (results is { HasOlder: true, Threads.Count: > 0 } current) {
-            await ListAsync(filter, current.Threads[^1], token);
+            var page = await ReadListAsync(Position.Filter, current, PersonalFloatingChatHistory.PageSize, token);
+            token.ThrowIfCancellationRequested();
+            results = page with { Threads = current.Threads.Concat(page.Threads).DistinctBy(item => item.Id).ToArray() };
+            Position.Count = checked(Position.Count + PersonalFloatingChatHistory.PageSize);
         }
     });
 
-    private async Task ListAsync(string search, FloatingThread? before, CancellationToken token) {
-        var page = await History.SearchAsync(search, before, token);
-        token.ThrowIfCancellationRequested();
-        if (before is not null && results is { } existing) {
-            results = new(existing.Threads.Concat(page.Threads).DistinctBy(item => item.Id).ToArray(), page.HasOlder);
-        } else {
-            results = page;
-            transcript = null;
-        }
-    }
+    private Task<FloatingChatPage> ReadListAsync(string search, FloatingChatPage? current, int count, CancellationToken token) =>
+        simple ? SimpleChats.SearchAsync(search, current?.Next, token, count)
+            : History.SearchAsync(search, current?.Threads[^1], token, count);
 
-    private Task SelectAsync(FloatingThread thread, Guid? before = null) => RunAsync(async token => {
-        var page = await History.ReadAsync(thread, before, token);
+    private Task SelectAsync(FloatingThread thread, Guid? before = null, LlmChatTranscriptCursor? cursor = null) =>
+        RunAsync(token => ReadPreviewAsync(thread, new(thread.Id, before, cursor), token));
+
+    private async Task ReadPreviewAsync(FloatingThread thread, PreviewPosition selected, CancellationToken token) {
+        var page = thread.DefinitionId.HasValue
+            ? await SimpleChats.ReadAsync(thread, selected.Cursor, token)
+            : await History.ReadAsync(thread, selected.Before, token);
         token.ThrowIfCancellationRequested();
         transcript = page;
-        earlier = before is not null;
-    });
+        Position.Preview = selected;
+    }
 
     private Task ResumeAsync(FloatingThread thread) => RunAsync(async token => {
-        await History.ResumeAsync(thread, token);
+        if (thread.DefinitionId.HasValue) {
+            await SimpleChats.ResumeAsync(thread, token);
+        } else {
+            await History.ResumeAsync(thread, token);
+        }
         token.ThrowIfCancellationRequested();
         await Return.InvokeAsync();
     });
 
-    private Task AppendAsync(FloatingThread thread, FloatingMessage message) => RunAsync(async token => {
-        var text = await History.ReadAnswerAsync(thread, message, token);
+    private Task AppendAsync(FloatingTranscript source, FloatingMessage message) => RunAsync(async token => {
+        var text = source.Thread.DefinitionId.HasValue
+            ? await SimpleChats.ReadAnswerAsync(source, message, token)
+            : await History.ReadAnswerAsync(source.Thread, message, token);
         token.ThrowIfCancellationRequested();
         await target.InvokeAsync(text);
         token.ThrowIfCancellationRequested();
@@ -182,7 +278,7 @@
             Log.LogWarning("Floating chat history unavailable. FailureType={FailureType}.", error.GetType().Name);
             if (!active.IsCancellationRequested) {
                 Clear();
-                failure = "The chat history could not be opened. Check the current profile and agent access, then search again.";
+                failure = "The chat history could not be opened. Check the current profile and chat access, then search again.";
             }
         } finally {
             if (ReferenceEquals(request, active)) {
@@ -199,8 +295,6 @@
     private void Close() {
         open = false;
         target = default;
-        query = string.Empty;
-        filter = string.Empty;
         failure = null;
         var active = request;
         request = null;

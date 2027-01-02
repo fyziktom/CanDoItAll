@@ -15,22 +15,18 @@
 <ListDetailShell ListPaneWidth="27rem">
     <ListHeader>
         <ListPanelHeader Title="Data sources"
-                         Description="Database profiles drive the runtime workspace, managed files, and workbench isolation. Save the profile first, then create or test the actual database."
-                         Count="@($"{Session.FilteredProfiles.Count} profile(s)")">
+                         HelpText="Database profiles drive the runtime workspace, managed files, and workbench isolation. Save the profile first, then create or test the actual database."
+                         Count="@Session.FilteredProfiles.Count.ToString()">
+            <Actions>
+                <Button Text="PostgreSQL" Icon="add" Class="shrink-0 whitespace-nowrap"
+                        Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="@Session.IsLocked"
+                        Click="Session.NewProfile" data-testid="database-profile-new-postgres" />
+            </Actions>
             <Filters>
-                <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
-                    <Button Text="PostgreSQL"
-                            Class="shrink-0 whitespace-nowrap"
-                            Tone="ButtonTone.Default"
-                            Size="ButtonSize.Small"
-                            Disabled="@Session.IsLocked"
-                            Click="Session.NewProfile"
-                            data-testid="database-profile-new-postgres" />
-                </Cluster>
-                <FilterBar ResultText="@($"{Session.FilteredProfiles.Count} matching profile(s)")">
+                <FilterBar>
                     <input @bind="Session.Search"
                            @bind:event="oninput"
-                           class="form-input ui-input ui-input--outlined min-w-[14rem] flex-1"
+                           class="form-input ui-input ui-input--outlined min-w-0 flex-1"
                            placeholder="Search data sources"
                            data-testid="database-profile-search" />
                     <Button Text="Reset"

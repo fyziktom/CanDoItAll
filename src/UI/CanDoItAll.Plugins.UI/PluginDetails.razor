@@ -6,12 +6,12 @@
 <Tabs SelectedIndex="@SelectedIndex" SelectedIndexChanged="ChangeSection"
       Density="TabsDensity.Compact" OverflowMode="TabsOverflowMode.Wrap" AriaLabel="Plugin detail sections">
     <TabItems>
-        <TabsItem Text="Main info" Icon="info" data-testid="plugins-tab-main" />
-        <TabsItem Text="Executors" Icon="account_tree" BadgeText="@PluginsPageHelpers.ResolveExecutorBadge(Plugin)" data-testid="plugins-tab-executors" />
-        <TabsItem Text="Settings" Icon="tune" BadgeText="@(Settings is null ? null : PluginsPageHelpers.ResolveSettingsBadge(Settings))" data-testid="plugins-tab-settings" />
-        <TabsItem Text="Connections" Icon="link" BadgeText="@Settings?.Connections.Count.ToString()" data-testid="plugins-tab-connections" />
-        <TabsItem Text="Logs" Icon="receipt_long" data-testid="plugins-tab-logs" />
-        <TabsItem Text="Grants" Icon="verified_user" BadgeText="@Settings?.Grants.Count.ToString()" data-testid="plugins-tab-grants" />
+        <TabsItem Text="Main info" data-testid="plugins-tab-main" />
+        <TabsItem Text="Executors" BadgeText="@PluginsPageHelpers.ResolveExecutorBadge(Plugin)" data-testid="plugins-tab-executors" />
+        <TabsItem Text="Settings" BadgeText="@(Settings is null ? null : PluginsPageHelpers.ResolveSettingsBadge(Settings))" data-testid="plugins-tab-settings" />
+        <TabsItem Text="Connections" BadgeText="@Settings?.Connections.Count.ToString()" data-testid="plugins-tab-connections" />
+        <TabsItem Text="Logs" data-testid="plugins-tab-logs" />
+        <TabsItem Text="Grants" BadgeText="@Settings?.Grants.Count.ToString()" data-testid="plugins-tab-grants" />
     </TabItems>
 </Tabs>
 <div class="mt-4">

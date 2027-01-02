@@ -2,7 +2,7 @@
     --workflow-canvas-panel-border: var(--tone-border);
 }
 
-@media (min-width: 1361px) {
+@media (min-width: 1280px) {
     .workflow-canvas-editor-shell ::deep .cw-canvas-host.cw-workbench:has(> .cw-canvas-composer.is-dialog) {
         z-index: 660 !important;
     }
@@ -106,6 +106,42 @@
         --workflow-canvas-stat-value: var(--tone-danger-soft-fg);
     }
 
+}
+
+@media (min-width: 1280px) and (max-width: 1536px) {
+    .workflow-canvas-editor-shell ::deep .cw-stage-heading .ui-button {
+        padding-inline: 0.5rem;
+    }
+
+    .workflow-canvas-editor-shell ::deep .cw-stat-chip {
+        padding-inline: 0.4rem;
+    }
+
+    .workflow-canvas-editor-shell ::deep .cw-zoom-slider {
+        width: clamp(4.5rem, 100vw - 81rem, 8rem);
+    }
+}
+
+@media (min-width: 1280px) and (max-width: 1365px) {
+    .workflow-canvas-editor-shell ::deep .cw-toolbar-group,
+    .workflow-canvas-editor-shell ::deep .cw-stage-stats {
+        gap: 0.25rem;
+    }
+
+    .workflow-canvas-editor-shell ::deep .cw-toolbar-action--icon {
+        width: 2.25rem;
+        min-width: 2.25rem;
+        min-height: 2.25rem;
+    }
+
+    .workflow-canvas-editor-shell ::deep .cw-stat-chip {
+        gap: 0.25rem;
+        padding-inline: 0.25rem;
+    }
+
+    .workflow-canvas-editor-shell ::deep .cw-stat-chip span {
+        letter-spacing: normal;
+    }
 }
 
 @media (max-width: 760px) {

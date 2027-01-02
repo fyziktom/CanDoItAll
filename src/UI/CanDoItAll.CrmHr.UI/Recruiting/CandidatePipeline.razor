@@ -207,13 +207,12 @@
                 </div>
             }
             else {
-                <Stack GapScale="LayoutGap.Medium" Class="mt-4">
+                <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch" Class="mt-4">
                     @foreach (var item in StageHistory) {
                         <PanelCard data-testid="crmhr-recruiting-stage-history-item">
                             <Split Gap="LayoutGap.Medium"
                                    AlignItems="AlignItems.Start"
-                                   JustifyContent="JustifyContent.SpaceBetween"
-                                   Wrap="FlexWrap.Wrap">
+                                   JustifyContent="JustifyContent.SpaceBetween">
                                 <div class="min-w-0 space-y-1">
                                     <p class="text-base font-semibold text-chrome-950">@item.Summary</p>
                                     <p class="text-sm text-chrome-600">@item.ChangedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm") / @item.ChangedBy</p>
@@ -222,6 +221,7 @@
                                     }
                                 </div>
                                 <StatusBadge Tone="@ResolveStageTone(item.Stage)"
+                                             NoWrap="true" Class="shrink-0"
                                              Text="@item.Stage.ToString()" />
                             </Split>
                         </PanelCard>

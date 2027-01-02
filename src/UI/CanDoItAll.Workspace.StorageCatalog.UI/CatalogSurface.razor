@@ -27,9 +27,9 @@
         <ListDetailShell ListPaneWidth="27rem">
             <ListHeader>
                 <ListPanelHeader Title="Storage catalog" Description="Define storage targets, verify health explicitly, and choose workspace defaults."
-                                 Count="@($"{Session.Filtered.Count()} storage target(s)")">
-                    <Actions>
-                        <Cluster Gap="LayoutGap.Small" Wrap="FlexWrap.Wrap">
+                                 Count="@Session.Filtered.Count().ToString()">
+                    <Filters>
+                        <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.NoWrap">
                             @foreach (var provider in Session.Choices.Providers) {
                                 <Button Text="@provider.Label" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                         Click="@(() => Session.New(provider.Value))" data-testid="@($"storage-settings-new-{provider.Value.ToString().ToLowerInvariant()}")" />
@@ -37,11 +37,9 @@
                             <Button Text="Recovery" Tone="ButtonTone.Default" Size="ButtonSize.Small"
                                     Click="@(() => RecoveryRequested.InvokeAsync(Session.Draft?.Id ?? Session.SelectedId))" data-testid="storage-settings-recovery" />
                         </Cluster>
-                    </Actions>
-                    <Filters>
-                        <FilterBar ResultText="@($"{Session.Filtered.Count()} matching storage target(s)")">
-                            <TextInput Immediate="true" @bind-Value="Session.Search" Placeholder="Search storage catalog" aria-label="Search storage catalog" data-testid="storage-settings-search" />
-                            <Button Text="Reset" Tone="ButtonTone.Default" Click="@(() => Session.Search = string.Empty)" />
+                        <FilterBar>
+                            <TextInput Immediate="true" @bind-Value="Session.Search" Class="min-w-0 flex-1" Placeholder="Search storage catalog" aria-label="Search storage catalog" data-testid="storage-settings-search" />
+                            <Button Text="Reset" Tone="ButtonTone.Default" Size="ButtonSize.Small" Click="@(() => Session.Search = string.Empty)" />
                         </FilterBar>
                     </Filters>
                 </ListPanelHeader>

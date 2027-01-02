@@ -61,19 +61,14 @@
               Class="scheduler-plan-card-grid mt-4">
             @foreach (var plan in FilteredPlans) {
                 <article class="@ResolveScheduleCardClass(plan)" data-testid="scheduler-plan-card">
-                    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
+                    <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch" FillHeight="true">
                         <Split Gap="LayoutGap.Small"
-                               AlignItems="AlignItems.Start"
-                               JustifyContent="JustifyContent.SpaceBetween"
-                               Wrap="FlexWrap.Wrap">
-                            <div class="min-w-0">
-                                <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap">
-                                    <StatusBadge Tone="@ResolveTargetKindTone(plan.TargetKind)" Text="@plan.TargetKind.ToString()" />
-                                    <StatusBadge Tone="@(plan.IsEnabled ? "success" : "neutral")" Text="@(plan.IsEnabled ? "Enabled" : "Paused")" />
-                                </Cluster>
-                                <h3 class="scheduler-plan-card__title">@plan.Name</h3>
-                                <p class="scheduler-plan-card__target">@plan.TargetName</p>
-                            </div>
+                               AlignItems="AlignItems.Center"
+                               JustifyContent="JustifyContent.SpaceBetween">
+                            <Cluster Gap="LayoutGap.XSmall" Wrap="FlexWrap.Wrap">
+                                <StatusBadge Tone="@ResolveTargetKindTone(plan.TargetKind)" Text="@plan.TargetKind.ToString()" />
+                                <StatusBadge Tone="@(plan.IsEnabled ? "success" : "neutral")" Text="@(plan.IsEnabled ? "Enabled" : "Paused")" />
+                            </Cluster>
                             <Button Text="Edit"
                                     Icon="edit"
                                     Size="ButtonSize.Small"
@@ -82,7 +77,10 @@
                                     class="scheduler-plan-card__edit"
                                     data-testid="scheduler-plan-edit" />
                         </Split>
-
+                        <div>
+                            <h3 class="scheduler-plan-card__title">@plan.Name</h3>
+                            <p class="scheduler-plan-card__target">@plan.TargetName</p>
+                        </div>
                         <p class="scheduler-plan-card__cron">@plan.CronDescription</p>
 
                         <div class="scheduler-plan-card__meta">
@@ -91,12 +89,12 @@
                                 <strong>@FormatNextFire(plan.NextPlannedFireAtUtc)</strong>
                             </div>
                             <div>
-                                <span>Time zone</span>
-                                <strong>@plan.TimeZoneId</strong>
-                            </div>
-                            <div>
                                 <span>Updated</span>
                                 <strong>@plan.UpdatedAtUtc.LocalDateTime.ToString("g")</strong>
+                            </div>
+                            <div class="scheduler-plan-card__zone">
+                                <span>Time zone</span>
+                                <strong>@plan.TimeZoneId</strong>
                             </div>
                         </div>
 

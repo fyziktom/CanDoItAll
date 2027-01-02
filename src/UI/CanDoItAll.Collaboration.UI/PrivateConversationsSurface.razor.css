@@ -1,3 +1,14 @@
+.private-layout ::deep .private-marker-row > button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: .25rem;
+}
+
+.private-layout ::deep .private-folders > button {
+    flex: 1 1 auto;
+    padding-inline: .5rem;
+}
+
 .conversation-sections {
     display: grid;
     grid-template-columns: 1fr 1.55fr;

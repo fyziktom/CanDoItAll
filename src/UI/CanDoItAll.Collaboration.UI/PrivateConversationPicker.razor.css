@@ -1,3 +1,27 @@
+.private-tag-results {
+    display: grid;
+    grid-auto-rows: max-content;
+    gap: .375rem;
+    min-height: 6rem;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    padding: .125rem;
+}
+
+.private-tag-results ::deep .cda-selection-list-item {
+    padding: .5rem .625rem;
+}
+
+.private-tag-results ::deep .cda-selection-list-item__summary {
+    margin-top: .1875rem;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
 .private-choices {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -49,7 +49,7 @@
                     <FormField Text="Prepare">
                         <SelectInput @bind-Value="kind" disabled="@busy" data-testid="private-review-kind">
                             <option value="@ConversationReviewKind.Summary">Summary</option>
-                            <option value="@ConversationReviewKind.Tags">Topic tag</option>
+                            <option value="@ConversationReviewKind.Tags">Topic tags</option>
                             <option value="@ConversationReviewKind.TaskTitle">Task title</option>
                         </SelectInput>
                     </FormField>
@@ -167,15 +167,20 @@
                     <SmallText>All sections have been reviewed. Edit the combined draft before publishing.</SmallText>
                 }
                 @if (workflowRange is null || plan is not null) {
-                    <FormField Text="Editable draft">
-                        <TextAreaInput @bind-Value="text" Immediate="true" maxlength="@Limit" rows="4" disabled="@(busy || publishing)" data-testid="private-review-draft" />
-                    </FormField>
+                    @if (kind == ConversationReviewKind.Tags) {
+                        <ConversationTagEditor Draft="tags" Suggest="Reviews.SuggestTagsAsync" Changed="StateHasChanged"
+                                               Disabled="busy" TestId="private-review-tags" />
+                    } else {
+                        <FormField Text="Editable draft">
+                            <TextAreaInput @bind-Value="text" Immediate="true" maxlength="@Limit" rows="4" disabled="@(busy || publishing)" data-testid="private-review-draft" />
+                        </FormField>
+                    }
                     <Stack GapScale="LayoutGap.Small" AlignItems="AlignItems.Stretch">
                         @if (sections.Length > 1 && !combined) {
                             <Button Text="@(index + 1 == sections.Length ? "Approve section and combine" : "Approve section and continue")"
                                     Disabled="@(busy || !Valid)" Click="@(() => RunAsync(AdvanceAsync))" data-testid="private-review-advance" />
                         } else {
-                            @if (destinations is null) {
+                            @if (destinations is null && kind != ConversationReviewKind.Tags) {
                                 <Button Text="Add to message draft" Tone="ButtonTone.Default" Disabled="@(busy || !Valid)" Click="@(() => Context.AppendDraft.InvokeAsync(text))" />
                             }
                             @if (kind == ConversationReviewKind.Tags) {

@@ -46,6 +46,22 @@ Po přihlášení se znovu ověří členství. Cílem může být pouze známá
 **Excerpts** spravuje dřívější výřezy. Přidělení práva číst celé vlákno a odeslání kontextu modelu jsou dvě nezávislé operace.
 V osobní instanci není dostupné sdílení dalším účtům.
 
+### Osobní konverzace a historie
+
+V **New conversation** vyberte **Agents** pro diskusi s účastníky ve vlákně
+nebo **Simple Chats** pro samostatné konverzace s vybranými definicemi.
+Najednou lze otevřít až tři okna. Každé dostane vlastní historii a rozepsanou
+zprávu. Otevření okna samo neodesílá žádný obsah modelu.
+
+V **Floating chats** přepněte mezi **Agents** a **Simple Chats**. Historie se
+načítá po stránkách až při otevření. Z náhledu lze pokračovat přímo v původním
+okně. Seznam Simple Chats zahrnuje osobní konverzace založené v aplikaci.
+Konverzace jiných účtů a volání z API se zde nezobrazují.
+Každá záložka si při přepnutí pamatuje filtr, počet načtených položek, vybraný
+náhled i posun. Po návratu se obsah znovu ověří. Zavření průvodce nové konverzace
+vrátí původní historii. V průvodci lze mezi záložkami přepínat bez ztráty výběru
+Simple Chats a rozepsaného tématu.
+
 ### Přechod ze soukromého chatu do skupiny
 
 Při přizvání člověka nebo agenta zkontrolujte číslo poslední zprávy a výběr v **Include all chat files**.
@@ -203,16 +219,38 @@ Zkontrolujte údaje doplněné aplikací, pokud některé hodnoty ve zprávách 
 Při ručním zadání se model nevolá. V editoru **Assign details** použijte **Apply to draft**.
 Tím se změny přenesou do návrhu. **Create task and link** vytvoří úkol v hlavním backlogu a vloží odkaz do konverzace.
 
-## Návrh tagu nad vybranými zprávami
+## Tagy vybraných zpráv a hledání
 
-Výsledky hledání mají samostatné stránky. Kliknutím na výsledek přejdete
-na přesnou zprávu. Příchod nové zprávy během čtení historie zachová rozepsanou
+V **Chats** má každá nalezená konverzace jeden řádek s počtem odpovídajících
+zpráv v celé přístupné historii. Kliknutí otevře konverzaci. **Messages**
+ukazuje jednotlivé shody a kliknutí zvýrazní přesnou zprávu. Obě záložky sdílejí
+filtr a každá si pamatuje svou stránku až do změny filtru.
+Příchod nové zprávy během čtení historie zachová rozepsanou
 odpověď a místo v historii. Po odeslání se konverzace vrátí k nejnovějším zprávám.
 
 Nástroj **Tags** umožňuje změnit poslední zprávu, počet předcházejících zpráv ve výběru a použít rychlé značky.
 Například vlajku uloženou jako `marker:flag` najdete opět kliknutím na stejnou ikonu v hledání. Výsledek otevře a zvýrazní přesnou zprávu.
 
-**Find existing** dohledá dřívější tagy podle začátku názvu ve zprávách, které smíte číst.
+Při psaní se v editoru i v hledání rozbalí nabídka tagů ze zpráv, které smíte číst.
+Návrh lze vybrat myší nebo šipkami a klávesou Enter. Escape zavře nabídku.
+Enter a čárka přidávají vlastní tag. Kliknutím na křížek odeberete tag z návrhu
+nebo filtru. Dříve uložené tagy na zprávách tím zůstávají zachované.
+Lze vybrat až 12 různých tagů včetně ikon. **All** hledá zprávy se všemi vybranými
+tagy, **Any** stačí jeden z nich. Každá odpovídající zpráva se zobrazí jednou.
+
+Výsledky zůstávají otevřené při procházení chatů, zpráv i účastníků. Pomocí
+**Chats** přejdete do konverzace, pomocí **Messages** přímo na označenou zprávu.
+Každá záložka si drží vlastní stránku. Tlačítky Zpět a Vpřed lze obnovit i předchozí
+kombinaci tagů, režim shody a otevřenou zprávu. Křížek zavře hledání ve stejné složce.
+Obnovení stránky načte příslušnou stránku výsledků znovu. Rozepsané filtry,
+pozice posuvníku a koncepty zpráv se do adresy neukládají.
+
+Hodnota `tagFilter` je chráněná pro konkrétní účet a databázový profil.
+Odkaz na hledání nedává jinému uživateli právo číst konverzaci. Pro zpřístupnění
+vlákna použijte **Share**. Nové tagy z jiné relace se mohou projevit až po uplynutí
+platnosti výsledků. **Refresh** si vynutí nové hledání hned.
+Podrobnosti popisuje [návrh navigace a testů](collaboration-tag-search-navigation.md).
+
 **Suggest with AI** připraví náhled instrukcí a vybraných zpráv do 12 000 znaků.
 Při změně počtu zpráv se předchozí náhled zneplatní. Z první stránky přístupných
 tagů se do návrhu přidá nejvýše šest názvů nalezených v textu. Toto hledání zatím
@@ -220,9 +258,12 @@ nerozpoznává synonyma. Nastavení `WebHost:Collaboration:Conversations` umož�
 správci určit výchozí počet zpráv `TagMessages` a definici Simple Chatu `TagDefinitionId`.
 
 Teprve **Send preview to Simple Chat** odešle náhled vybrané definici. Vznikne
-soukromá relace a poskytovatel může požadavek účtovat. Tlačítko u odpovědi vloží
-návrh do pole k úpravě. **Save tag** označí vybrané zprávy pro jejich čtenáře.
-Ručně lze přidat tag i bez oprávnění k modelu.
+soukromá relace a poskytovatel může požadavek účtovat. AI navrhuje zpravidla dva až
+pět krátkých témat v jazyce zpráv. Návrhy se vloží přímo do editoru vedle ručních tagů.
+Teprve **Save tags** uloží celý výběr najednou pro čtenáře označených zpráv.
+Ručně lze přidat tagy i bez oprávnění k modelu. Stejný editor nabízí **Review** při
+volbě **Topic tags**. Návrhy agentů lze pro souvislý rozsah zpráv zkontrolovat před
+uložením v dialogu **Tags**.
 
 ## Diktování a předčítání
 
@@ -264,6 +305,26 @@ Po změně restartujte host. Rozsahy i neprázdnost vyplněných identifikátor�
 Předvolba pracuje s identifikátorem agenta či definice Simple Chatu. Sama neudělí přístup ani nespustí placený požadavek.
 Pro každé prostředí zvolte existující cíle dostupné daným uživatelům. Samostatný administrační formulář pro tyto volby zatím chybí.
 Hlas se nadále spravuje v nastavení pracovního prostoru, v profilu agenta a v osobních volbách posluchače.
+
+### Hledání podle tagů
+
+Ve **Settings → Workspace → Conversation search** může místní vlastník nebo správce sdílené
+instance upravit dobu platnosti výsledků i počet uchovaných stránek. Hodnoty jsou společné
+pro celou instanci. Každá otevřená relace má vlastní výsledky a při příštím použití zaznamená
+změnu limitů. Platnost stránky se počítá od načtení a dalším zobrazením se neprodlouží.
+
+| Klíč v sekci `WebHost:Collaboration:Conversations` | Výchozí hodnota | Rozsah |
+| --- | --- | --- |
+| `TagSearch:LifetimeSeconds` | 90 sekund | 1–300 |
+| `TagSearch:MaxPages` | 12 stránek | 1–50 |
+
+Například `WebHost__Collaboration__Conversations__TagSearch__LifetimeSeconds=60` nastaví
+minutovou platnost po restartu hostu. Tlačítko **Save search limits** má přednost před
+konfigurací a změnu provede bez restartu. **Use configured limits** vrátí oba parametry
+ke konfiguraci načtené při spuštění. Soubor `conversation-search.json` v adresáři Control Plane
+uchovává nastavení správce i po restartu. Neobsahuje vyhledávané tagy ani zprávy.
+
+### Kontrola souborů
 
 Pro kontrolu souborů nastavte `WebHost:Collaboration:Transfers:LocalClamAvPort` na port místního démona ClamAV.
 Při nedostupnosti kontroly se soubor neuloží. Maximální velikost je 8 MiB. U obrázků se navíc ověřuje formát a limit 24 megapixelů.

@@ -2,7 +2,7 @@
 @namespace CanDoItAll.CrmHr.UI.Recruiting
 @inherits CrmHrWorkspaceSurface<ICrmHrRecruitingWorkspaceView>
 
-<PageScaffold MaxWidthClass="max-w-full">
+<PageScaffold MaxWidthClass="max-w-full" FillHeight="true">
     <Header>
         <PageHeader Eyebrow="CRM / HR"
                     Title="Recruiting workspace"
@@ -39,11 +39,12 @@
     </Header>
 
     <ChildContent>
-        <Stack GapScale="LayoutGap.Medium">
+        <Stack GapScale="LayoutGap.Medium" FillHeight="true" Class="min-h-0 flex-1 overflow-hidden">
             @SecondaryNavigation
 
-            <SurfaceCard data-testid="crmhr-recruiting-catalog">
-                <Stack GapScale="LayoutGap.Medium">
+            <SurfaceCard Class="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="crmhr-recruiting-catalog">
+                <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch"
+                       FillHeight="true" Class="min-h-0 flex-1 overflow-hidden">
                     <ListPanelHeader Title="Recruitment applications"
                                      Description="Search and page through candidate pipelines. Open a card to manage the complete recruitment record."
                                      Count="Server-paged">
@@ -72,6 +73,7 @@
                                         PageSize="@RecruitmentApplicationQueryLimits.DefaultPageSize"
                                         ResultsScrollMode="PagedRecordResultsScrollMode.Bounded"
                                         GridMode="PagedRecordGridMode.BoundedCatalog"
+                                        FillHeight="true"
                                         SearchPlaceholder="Search candidate, role, recruiter, manager, source, or public email"
                                         FilterAriaLabel="Recruitment stage"
                                         LoadingEyebrow="Recruiting"

@@ -18,13 +18,15 @@
         }
     </Alert>
 }
-<Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
-    <Button Text="@(Result is null ? "Cancel" : "Close")" Variant="Variant.Outlined" Tone="ButtonTone.Default"
-            data-testid="@($"{TestIdPrefix}-cancel")" Click="Cancelled" />
-    <Button Text="@(IsEditMode ? "Save task" : CreateLabel)" Icon="@(IsEditMode ? "save" : "add_task")"
-            Tone="ButtonTone.Info" Disabled="@(IsBusy || SubmitBlocked || Result is { CanRetry: false })"
-            data-testid="@($"{TestIdPrefix}-submit")" Click="Submitted" />
-</Cluster>
+<footer class="planning-task-actions">
+    <Cluster Gap="LayoutGap.Small" JustifyContent="JustifyContent.End">
+        <Button Text="@(Result is null ? "Cancel" : "Close")" Variant="Variant.Outlined" Tone="ButtonTone.Default"
+                data-testid="@($"{TestIdPrefix}-cancel")" Click="Cancelled" />
+        <Button Text="@(IsEditMode ? "Save task" : CreateLabel)" Icon="@(IsEditMode ? "save" : "add_task")"
+                Tone="ButtonTone.Info" Disabled="@(IsBusy || SubmitBlocked || Result is { CanRetry: false })"
+                data-testid="@($"{TestIdPrefix}-submit")" Click="Submitted" />
+    </Cluster>
+</footer>
 
 @code {
     [Parameter] public PlanningTaskSaveResult? Result { get; set; }

@@ -122,7 +122,15 @@ builder.Services.AddScoped<IConversationAgentDirectory, ConversationAgentDirecto
 builder.Services.AddScoped<IConversationRounds, ConversationRounds>();
 builder.Services.AddOptions<ConversationDefaults>().BindConfiguration(ConversationDefaults.SectionName)
     .Validate(options => options.IsValid(), "Conversation defaults require 1–5 task messages, 1–50 summary or tag messages and non-empty IDs.")
+    .Validate(options => options.TagSearch is { IsValid: true }, ConversationSearchPolicies.InvalidLimits)
     .ValidateOnStart();
+builder.Services.AddSingleton<ConversationSearchPolicies>();
+builder.Services.AddSingleton<IConversationSearchPolicy>(services => services.GetRequiredService<ConversationSearchPolicies>());
+builder.Services.AddScoped<ConversationSearchAdministration>();
+builder.Services.AddSingleton(new CanDoItAll.Modules.Workspace.Pages.WorkspaceDefaultsPanel(render => {
+    render.OpenComponent<CanDoItAll.Web.Components.Collaboration.ConversationSearchSettings>(0);
+    render.CloseComponent();
+}));
 if (sharedHosting || transferSettings.Enabled || transferSettings.LocalClamAvPort.HasValue) {
     builder.Services.AddOptions<SharedTransferOptions>()
         .BindConfiguration(SharedTransferOptions.SectionName)

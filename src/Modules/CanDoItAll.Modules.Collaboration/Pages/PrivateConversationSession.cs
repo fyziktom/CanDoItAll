@@ -1,5 +1,6 @@
 using CanDoItAll.AppComponents.Navigation;
 using CanDoItAll.Collaboration.UI;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 
 namespace CanDoItAll.Modules.Collaboration.Pages;
@@ -13,8 +14,12 @@ public sealed class PrivateConversationSession(
     Action<ConversationLocation, UrlHistoryMode> publish,
     Action<string> navigate,
     Func<Task> refreshBadge,
+    IDataProtectionProvider protection,
+    IConversationSearchPolicy? searchPolicy = null,
     IConversationAgentDirectory? directory = null,
-    IConversationRounds? rounds = null) : IPrivateConversationsView, IDisposable {
+    IConversationRounds? rounds = null,
+    TimeProvider? clock = null) : IPrivateConversationsView, IDisposable {
+    private readonly ConversationSearchPages pages = new(owner, protection, searchPolicy, clock ?? TimeProvider.System);
     private readonly CancellationTokenSource lifetime = new();
     private readonly Dictionary<Guid, ConversationComposer> drafts = [];
     private readonly Dictionary<Guid, ConversationPosition> positions = [];
@@ -31,13 +36,15 @@ public sealed class PrivateConversationSession(
     public ConversationDetail? Detail { get; private set; }
     public ConversationComposer? Composer { get; private set; }
     public ConversationPicker Picker { get; private set; } = new(ConversationPanel.None);
+    public ConversationPicker? SearchPanel { get; private set; }
+    public bool RestoringSearch => Loading && location.Search is not null && SearchPanel is null;
     public Guid? Anchor => location.MessageId;
     public long JumpVersion { get; private set; }
     public ConversationSummaryDestination? SummaryDestination => location.SummaryDestination;
     public ConversationPosition? Position => Detail is { } detail && positions.TryGetValue(detail.Summary.ConversationId, out var position)
         && position.MembershipId == detail.Summary.MembershipId ? position : null;
-    public bool Archived { get; private set; }
-    public int Offset { get; private set; }
+    public bool Archived => location.Archived;
+    public int Offset => (location.ListPage - 1) * CollaborationListWindow.Size;
     public bool Saving { get; private set; }
     public bool Loading { get; private set; }
     public bool Dirty => Composer?.IsDirty == true || drafts.Count > 0 ||
@@ -48,10 +55,21 @@ public sealed class PrivateConversationSession(
         if (disposed) {
             return Task.CompletedTask;
         }
-        ResetSelection();
+        if (next.Search is null || next.Search != location.Search || SearchPanel?.HasCurrentHits != true) {
+            SearchPanel = null;
+        }
+        if (location.Archived != next.Archived || location.ListPage != next.ListPage) {
+            Items = [];
+        }
+        if (Detail is not null && location.ConversationId == next.ConversationId &&
+            location.MessageId == next.MessageId && location.Search != next.Search) {
+            CloseTool();
+        } else {
+            ResetSelection();
+        }
         location = next;
         commandError = null;
-        return next.StartWithAgents ? BeginAgentChatAsync() : RefreshAsync();
+        return next.StartWithAgents ? BeginAgentChatAsync() : ReadAsync();
     }
 
     private async Task BeginAgentChatAsync() {
@@ -74,10 +92,12 @@ public sealed class PrivateConversationSession(
 
     public Task ListAsync(bool archived, int offset) {
         ArgumentOutOfRangeException.ThrowIfNegative(offset);
-        Archived = archived;
-        Offset = offset;
-        Items = [];
-        return SelectAsync(null);
+        var next = location with {
+            Search = null, ConversationId = null, MessageId = null,
+            Archived = archived, ListPage = offset / CollaborationListWindow.Size + 1
+        };
+        publish(next, UrlHistoryMode.Push);
+        return ApplyAsync(next);
     }
 
     private void ResetSelection() {
@@ -87,10 +107,15 @@ public sealed class PrivateConversationSession(
         Detail = null;
         Invitation = null;
         Composer = null;
-        Picker = new(ConversationPanel.None);
+        CloseTool();
     }
 
-    public Task RefreshAsync() => ReadAsync();
+    private void CloseTool() => Picker = SearchPanel ?? new(ConversationPanel.None);
+
+    public Task RefreshAsync() {
+        pages.Clear();
+        return ReadAsync();
+    }
     public Task PollAsync() => pending is null && !Saving ? ReadAsync(quiet: true) : Task.CompletedTask;
 
     public void Remember(Guid membershipId, Guid? messageId, double offset) {
@@ -131,7 +156,7 @@ public sealed class PrivateConversationSession(
             var actor = await accounts.RequireCurrentAsync(token);
             var items = await owner.ListAsync(Archived, Offset, token);
             token.ThrowIfCancellationRequested();
-            if (!quiet && IsPersonal && !Archived && location is { ConversationId: null, MessageId: null, StartWithAgents: false, SummaryDestination: null } &&
+            if (!quiet && IsPersonal && !Archived && location is { ConversationId: null, MessageId: null, StartWithAgents: false, SummaryDestination: null, Search: null } &&
                 items.FirstOrDefault() is { Membership: ConversationMembership.Active } recent) {
                 location = location with { ConversationId = recent.ConversationId };
                 publish(location, UrlHistoryMode.Replace);
@@ -194,7 +219,7 @@ public sealed class PrivateConversationSession(
                     Detail = null;
                     Composer = null;
                     if (Picker.Panel is not (ConversationPanel.New or ConversationPanel.Search)) {
-                        Picker = new(ConversationPanel.None);
+                        CloseTool();
                     }
                     readError = invite is null ? "This conversation or message is unavailable." : null;
                 }
@@ -205,7 +230,7 @@ public sealed class PrivateConversationSession(
                     positions.Remove(summary.ConversationId);
                 }
                 if (previous?.Summary.MembershipId != summary.MembershipId) {
-                    Picker = new(ConversationPanel.None);
+                    CloseTool();
                     Composer = drafts.Remove(summary.ConversationId, out var saved) && saved.MembershipId == summary.MembershipId
                         ? saved : new(summary.MembershipId);
                 }
@@ -219,9 +244,13 @@ public sealed class PrivateConversationSession(
                     publish(location, UrlHistoryMode.Replace);
                 }
             }
-            if (Picker is { Searched: true } picker && picker.Panel is not (ConversationPanel.Ask or ConversationPanel.Members or ConversationPanel.Agents) &&
+            if (location.Search is { } search) {
+                await RestoreSearchAsync(actor.UserId, search, token);
+            }
+            if (Picker is { Searched: true } picker && picker.Panel != ConversationPanel.Search &&
+                picker.Panel is not (ConversationPanel.Ask or ConversationPanel.Members or ConversationPanel.Agents) &&
                 picker.Step != AgentWizardStep.Choose) {
-                await PopulateAsync(picker, picker.AppliedQuery, token, picker.HitOffset);
+                await PopulateAsync(picker, picker.AppliedQuery, token);
             }
             if (countsChanged) {
                 await RefreshBadgeAsync();
@@ -280,11 +309,17 @@ public sealed class PrivateConversationSession(
                     ClearPrivateState();
                     readError = "Sign in to use private conversations.";
                 } else if (workspace) {
+                    ClearSearch();
                     ResetSelection();
                     Items = [];
                     readError = "Conversations could not be loaded. Refresh to retry.";
                     logger.LogWarning(exception, "Private conversation read failed.");
                 } else {
+                    if (Picker.Panel == ConversationPanel.Search) {
+                        pages.Clear();
+                        Picker.ResetPages();
+                        Picker.Searched = false;
+                    }
                     commandError = exception is ConversationRejectedException ? exception.Message : "Search failed. Please retry.";
                     logger.LogWarning(exception, "Private conversation lookup failed.");
                 }
@@ -302,7 +337,21 @@ public sealed class PrivateConversationSession(
 
     private Task ShowAsync(ConversationPanel panel, bool startWithAgents, ConversationEntry? entry = null) {
         commandError = null;
-        Picker = new(panel, entry);
+        if (panel == ConversationPanel.None) {
+            if (Picker.Panel == ConversationPanel.Search) {
+                SearchPanel = null;
+                if (location.Search is not null) {
+                    location = location with { Search = null };
+                    publish(location, UrlHistoryMode.Push);
+                }
+            }
+            CloseTool();
+        } else {
+            Picker = new(panel, entry);
+            if (panel == ConversationPanel.Search) {
+                SearchPanel = Picker;
+            }
+        }
         if (panel == ConversationPanel.New && (IsPersonal || startWithAgents)) {
             Picker.Kind = ConversationKind.Group;
             Picker.Step = AgentWizardStep.Choose;
@@ -311,19 +360,88 @@ public sealed class PrivateConversationSession(
             Picker.SelectedAgents.UnionWith(detail.Agents.Where(agent => agent.SponsorId == Actor?.UserId).Select(agent => agent.Id));
         }
         changed();
-        return panel is not (ConversationPanel.None or ConversationPanel.Search)
+        return panel is not (ConversationPanel.None or ConversationPanel.Search or ConversationPanel.Tag)
             ? FindAsync(Picker) : Task.CompletedTask;
     }
 
+    public async Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token) {
+        var actor = Actor?.UserId;
+        var suggestions = await owner.SuggestTagsAsync(prefix, token);
+        await RequireActorAsync(actor, token);
+        return suggestions;
+    }
+
     public Task FindAsync(ConversationPicker picker, int hitOffset = 0) {
-        if (picker != Picker) {
+        if (picker != Picker || picker.Panel == ConversationPanel.Search && (!picker.Tags.CanSubmit || !picker.Tags.Commit())) {
             return Task.CompletedTask;
         }
         commandError = null;
-        return QueryAsync(token => PopulateAsync(picker, picker.SearchQuery, token, hitOffset));
+        if (picker.Panel == ConversationPanel.Search && Actor is { } actor) {
+            return QueryAsync(token => SearchAsync(actor.UserId, picker, hitOffset, token));
+        }
+        return QueryAsync(token => PopulateAsync(picker, picker.SearchQuery, token));
     }
 
-    private async Task PopulateAsync(ConversationPicker picker, string query, CancellationToken token, int hitOffset) {
+    private async Task RestoreSearchAsync(Guid actor, ConversationSearchLocation search, CancellationToken token) {
+        if (SearchPanel is null) {
+            if (pages.Restore(actor, search.Filter) is not { } tags) {
+                location = location with { Search = null };
+                publish(location, UrlHistoryMode.Replace);
+                commandError = "This tag search is no longer available for this account. Choose tags to search again.";
+                return;
+            }
+            SearchPanel = new(ConversationPanel.Search) { Match = search.Match, ResultTab = search.Tab, AppliedTags = tags };
+            SearchPanel.Tags.Replace(tags);
+            SearchPanel.RestorePages((search.MessagePage - 1) * CollaborationMessageWindow.Size,
+                (search.ChatPage - 1) * CollaborationMessageWindow.Size);
+            CloseTool();
+        }
+        var picker = SearchPanel;
+        if (picker.AppliedTags.Count == 0) {
+            return;
+        }
+        var number = search.Tab == ConversationResultTab.Messages ? search.MessagePage : search.ChatPage;
+        var page = await pages.ReadAsync(actor, picker.AppliedTags, search.Match, search.Tab, (number - 1) * CollaborationMessageWindow.Size, token);
+        await RequireActorAsync(actor, token);
+        if (picker == SearchPanel && location.Search == search) {
+            SetPage(picker, page, search);
+        }
+    }
+
+    private async Task SearchAsync(Guid actor, ConversationPicker picker, int offset, CancellationToken token) {
+        var tags = picker.Tags.Selected;
+        var match = picker.Match;
+        var tab = picker.ResultTab;
+        var page = await pages.ReadAsync(actor, tags, match, tab, offset, token);
+        await RequireActorAsync(actor, token);
+        if (SearchPanel != picker || tab != picker.ResultTab || !picker.IsSearch(match, tags)) {
+            return;
+        }
+        var previous = picker.IsSearch(picker.AppliedMatch, picker.AppliedTags) ? location.Search : null;
+        var search = previous ?? new ConversationSearchLocation(pages.Protect(actor, tags), match, tab);
+        var number = offset / CollaborationMessageWindow.Size + 1;
+        search = tab == ConversationResultTab.Messages
+            ? search with { Tab = tab, MessagePage = number }
+            : search with { Tab = tab, ChatPage = number };
+        location = location with { Search = search };
+        publish(location, UrlHistoryMode.Push);
+        picker.AppliedTags = tags;
+        SetPage(picker, page, search);
+    }
+
+    private void SetPage(ConversationPicker picker, ConversationSearchPages.Page page, ConversationSearchLocation search) {
+        picker.Results = page.Messages ?? new([], false);
+        picker.ChatResults = page.Chats ?? new([], false);
+        picker.ResultPosition = page.Position;
+        picker.PositionCapacity = pages.Capacity;
+        picker.AppliedMatch = search.Match;
+        picker.AppliedTab = search.Tab;
+        picker.RestorePages((search.MessagePage - 1) * CollaborationMessageWindow.Size,
+            (search.ChatPage - 1) * CollaborationMessageWindow.Size);
+        picker.Searched = true;
+    }
+
+    private async Task PopulateAsync(ConversationPicker picker, string query, CancellationToken token) {
         var actor = Actor?.UserId;
         switch (picker.Panel) {
             case ConversationPanel.Ask when Detail is { } detail && Composer is { } composer:
@@ -349,17 +467,6 @@ public sealed class PrivateConversationSession(
                 var targets = await links.SearchAsync(query, token);
                 await RequireActorAsync(actor, token);
                 picker.Links = targets;
-                break;
-            case ConversationPanel.Search:
-                var results = await owner.SearchPageAsync(query, hitOffset, token);
-                await RequireActorAsync(actor, token);
-                picker.Results = results;
-                picker.HitOffset = hitOffset;
-                break;
-            case ConversationPanel.Tag:
-                var suggestions = await owner.SuggestTagsAsync(query, token);
-                await RequireActorAsync(actor, token);
-                picker.Suggestions = suggestions;
                 break;
         }
         picker.AppliedQuery = query;
@@ -445,7 +552,7 @@ public sealed class PrivateConversationSession(
                 throw new ConversationRejectedException("The draft changed. Review the question again.");
             }
             if (Picker == picker) {
-                Picker = new(ConversationPanel.None);
+                CloseTool();
             }
         }, () => picker.Unconfirmed = true, picker.Panel == ConversationPanel.Ask ? detail.Summary.MembershipKey : null);
     }
@@ -459,10 +566,9 @@ public sealed class PrivateConversationSession(
         return SaveAsync(async token => {
             var id = await owner.StartAsync(request, token);
             if (!disposed && Picker == picker) {
-                Archived = false;
-                Offset = 0;
+                SearchPanel = null;
                 ResetSelection();
-                location = location with { ConversationId = id, MessageId = null };
+                location = location with { ConversationId = id, MessageId = null, Search = null, Archived = false, ListPage = 1 };
                 publish(location, UrlHistoryMode.Push);
             }
         }, () => picker.Unconfirmed = true);
@@ -474,6 +580,7 @@ public sealed class PrivateConversationSession(
         }
         return SaveAsync(async token => {
             await owner.ChangeMembershipAsync(summary.MembershipKey, change, userId, targetMembershipId, token);
+            pages.Clear();
             if (change == ConversationMembershipChange.Leave) {
                 drafts.Remove(summary.ConversationId);
                 positions.Remove(summary.ConversationId);
@@ -484,7 +591,7 @@ public sealed class PrivateConversationSession(
                     publish(location, UrlHistoryMode.Replace);
                 }
             } else if (Selected(summary)) {
-                Picker = new(ConversationPanel.None);
+                CloseTool();
             }
         });
     }
@@ -539,10 +646,14 @@ public sealed class PrivateConversationSession(
         if (Detail is not { } detail || Picker != picker || picker.Entry is not { } entry) {
             return Task.CompletedTask;
         }
-        var tag = picker.Query?.Trim() ?? string.Empty;
+        if (!picker.Tags.CanSubmit || !picker.Tags.Commit()) {
+            return Task.CompletedTask;
+        }
+        var tags = picker.Tags.Selected;
         var count = picker.TagCount;
         return SaveAsync(async token => {
-            await owner.TagAsync(detail.Summary.ConversationId, entry.MessageId, tag, count, token);
+            await owner.TagManyAsync(detail.Summary.ConversationId, entry.MessageId, tags, count, token);
+            pages.Clear();
             if (Picker == picker) {
                 ResetSelection();
                 location = location with { ConversationId = detail.Summary.ConversationId, MessageId = entry.MessageId };
@@ -589,7 +700,7 @@ public sealed class PrivateConversationSession(
                 (active.HasNewer || Anchor.HasValue || Position is not null)) {
                 await ReadAsync(CollaborationMessageWindow.Latest);
             } else {
-                await RefreshAsync();
+                await ReadAsync();
             }
             await RefreshBadgeAsync();
         }
@@ -603,7 +714,13 @@ public sealed class PrivateConversationSession(
         }
     }
 
+    private void ClearSearch() {
+        pages.Clear();
+        SearchPanel = null;
+    }
+
     private void ClearPrivateState() {
+        ClearSearch();
         ResetSelection();
         Actor = null;
         drafts.Clear();

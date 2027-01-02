@@ -84,6 +84,10 @@
     flex-direction: column-reverse;
 }
 
+.thread-tail.thread-forward {
+    flex-direction: column;
+}
+
 .thread-messages {
     flex: none;
     min-height: min-content;

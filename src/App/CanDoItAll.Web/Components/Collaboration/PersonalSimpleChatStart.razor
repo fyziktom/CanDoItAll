@@ -1,0 +1,175 @@
+@using CanDoItAll.AgentFramework.Llm.Abstractions
+@using CanDoItAll.AgentFramework.Llm.SimpleChats.Common
+@using CanDoItAll.AgentFramework.Llm.SimpleChats.Components
+@using CanDoItAll.Components.Common
+@using CanDoItAll.Web.Collaboration
+@implements IDisposable
+@inject PersonalSimpleChats Chats
+@inject ILogger<PersonalSimpleChatStart> Log
+
+<SmallText>Choose up to @Maximum chats. Each opens in its own window with separate history. No messages are sent.</SmallText>
+<form class="chat-search" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+    <TextInput @bind-Value="query" Immediate="true" maxlength="100" disabled="@busy" aria-label="Search Simple Chats"
+               placeholder="Name, description or tag" data-testid="private-simple-query" />
+    <Button Icon="search" Type="submit" Tone="ButtonTone.Default" Size="ButtonSize.Small" aria-label="Search Simple Chats"
+            Disabled="busy" data-testid="private-simple-search" />
+</form>
+@if (issue is not null) {
+    <Alert AlertStyle="AlertStyle.Warning" role="alert" data-testid="private-simple-error">@issue</Alert>
+}
+@if (opened.Count > 0) {
+    <SmallText role="status">Opened · @string.Join(", ", opened.Values)</SmallText>
+}
+@if (selected.Count > 0) {
+    <Cluster Gap="LayoutGap.Tiny" Wrap="FlexWrap.Wrap">
+        @foreach (var item in selected) {
+            <Button Text="@item.Name" Icon="close" Tone="ButtonTone.Info" Size="ButtonSize.Small" Disabled="busy"
+                    aria-label="@($"Remove {item.Name}")" Click="@(() => Toggle(item))" />
+        }
+    </Cluster>
+}
+<div class="chat-choices" aria-busy="@(busy ? "true" : "false")">
+    @foreach (var item in choices) {
+        var chosen = selected.Any(card => card.DefinitionId == item.DefinitionId);
+        <Button @key="item.DefinitionId" Class="chat-option" Tone="@(chosen ? ButtonTone.Info : ButtonTone.Default)"
+                aria-pressed="@(chosen ? "true" : "false")" Disabled="@(busy || opened.ContainsKey(item.DefinitionId) || !chosen && selected.Count >= Maximum)"
+                Click="@(() => Toggle(item))" data-testid="private-simple-choice" data-definition-id="@item.DefinitionId">
+            <span class="chat-card">
+                <Avatar ImageUrl="@ConversationAgentDirectory.Avatar(item.AvatarImageUrl)" Alt="" UseDefaultImageWhenMissing="false"
+                        FallbackText="@System.Globalization.StringInfo.GetNextTextElement(item.Name)" />
+                <span class="chat-name" title="@($"{item.Name} · {item.Summary}")">
+                    <strong>@item.Name</strong>
+                    <small>@item.Model@(string.IsNullOrWhiteSpace(item.Summary) ? "" : $" · {item.Summary}")</small>
+                </span>
+                @if (chosen) {
+                    <Icon Name="check" />
+                }
+            </span>
+        </Button>
+    }
+</div>
+@if (next is { } cursor) {
+    <Button Text="Load more" Icon="expand_more" Size="ButtonSize.Small" Tone="ButtonTone.Default" Disabled="busy"
+            Click="@(() => LoadAsync(cursor))" data-testid="private-simple-older" />
+} else if (!busy && choices.Count == 0 && issue is null) {
+    <SmallText>No active Simple Chats match. Try a different search or check your Simple Chat definitions.</SmallText>
+}
+<div class="chat-actions">
+    <TextInput @bind-Value="topic" Immediate="true" disabled="@busy" maxlength="120" placeholder="Topic (optional)"
+               aria-label="Chat topic" data-testid="private-simple-topic" />
+    <Button Text="Cancel" Tone="ButtonTone.Default" Size="ButtonSize.Small" Disabled="busy" Click="@(() => Close.InvokeAsync())" />
+    <Button Text="@(selected.Count > 1 ? $"Open {selected.Count} chats" : "Open chat")" Icon="open_in_new" Size="ButtonSize.Small"
+            Disabled="@(busy || selected.Count == 0 || unconfirmed)" Click="StartAsync" data-testid="private-simple-start" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public EventCallback Close { get; set; }
+    [Parameter, EditorRequired] public EventCallback<bool> BusyChanged { get; set; }
+    private const int Maximum = 3;
+    private readonly CancellationTokenSource lifetime = new();
+    private readonly List<LlmChatDefinitionListItem> selected = [];
+    private readonly Dictionary<Guid, string> opened = [];
+    private IReadOnlyList<LlmChatDefinitionListItem> choices = [];
+    private LlmChatDefinitionCursor? next;
+    private string query = string.Empty;
+    private string search = string.Empty;
+    private string topic = string.Empty;
+    private string? issue;
+    private bool busy;
+    private bool unconfirmed;
+
+    protected override Task OnInitializedAsync() => SearchAsync();
+    private Task SearchAsync() => LoadAsync(null);
+
+    private async Task LoadAsync(LlmChatDefinitionCursor? cursor) {
+        if (busy || lifetime.IsCancellationRequested || cursor != null && cursor != next) {
+            return;
+        }
+        busy = true;
+        if (!unconfirmed) {
+            issue = null;
+        }
+        if (!cursor.HasValue) {
+            choices = [];
+            next = null;
+            search = query.Trim();
+        }
+        try {
+            var page = await Chats.ChoicesAsync(search, cursor, lifetime.Token);
+            if (!lifetime.IsCancellationRequested) {
+                choices = choices.Concat(page.Items).DistinctBy(item => item.DefinitionId).ToArray();
+                next = page.NextCursor;
+            }
+        } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) {
+        } catch (Exception error) {
+            Log.LogWarning("Simple Chat search failed ({Failure}).", error.GetType().Name);
+            issue = "Cannot list Simple Chats. Check workspace access and refresh.";
+            choices = [];
+            next = null;
+            selected.Clear();
+        } finally {
+            busy = false;
+        }
+    }
+
+    private void Toggle(LlmChatDefinitionListItem item) {
+        if (busy || opened.ContainsKey(item.DefinitionId)) {
+            return;
+        }
+        if (selected.RemoveAll(card => card.DefinitionId == item.DefinitionId) == 0 && selected.Count < Maximum) {
+            selected.Add(item);
+        }
+    }
+
+    private string Title(LlmChatDefinitionListItem item) => string.IsNullOrWhiteSpace(topic)
+        ? $"{item.Name} chat" : selected.Count + opened.Count == 1 ? topic.Trim() : $"{topic.Trim()} · {item.Name}";
+
+    private async Task StartAsync() {
+        if (busy || unconfirmed || lifetime.IsCancellationRequested || selected.Count is < 1 or > Maximum) {
+            return;
+        }
+        var requests = selected.Select(item => (Item: item, Title: Title(item))).ToArray();
+        if (requests.Any(row => row.Title.Length > LlmConversationDocument.MaximumTitleLength)) {
+            issue = "The topic and chat name are too long together. Shorten the topic.";
+            return;
+        }
+        busy = true;
+        issue = null;
+        var token = lifetime.Token;
+        try {
+            await BusyChanged.InvokeAsync(true);
+            foreach (var (item, title) in requests) {
+                token.ThrowIfCancellationRequested();
+                var result = await Chats.StartAsync(item, title, token);
+                token.ThrowIfCancellationRequested();
+                if (result.IsFailure) {
+                    unconfirmed = result.Failures.Any(error => error.Code == LlmChatUiFailureCodes.OutcomeUnconfirmed);
+                    issue = $"{item.Name} · {result.Failures[0].Message}";
+                    return;
+                }
+                selected.Remove(item);
+                opened.Add(item.DefinitionId, item.Name);
+                if (result.Warning is { Length: > 0 } warning) {
+                    issue = warning;
+                    return;
+                }
+            }
+            await Close.InvokeAsync();
+        } catch (OperationCanceledException) when (token.IsCancellationRequested) {
+        } catch (Exception error) {
+            Log.LogWarning("Simple Chat launch interrupted after {Count} windows ({Failure}).", opened.Count, error.GetType().Name);
+            unconfirmed = true;
+            issue = "The result is uncertain. Close this dialog and check Floating chats before starting again.";
+        } finally {
+            busy = false;
+            if (!token.IsCancellationRequested) {
+                await BusyChanged.InvokeAsync(false);
+            }
+        }
+    }
+
+    public void Dispose() {
+        lifetime.Cancel();
+        lifetime.Dispose();
+    }
+}

@@ -2,7 +2,7 @@
 @namespace CanDoItAll.CrmHr.UI.Crm
 @inherits CrmHrWorkspaceSurface<ICrmHrCrmWorkspaceView>
 
-<PageScaffold MaxWidthClass="max-w-full">
+<PageScaffold MaxWidthClass="max-w-full" FillHeight="true">
     <Header>
         <PageHeader Eyebrow="CRM / HR"
                     Title="CRM workspace"
@@ -33,11 +33,12 @@
     </Header>
 
     <ChildContent>
-        <Stack GapScale="LayoutGap.Medium" @oninput="DirtyChanged" @onchange="DirtyChanged">
+        <Stack GapScale="LayoutGap.Medium" FillHeight="true" Class="min-h-0 flex-1 overflow-hidden" @oninput="DirtyChanged" @onchange="DirtyChanged">
             @SecondaryNavigation
 
-            <SurfaceCard data-testid="crmhr-crm-catalog">
-                <Stack GapScale="LayoutGap.Medium">
+            <SurfaceCard Class="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="crmhr-crm-catalog">
+                <Stack GapScale="LayoutGap.Medium" AlignItems="AlignItems.Stretch"
+                       FillHeight="true" Class="min-h-0 flex-1 overflow-hidden">
                     <ListPanelHeader Title="Accounts"
                                      Description="Search and page through customer, partner, and vendor organizations. Open a card to manage the complete CRM workspace."
                                      Count="Server-paged" />
@@ -51,6 +52,7 @@
                                         PageSize="12"
                                         ResultsScrollMode="PagedRecordResultsScrollMode.Bounded"
                                         GridMode="PagedRecordGridMode.BoundedCatalog"
+                                        FillHeight="true"
                                         SearchPlaceholder="Search account name, code, summary, or tag"
                                         DataTestId="crmhr-account"
                                         OptionTestId="crmhr-account-item" />

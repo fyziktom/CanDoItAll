@@ -239,8 +239,8 @@
     }
 
     <CatalogBrowserLayout TreeItems="@ProjectTreeNodes" TreeTitle="Portfolio tree" TreeLabel="Project hierarchy"
-                          TreeCount="@($"{ProjectTreeNodes.Count} root(s)")"
-                          TreeHelpText="Use the hierarchy tree to choose a project without leaving the portfolio board."
+                          TreeCount="@ProjectTreeNodes.Count.ToString()"
+                          TreeHelpText="The count shows root projects. Use the hierarchy tree to choose a project without leaving the portfolio board."
                           TreeEmptyText="No projects match the current filters." OnTreeSelect="HandleProjectTreeSelectAsync"
                           TreeScrollTestId="projects-tree-scroll" TestId="projects-tree-workspace">
         <ResultsHeader>

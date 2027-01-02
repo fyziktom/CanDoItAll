@@ -30,10 +30,11 @@
 @inject ILogger<SharedWorkspaceLayout> Logger
 
 @if (sessionEnded) {
+    var signIn = SharedThreadRoute.SignInAgain(Navigation.ToBaseRelativePath(Navigation.Uri));
     <HeadContent>
-        <meta http-equiv="refresh" content="@($"0;url={SharedWebAuthentication.LoginPath}")" />
+        <meta http-equiv="refresh" content="@($"0;url={signIn}")" />
     </HeadContent>
-    <Button Href="@SharedWebAuthentication.LoginPath" Text="Sign in again" />
+    <Button Href="@signIn" Text="Sign in again" />
 } else if (accessUnavailable) {
     <EmptyState Title="Workspace unavailable" Description="Your access could not be verified. Reconnecting to the workspace." />
 } else if (shell is not null) {

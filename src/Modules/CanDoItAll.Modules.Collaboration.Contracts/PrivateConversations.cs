@@ -5,6 +5,7 @@ public sealed record ConversationPerson(Guid UserId, string DisplayName);
 public static class ConversationLimits {
     public const int Members = 50;
     public const int Tag = 60;
+    public const int TagBatch = 12;
     public const int Title = 160;
     public const int Body = 16_000;
 }
@@ -17,6 +18,7 @@ public interface IConversationAccounts {
 }
 
 public enum ConversationKind { Direct, Group }
+public enum ConversationTagMatch { All, Any }
 public enum ConversationMembership { Invited, Active }
 public enum ConversationMembershipChange { Invite, Accept, Leave, Remove, InviteWithHistory }
 public enum ConversationTargetKind {
@@ -83,8 +85,19 @@ public sealed record ConversationDetail(ConversationSummary Summary, IReadOnlyLi
     [System.Text.Json.Serialization.JsonIgnore]
     public long TailSequence { get; init; }
 }
-public sealed record ConversationHit(Guid ConversationId, Guid MessageId, string Title, string Excerpt);
-public sealed record ConversationHitPage(IReadOnlyList<ConversationHit> Hits, bool HasMore);
+public sealed record ConversationHit(Guid ConversationId, Guid MessageId, string Title, string Excerpt) {
+    public string? Author { get; init; }
+    public DateTimeOffset? CreatedAtUtc { get; init; }
+}
+public sealed record ConversationHitPage(IReadOnlyList<ConversationHit> Hits, bool HasMore) {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<Guid> MembershipIds { get; init; } = [];
+}
+public sealed record ConversationChatHit(Guid ConversationId, string Title, int Count, ConversationKind Kind);
+public sealed record ConversationChatHitPage(IReadOnlyList<ConversationChatHit> Hits, bool HasMore) {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<Guid> MembershipIds { get; init; } = [];
+}
 public sealed record StartConversation(Guid SubmissionId, ConversationKind Kind, string Title, IReadOnlyList<Guid> Recipients, IReadOnlyList<Guid>? AgentIds = null);
 public sealed record SendConversationMessage(Guid ConversationId, Guid SubmissionId, string Body,
     ConversationReference? Reference = null, Guid? MembershipId = null);
@@ -108,7 +121,11 @@ public interface IPrivateConversations {
     Task MarkReadAsync(ConversationMembershipKey expected, Guid messageId, CancellationToken token = default);
     Task ArchiveAsync(ConversationMembershipKey expected, bool archived, CancellationToken token = default);
     Task TagAsync(Guid conversationId, Guid messageId, string tag, int count = 1, CancellationToken token = default);
+    Task TagManyAsync(Guid conversationId, Guid messageId, IReadOnlyList<string> tags, int count = 1, CancellationToken token = default);
     Task<IReadOnlyList<ConversationHit>> SearchAsync(string tag, CancellationToken token = default);
     Task<ConversationHitPage> SearchPageAsync(string tag, int offset, CancellationToken token = default);
+    Task<ConversationHitPage> SearchTagsPageAsync(IReadOnlyList<string> tags, ConversationTagMatch match, int offset, CancellationToken token = default);
+    Task<ConversationChatHitPage> SearchTaggedChatsPageAsync(IReadOnlyList<string> tags, ConversationTagMatch match, int offset, CancellationToken token = default);
+    Task<bool> CanReadSearchPageAsync(IReadOnlyList<Guid> membershipIds, CancellationToken token = default);
     Task<IReadOnlyList<string>> SuggestTagsAsync(string prefix, CancellationToken token = default);
 }

@@ -1,0 +1,45 @@
+.chat-search, .chat-actions, .chat-card {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: .5rem;
+    min-width: 0;
+}
+
+.chat-actions ::deep input, .chat-search ::deep input, .chat-name {
+    flex: 1;
+    min-width: 0;
+}
+
+.chat-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem;
+    max-height: 40vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.chat-choices ::deep .chat-option, .chat-choices ::deep .ui-button__label {
+    min-width: 0;
+    width: 100%;
+    justify-content: flex-start;
+    height: auto;
+}
+
+.chat-card {
+    width: 100%;
+    text-align: start;
+}
+
+.chat-name strong, .chat-name small {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chat-name small {
+    font-weight: 400;
+    font-size: .8rem;
+}

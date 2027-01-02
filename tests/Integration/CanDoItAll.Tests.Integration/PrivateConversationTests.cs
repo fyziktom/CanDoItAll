@@ -209,7 +209,10 @@ public sealed partial class PrivateConversationTests {
         var post = new SendConversationMessage(id, Guid.NewGuid(), "Ben was here", MembershipId: first.Summary.MembershipId);
         var own = await b.SendAsync(post);
         await b.TagAsync(id, own, "Earlier");
+        var earlier = await b.SearchPageAsync("Earlier", 0);
+        Assert.Equal(first.Summary.MembershipId, Assert.Single(earlier.MembershipIds));
         await b.ChangeMembershipAsync(first.Summary.MembershipKey, ConversationMembershipChange.Leave);
+        Assert.False(await b.CanReadSearchPageAsync(earlier.MembershipIds));
         Assert.Empty(await b.ListAsync());
         Assert.Null(await b.OpenAsync(id));
         var gap = await a.SendAsync(new(id, Guid.NewGuid(), "During absence"));
@@ -220,6 +223,7 @@ public sealed partial class PrivateConversationTests {
         var current = await c.SendAsync(new(id, Guid.NewGuid(), "Welcome back"));
         var rejoined = (await b.OpenAsync(id))!;
         Assert.NotEqual(first.Summary.MembershipId, rejoined.Summary.MembershipId);
+        Assert.False(await b.CanReadSearchPageAsync(earlier.MembershipIds));
         Assert.Equal(current, Assert.Single(rejoined.Messages).MessageId);
         Assert.False(rejoined.HasOlder);
         Assert.Equal(1, rejoined.Summary.UnreadCount);
@@ -229,10 +233,14 @@ public sealed partial class PrivateConversationTests {
         Assert.Empty(await b.SuggestTagsAsync(""));
         Assert.Empty(await b.SearchAsync("Absent"));
         Assert.Empty(await b.SearchAsync("Earlier"));
+        Assert.Empty((await b.SearchTagsPageAsync(["Earlier", "Absent"], ConversationTagMatch.Any, 0)).Hits);
+        Assert.Empty((await b.SearchTaggedChatsPageAsync(["Earlier", "Absent"], ConversationTagMatch.Any, 0)).Hits);
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.MarkReadAsync(rejoined.Summary.MembershipKey, gap));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.MarkReadAsync(first.Summary.MembershipKey, current));
         Assert.Equal(1, await b.UnreadAsync());
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.TagAsync(id, current, "Cross boundary", 2));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => b.TagManyAsync(id, current, ["Draft", "Plan"], 2));
+        Assert.Empty(Assert.Single((await b.OpenAsync(id))!.Messages).Tags);
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.SendAsync(post with { SubmissionId = Guid.NewGuid() }));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.SendAsync(post with { MembershipId = null }));
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.ArchiveAsync(first.Summary.MembershipKey, true));
@@ -244,6 +252,142 @@ public sealed partial class PrivateConversationTests {
         Assert.Equal(0, await b.UnreadAsync());
         await Assert.ThrowsAsync<ConversationRejectedException>(() => b.ArchiveAsync(rejoined.Summary.MembershipKey, true));
         Assert.Equal(ben, (await a.OpenAsync(id))!.Messages.Single(item => item.MessageId == own).Author);
+    }
+
+    [Fact]
+    public async Task Tag_search_pages_require_every_original_reader_membership_even_after_rejoining() {
+        await using var app = await TestApplication.CreateAsync();
+        var a = Connect(app, anna);
+        var b = Connect(app, ben);
+        const string tag = "Budget";
+        var direct = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Direct, "", [ben.UserId]));
+        var quote = await a.SendAsync(new(direct, Guid.NewGuid(), "Requested quote"));
+        await a.TagAsync(direct, quote, tag);
+        var peer = Assert.Single(await b.ListAsync()).MembershipKey;
+        await b.ArchiveAsync(peer, true);
+        var group = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Group, "Launch", [ben.UserId]));
+        var owner = (await a.OpenAsync(group))!.Summary.MembershipKey;
+        var invitation = Assert.Single(await b.ListAsync()).MembershipKey;
+        Assert.False(await b.CanReadSearchPageAsync([invitation.MembershipId]));
+        await b.ChangeMembershipAsync(invitation, ConversationMembershipChange.Accept);
+
+        await a.SendAsync(new(group, Guid.NewGuid(), "First estimate"));
+        var update = await a.SendAsync(new(group, Guid.NewGuid(), "Updated estimate"));
+        await a.TagAsync(group, update, tag, 2);
+        var messages = await b.SearchTagsPageAsync([tag], ConversationTagMatch.All, 0);
+        var chats = await b.SearchTaggedChatsPageAsync([tag], ConversationTagMatch.All, 0);
+        Assert.Equal(3, messages.Hits.Count);
+        Assert.Equal(2, chats.Hits.Count);
+        foreach (var page in new[] { messages.MembershipIds, chats.MembershipIds }) {
+            Assert.Equal(2, page.Count);
+            Assert.Contains(peer.MembershipId, page);
+            Assert.Contains(invitation.MembershipId, page);
+            Assert.True(await b.CanReadSearchPageAsync(page));
+            Assert.False(await a.CanReadSearchPageAsync(page));
+        }
+
+        await a.ChangeMembershipAsync(owner, ConversationMembershipChange.Remove, ben.UserId, invitation.MembershipId);
+        Assert.False(await b.CanReadSearchPageAsync(messages.MembershipIds));
+        Assert.True(await b.CanReadSearchPageAsync([peer.MembershipId]));
+        await a.ChangeMembershipAsync(owner, ConversationMembershipChange.Invite, ben.UserId);
+        var next = Assert.Single(await b.ListAsync()).MembershipKey;
+        await b.ChangeMembershipAsync(next, ConversationMembershipChange.Accept);
+        Assert.True(await b.CanReadSearchPageAsync([peer.MembershipId, next.MembershipId]));
+        Assert.False(await b.CanReadSearchPageAsync(messages.MembershipIds));
+        Assert.False(await b.CanReadSearchPageAsync(chats.MembershipIds));
+        var visible = await b.SearchTagsPageAsync([tag], ConversationTagMatch.All, 0);
+        Assert.Equal(quote, Assert.Single(visible.Hits).MessageId);
+        Assert.Equal(peer.MembershipId, Assert.Single(visible.MembershipIds));
+    }
+
+    [Fact]
+    public async Task Tag_batches_are_atomic_and_normalized_and_match_only_visible_messages() {
+        await using var app = await TestApplication.CreateAsync();
+        var a = Connect(app, anna);
+        var b = Connect(app, ben);
+        var c = Connect(app, cara);
+        var id = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Direct, "", [ben.UserId]));
+        var first = await a.SendAsync(new(id, Guid.NewGuid(), "Compare the files."));
+        var second = await b.SendAsync(new(id, Guid.NewGuid(), "Review the budget."));
+        var third = await b.SendAsync(new(id, Guid.NewGuid(), "Separate follow-up."));
+        const string files = "Přílohy";
+        const string budget = "Roční plán";
+        var decomposed = files.Normalize(System.Text.NormalizationForm.FormD);
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.TagManyAsync(id, second, [files, " "], 2));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.TagManyAsync(id, second, [], 2));
+        var oversized = Enumerable.Range(0, ConversationLimits.TagBatch + 1).Select(index => $"tag{index}").ToArray();
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => a.TagManyAsync(id, second, oversized, 2));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => c.TagManyAsync(id, second, [files, budget]));
+        Assert.Empty(await b.SuggestTagsAsync(""));
+
+        await a.TagManyAsync(id, second, [decomposed, "PŘÍLOHY", " Roční   plán "], 2);
+        await b.TagManyAsync(id, second, [budget, "přílohy", "Audit"]);
+        await b.TagAsync(id, third, "Audit");
+        var detail = (await a.OpenAsync(id))!;
+        Assert.Equal(2, detail.Messages[0].Tags.Count);
+        Assert.Equal(3, detail.Messages[1].Tags.Count);
+        Assert.Contains(files, detail.Messages[1].Tags);
+        Assert.Contains(budget, detail.Messages[1].Tags);
+        Assert.Equal(files, Assert.Single(await b.SuggestTagsAsync("pří")));
+        Assert.Empty(await c.SuggestTagsAsync("pří"));
+        Assert.Empty((await c.SearchTagsPageAsync([files, "Audit"], ConversationTagMatch.Any, 0)).Hits);
+        Assert.Empty((await c.SearchTaggedChatsPageAsync([files, "Audit"], ConversationTagMatch.Any, 0)).Hits);
+
+        var all = await b.SearchTagsPageAsync([budget, decomposed, files], ConversationTagMatch.All, 0);
+        Assert.Equal([second, first], all.Hits.Select(hit => hit.MessageId));
+        Assert.False(all.HasMore);
+        var audit = await b.SearchTagsPageAsync(["audit", budget], ConversationTagMatch.All, 0);
+        Assert.Equal(second, Assert.Single(audit.Hits).MessageId);
+        var any = await b.SearchTagsPageAsync(["audit", budget], ConversationTagMatch.Any, 0);
+        Assert.Equal([third, second, first], any.Hits.Select(hit => hit.MessageId));
+        var allChats = await b.SearchTaggedChatsPageAsync(["audit", budget], ConversationTagMatch.All, 0);
+        Assert.Equal(new ConversationChatHit(id, anna.DisplayName, 1, ConversationKind.Direct), Assert.Single(allChats.Hits));
+        var anyChats = await a.SearchTaggedChatsPageAsync(["audit", budget], ConversationTagMatch.Any, 0);
+        Assert.Equal(new ConversationChatHit(id, ben.DisplayName, 3, ConversationKind.Direct), Assert.Single(anyChats.Hits));
+        Assert.Empty((await b.SearchTagsPageAsync(["audit", "Roční"], ConversationTagMatch.All, 0)).Hits);
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => b.SearchTagsPageAsync([], ConversationTagMatch.Any, 0));
+        await Assert.ThrowsAsync<ConversationRejectedException>(() => b.SearchTagsPageAsync(oversized, ConversationTagMatch.All, 0));
+    }
+
+    [Fact]
+    public async Task Tagged_chats_page_after_grouping_by_conversation_and_order_by_latest_visible_match() {
+        await using var app = await TestApplication.CreateAsync();
+        var clock = new ShareClock();
+        var a = new PrivateConversationService(app.Services.GetRequiredService<IDbContextFactory<PrivateConversationDbContext>>(),
+            new Accounts(anna, [anna, ben]), new Links(), clock);
+        var b = Connect(app, ben);
+        string[] filters = ["Review", "Design"];
+        var split = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Group, "Separate topics", [ben.UserId]));
+        foreach (var tag in filters) {
+            var message = await a.SendAsync(new(split, Guid.NewGuid(), tag));
+            await a.TagAsync(split, message, tag);
+        }
+        const int size = CollaborationMessageWindow.Size;
+        var ids = new List<Guid>();
+        for (var index = 0; index <= size; index++) {
+            clock.Now = clock.Now.AddMinutes(1);
+            var chat = await a.StartAsync(new(Guid.NewGuid(), ConversationKind.Group, $"Release {index}", [ben.UserId]));
+            var message = await a.SendAsync(new(chat, Guid.NewGuid(), "Confirm launch."));
+            await a.TagManyAsync(chat, message, filters);
+            ids.Add(chat);
+        }
+        clock.Now = clock.Now.AddMinutes(1);
+        await a.SendAsync(new(ids[0], Guid.NewGuid(), "Untagged update"));
+        var first = await a.SearchTaggedChatsPageAsync(filters, ConversationTagMatch.All, 0);
+        var last = await a.SearchTaggedChatsPageAsync(filters, ConversationTagMatch.All, size);
+        Assert.True(first.HasMore);
+        Assert.Equal(size, first.Hits.Count);
+        Assert.Equal(size, first.MembershipIds.Count);
+        Assert.DoesNotContain(Assert.Single(last.MembershipIds), first.MembershipIds);
+        Assert.True(await a.CanReadSearchPageAsync(first.MembershipIds));
+        Assert.True(await a.CanReadSearchPageAsync(last.MembershipIds));
+        Assert.False(last.HasMore);
+        Assert.Equal(new ConversationChatHit(ids[0], "Release 0", 1, ConversationKind.Group), Assert.Single(last.Hits));
+        Assert.Equal(ids.AsEnumerable().Reverse(), first.Hits.Concat(last.Hits).Select(hit => hit.ConversationId));
+        var any = await a.SearchTaggedChatsPageAsync(filters, ConversationTagMatch.Any, size);
+        Assert.Equal([ids[0], split], any.Hits.Select(hit => hit.ConversationId));
+        Assert.Equal(2, any.Hits[^1].Count);
+        Assert.Empty((await b.SearchTaggedChatsPageAsync(filters, ConversationTagMatch.Any, 0)).Hits);
     }
 
     [Fact]
@@ -284,6 +428,21 @@ public sealed partial class PrivateConversationTests {
         Assert.Equal(hits[0].MessageId, around.Messages[25].MessageId);
         Assert.Equal("Silový pohon", Assert.Single(around.Messages[25].Tags));
         Assert.Null(await b.OpenAsync(id, CollaborationMessageWindow.Around(Guid.NewGuid())));
+
+        string[] filters = ["Review", "Design"];
+        await a.TagManyAsync(id, ids[49], filters, 50);
+        await a.TagManyAsync(id, ids[51], filters, 2);
+        foreach (var match in new[] { ConversationTagMatch.All, ConversationTagMatch.Any }) {
+            var first = await b.SearchTagsPageAsync(filters, match, 0);
+            Assert.True(first.HasMore);
+            Assert.Equal(50, first.Hits.Count);
+            var next = await b.SearchTagsPageAsync(filters, match, first.Hits.Count);
+            Assert.False(next.HasMore);
+            Assert.Equal(ids.Take(52).Reverse(), first.Hits.Concat(next.Hits).Select(hit => hit.MessageId));
+            var chats = await b.SearchTaggedChatsPageAsync(filters, match, 0);
+            Assert.Equal(52, Assert.Single(chats.Hits).Count);
+            Assert.False(chats.HasMore);
+        }
     }
 
     [Fact]

@@ -4,11 +4,10 @@
     <div class="agent-catalog-panel__hero">
         <div class="agent-catalog-panel__toolbar">
             <div class="agent-catalog-panel__heading">
-                <TextBlock TextStyle="TextStyle.EyebrowCaption" Value="Technical agents" />
-                <h2 class="app-title-xl">Agent cards</h2>
+                <h2 class="app-title-xl">Technical agents</h2>
+                <TextBlock TextStyle="TextStyle.Note" Value="@(isLoading ? "Loading..." : $"{FilteredAgents.Count} of {agents.Count} agents")" />
             </div>
             <div class="agent-catalog-panel__toolbar-controls">
-                <StatusBadge Tone="info" Text="@(isLoading ? "Loading..." : $"{FilteredAgents.Count} of {agents.Count} agent(s)")" />
                 @if (AssignedActions is null) {
                     <Button Text="New team"
                             Icon="groups"

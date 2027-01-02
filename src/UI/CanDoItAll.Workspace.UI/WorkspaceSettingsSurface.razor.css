@@ -1,0 +1,16 @@
+.settings-sections {
+    container-type: inline-size;
+    width: 100%;
+}
+
+@container (max-width: 88rem) {
+    .settings-sections ::deep .ui-secondary-tab {
+        padding-inline: clamp(.25rem, 3cqi - 1.9rem, .875rem);
+    }
+
+    .settings-sections ::deep .ui-secondary-tab__count {
+        margin-inline-start: .25rem;
+        padding-inline: .25rem;
+        letter-spacing: normal;
+    }
+}

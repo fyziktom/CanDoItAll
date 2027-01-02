@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 namespace CanDoItAll.Modules.Workspace.Pages;
 
 public sealed record PromptFirewallPanel(RenderFragment Content);
+public sealed record WorkspaceDefaultsPanel(RenderFragment Content);
 
 public partial class SettingsPage {
     private const string AgentProvidersRoute = "/agents?tab=providers";
@@ -20,6 +21,7 @@ public partial class SettingsPage {
     [SupplyParameterFromQuery(Name = SettingsUrlCodec.AccountFilterKey)] public string? AccountFilterQuery { get; set; }
     [SupplyParameterFromQuery(Name = SettingsUrlCodec.ProjectKey)] public string? AccountProjectQuery { get; set; }
     [Inject] public PromptFirewallPanel Firewall { get; set; } = default!;
+    [Inject] public IEnumerable<WorkspaceDefaultsPanel> DefaultsPanels { get; set; } = [];
     [Inject] public IWorkspaceDefaultsOwner DefaultsOwner { get; set; } = default!;
     [Inject] public IWorkspaceSecretsOwner SecretsOwner { get; set; } = default!;
     [Inject] public IWorkspaceFilesOwner FilesOwner { get; set; } = default!;

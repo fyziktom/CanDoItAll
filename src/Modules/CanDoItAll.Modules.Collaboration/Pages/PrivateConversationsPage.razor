@@ -12,9 +12,22 @@ else {
 }
 
 @code {
+    public sealed record TagReview(ConversationMembershipKey Membership, long First, Guid[] Messages, IReadOnlyList<string> Tags) {
+        public ConversationEntry? Target(ConversationDetail detail) {
+            if (Membership != detail.Summary.MembershipKey || Messages.Length is < 1 or > CollaborationMessageWindow.Size) {
+                return null;
+            }
+            var range = detail.Messages.Where(item => item.Sequence >= First).Take(Messages.Length).ToArray();
+            return range.Length == Messages.Length && range[^1].Sequence == First + Messages.Length - 1 &&
+                range.Select(item => item.MessageId).SequenceEqual(Messages) ? range[^1] : null;
+        }
+    }
+
     public sealed record ToolContext(ConversationDetail Detail, Guid ComposerId, EventCallback<string> AppendDraft, EventCallback Refresh,
         EventCallback<ConversationReference> AttachFile = default, ConversationSummaryDestination? SummaryDestination = null, bool IsPersonal = false) {
         public EventCallback TagMessages { get; init; }
+        public EventCallback<TagReview> ReviewTags { get; init; }
+        public Func<string, CancellationToken, Task<IReadOnlyList<string>>>? SuggestTags { get; init; }
         public Func<string>? ReadUnsentDraft { get; init; }
     }
 
@@ -56,11 +69,26 @@ else {
             }
             composer.Reference = target;
         }
+        async Task ReviewTags(TagReview request) {
+            if (session.Picker.Panel is not (ConversationPanel.None or ConversationPanel.Search)) {
+                throw new ConversationRejectedException("Close the current conversation tool before reviewing tags.");
+            }
+            if (!ReferenceEquals(session.Composer, composer) || session.Saving || session.Loading ||
+                session.Detail is not { } current ||
+                request.Target(current) is not { } end || request.Tags.Count is < 1 or > ConversationLimits.TagBatch) {
+                throw new ConversationRejectedException("Review the original messages again before adding tags.");
+            }
+            await session.ShowAsync(ConversationPanel.Tag, end);
+            session.Picker.TagCount = request.Messages.Length;
+            session.Picker.Tags.Add(request.Tags);
+        }
         var context = new ToolContext(detail, composer.SubmissionId, ReplyTarget(composer),
             EventCallback.Factory.Create(this, session.RefreshAsync), EventCallback.Factory.Create<ConversationReference>(this, AttachFile),
             session.SummaryDestination, session.IsPersonal) {
             TagMessages = EventCallback.Factory.Create(this, () => session.Detail?.Messages.LastOrDefault() is { } last
                 ? session.ShowAsync(ConversationPanel.Tag, last) : Task.CompletedTask),
+            ReviewTags = EventCallback.Factory.Create<TagReview>(this, ReviewTags),
+            SuggestTags = session.SuggestTagsAsync,
             ReadUnsentDraft = () => ReferenceEquals(session.Composer, composer) && !composer.Unconfirmed && !session.Saving
                 ? composer.Body ?? string.Empty : string.Empty
         };

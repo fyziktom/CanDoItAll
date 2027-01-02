@@ -10,6 +10,7 @@ public sealed class ConversationDefaults {
     public Guid? SummaryDefinitionId { get; set; }
     public int TagMessages { get; set; } = 1;
     public Guid? TagDefinitionId { get; set; }
+    public ConversationSearchPolicy TagSearch { get; set; } = new();
 
     internal bool IsValid() => TaskMessages is >= 1 and <= 5 &&
         SummaryMessages is >= 1 and <= CollaborationMessageWindow.Size &&

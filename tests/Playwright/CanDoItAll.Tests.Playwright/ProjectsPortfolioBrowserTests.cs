@@ -32,6 +32,12 @@ public sealed class ProjectsPortfolioBrowserTests {
             await page.GetByTestId("projects-search-input").FillAsync(name);
             var card = page.GetByTestId("project-card");
             await Assertions.Expect(card).ToHaveCountAsync(1);
+            var shortcuts = card.Locator(".project-shortcuts");
+            await Assertions.Expect(shortcuts).ToBeVisibleAsync();
+            Assert.True(await shortcuts.EvaluateAsync<bool>("""
+                row => row.scrollWidth <= row.clientWidth && [...row.children].every(button =>
+                    button.clientWidth >= 24 && button.offsetTop === row.firstElementChild.offsetTop)
+                """));
             await card.GetByTestId("project-card-files-button").ClickAsync();
             await Assertions.Expect(page).ToHaveURLAsync(new Regex($@"/projects\?q=[^&]+&filesId={projectId:D}$"));
             var files = page.GetByTestId("project-files-dialog");
