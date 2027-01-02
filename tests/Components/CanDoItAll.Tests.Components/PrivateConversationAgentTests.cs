@@ -19,6 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace CanDoItAll.Tests.Components.Collaboration;
 
+[Trait("Category", "HostPlatform")]
 public sealed partial class PrivateConversationAgentTests : BunitContext, IAsyncLifetime {
     private readonly Runtime runtime = new();
     private readonly ConversationAgentActions actions;

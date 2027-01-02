@@ -13,6 +13,7 @@ using Microsoft.Extensions.Options;
 
 namespace CanDoItAll.Tests.Components.Collaboration;
 
+[Trait("Category", "HostPlatform")]
 public sealed class ConversationSearchPolicyTests {
     [Fact]
     public async Task Save_and_reset_update_existing_readers_and_survive_restart_with_configured_limits() {
